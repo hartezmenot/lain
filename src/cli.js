@@ -11,6 +11,7 @@ Usage
   lain --sessions           List saved sessions and exit
   lain --doctor             Report what works on this machine, and exit
   lain --desktop            Open LAIN Desktop (starts LAIN, or shows the running one)
+  lain --browser            The IDE page in your browser (any OS; refused under lain-cli)
   lain --open <path>        Open a file or folder in LAIN's IDE (what Windows' "Open with LAIN" runs)
   lain --register-open-with / --unregister-open-with
                             Offer (or stop offering) LAIN in Windows' "Open with" and the folder menu —
@@ -69,6 +70,7 @@ function parseArgs(argv) {
       case '--record': opts.botRecord = true; break;
       case '--cwd': opts.cwd = argv[++i]; break;
       case '--desktop': opts.desktop = true; break;
+      case '--browser': opts.browser = true; break;
       case '--serve': opts.serve = true; break;
       case '--port': opts.port = argv[++i]; break;
       case '--host': opts.host = argv[++i]; break;
@@ -150,6 +152,9 @@ async function main(argv) {
   }
   if ((opts._.join(' ') === '/bot doctor' && opts.print === undefined) || opts.print?.trim() === '/bot doctor') return require('./bot/doctor').main();
   if (opts.bot) return require('./bot/service').foreground({ cwd: opts.cwd });
+
+  // THE IDE PAGE IN THE BROWSER (browsersurface.js): any OS, refused in CLI-only mode.
+  if (opts.browser) return require('./browsersurface').main({ cwd: opts.cwd, dev: opts.dev });
 
   // LAIN AS AN APPLICATION
   if (opts.desktop) return require('./desktoprun').main({ cwd: opts.cwd, dev: opts.dev, open: opts.open || null, resume: opts.resume || null, continueSession: Boolean(opts.continueSession), afterUpdate: Boolean(opts.afterUpdate), startup: Boolean(opts.startup) });

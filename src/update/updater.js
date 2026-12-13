@@ -78,6 +78,7 @@ function settings(cfg = {}) {
 async function fetchBytes(url) {
   if (/^file:/i.test(url)) return fs.readFileSync(require('url').fileURLToPath(url));
   if (/^[a-z]:[\\/]/i.test(url) || url.startsWith('\\\\')) return fs.readFileSync(url);
+  if (!/^https?:\/\//i.test(url)) return fs.readFileSync(url);   // a POSIX path (resolveUrl joins feed dirs as paths): read it as the file it is
   const r = await fetch(url, { redirect: 'follow', cache: 'no-store' });
   if (!r.ok) { const e = new Error(`${r.status} ${r.statusText}`); e.status = r.status; throw e; }
   return Buffer.from(await r.arrayBuffer());
@@ -172,15 +173,23 @@ async function stage({ cfg = {} } = {}) {
   require('../safedelete').removeTree(tmp, { within: root });
   fs.mkdirSync(tmp, { recursive: true });
   try {
-    // tar.exe (bsdtar, part of Windows 10/11) reads zip.
-    execFileSync(path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe'), ['-xf', file, '-C', tmp], { stdio: 'ignore', windowsHide: true, timeout: 300000 });
+    if (process.platform === 'win32') {
+      // tar.exe (bsdtar, part of Windows 10/11) reads zip.
+      execFileSync(path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe'), ['-xf', file, '-C', tmp], { stdio: 'ignore', windowsHide: true, timeout: 300000 });
+    } else {
+      // Linux/macOS: unzip where present, else python3's zipfile — either way the zip layout is the release's.
+      try { execFileSync('unzip', ['-q', '-o', file, '-d', tmp], { stdio: 'ignore', timeout: 300000 }); }
+      catch { execFileSync('python3', ['-m', 'zipfile', '-e', file, tmp], { stdio: 'ignore', timeout: 300000 }); }
+    }
   } catch (e) {
     require('../safedelete').removeTree(tmp, { within: root });
     setPhase('FAILED', { lastError: `the package could not be unpacked: ${e.message}` });
     return { ok: false, why: `the package could not be unpacked: ${e.message}` };
   }
   const reject = (why) => { require('../safedelete').removeTree(tmp, { within: root }); setPhase('FAILED', { lastError: why }); return { ok: false, why }; };
-  if (!(fs.existsSync(path.join(tmp, 'runtime', 'node.exe')) && entryIn(tmp))) return reject('the package is not a LAIN build (runtime/node.exe and app/bin/lain.js missing) — rejected');
+  const nodeBin = fs.existsSync(path.join(tmp, 'runtime', 'node.exe')) ? path.join(tmp, 'runtime', 'node.exe') : path.join(tmp, 'runtime', 'node');
+  if (!(fs.existsSync(nodeBin) && entryIn(tmp))) return reject('the package is not a LAIN build (runtime/node(.exe) and app/bin/lain.js missing) — rejected');
+  try { fs.chmodSync(nodeBin, 0o755); } catch { /* Windows has no mode to set */ }
   // ITS OWN VERSION must be the one the signed manifest names (a release always writes app/build-info.json).
   let info = null;
   try { info = JSON.parse(fs.readFileSync(path.join(tmp, 'app', 'build-info.json'), 'utf8')); } catch { info = null; }

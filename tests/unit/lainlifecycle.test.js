@@ -59,10 +59,19 @@ module.exports = async function () {
     assert.ok(!LC.arm(app, 'update', 'whenever').ok);
   });
 
-  await test('LIFECYCLE: the CLI\'s update timer never runs in a checkout and never keeps the process alive', () => {
+  await test('LIFECYCLE: the CLI\'s update timer runs in a checkout too (check-and-notice only) and never keeps the process alive', () => {
     const cli = require('../../src/update/cli');
     const saved = process.env.LAIN_INSTALL_ROOT; delete process.env.LAIN_INSTALL_ROOT;
-    try { assert.strictEqual(cli.start({}), null, 'a development checkout starts no timer'); } finally { if (saved) process.env.LAIN_INSTALL_ROOT = saved; }
+    const savedNoCheck = process.env.LAIN_NO_UPDATE_CHECK; delete process.env.LAIN_NO_UPDATE_CHECK;
+    try {
+      // No installer layout: tick() never stages (install-only), so a checkout only ever checks and notices.
+      const timers = cli.start({ cfg: {} });
+      assert.ok(timers && timers.first && timers.every, 'a development checkout starts the check timer');
+      clearTimeout(timers.first); clearInterval(timers.every);
+    } finally {
+      if (saved) process.env.LAIN_INSTALL_ROOT = saved;
+      if (savedNoCheck === undefined) delete process.env.LAIN_NO_UPDATE_CHECK; else process.env.LAIN_NO_UPDATE_CHECK = savedNoCheck;
+    }
     const src = require('fs').readFileSync(require.resolve('../../src/update/cli'), 'utf8');
     assert.match(src, /for \(const t of \[first, every\]\) if \(typeof t\.unref === 'function'\) t\.unref\(\);/);
   });

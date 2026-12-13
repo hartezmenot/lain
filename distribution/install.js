@@ -40,6 +40,7 @@
  */
 
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 
 const detect = require('./detect');
@@ -131,6 +132,27 @@ function install(opts = {}) {
   }
   step(out, true, `launcher${out.launchers.length === 1 ? '' : 's'}: ${out.launchers.map((f) => path.basename(f)).join(', ')} in ${dir}`);
 
+  // ---- 3b. THE INSTALL ROOT (unix) ----------------------------------------
+  // The updater stages versions under <root>/versions/<v>/app with a `current` pointer —
+  // the Windows installer builds that layout; on unix the shims point straight at this
+  // checkout, so create the same layout with the checkout as the current version (a
+  // symlink, never a copy: development stays development, updates stage beside it).
+  if (process.platform !== 'win32') {
+    try {
+      const rootDir = path.join(os.homedir(), '.lain', 'install-root');
+      const version = require('../package.json').version;
+      const appLink = path.join(rootDir, 'versions', version, 'app');
+      fs.mkdirSync(path.dirname(appLink), { recursive: true });
+      if (!fs.existsSync(appLink)) fs.symlinkSync(detect.runtimeRoot(), appLink, 'dir');
+      const curFile = path.join(rootDir, 'current');
+      if (!fs.existsSync(curFile)) fs.writeFileSync(curFile, version);
+      step(out, true, `install root: ${rootDir} (current ${version})`);
+    } catch (e) {
+      out.warnings.push(`install root was not created: ${(e && e.message) || e} — updates will not stage on this install`);
+      step(out, true, 'install root: skipped (the CLI is unaffected)');
+    }
+  }
+
   // ---- 4. PATH -----------------------------------------------------------
   //
   // ALREADY REACHABLE IS A SUCCESS AND IS SAID DIFFERENTLY. An installer that
@@ -162,6 +184,10 @@ function install(opts = {}) {
     // entry is in the persistent PATH and not in this process's, which is
     // exactly why `needsNewShell` exists as its own field.
     out.onPath = pathenv.liveContains(dir);
+    // HEAL PARTIAL COVERAGE (unix): the block belongs in EVERY profile file the shell
+    // reads (login and interactive read different ones); ensure() only wrote when the
+    // entry was missing everywhere. set() is idempotent per file, so write it again.
+    if (process.platform !== 'win32' && env.heal) { try { env.heal(dir); } catch { /* already reported above if it mattered */ } }
   }
 
   // ---- 5. VERIFY IT ACTUALLY RUNS ----------------------------------------

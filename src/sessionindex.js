@@ -48,7 +48,7 @@ function describe(id, data, stat, now = Date.now()) {
     // listed under Chat / Coding in the Harness (harnessapp/state.js `laneOf`).
     cowork: data.cowork && typeof data.cowork === 'object' ? { lane: data.cowork.lane, source: data.cowork.source || null } : null,
     cwd: data.cwd || '',
-    project: data.cwd ? path.basename(data.cwd) : '(unknown)',
+    project: data.cwd ? String(data.cwd).replace(/[\\/]+$/, '').split(/[\\/]/).pop() || '(unknown)' : '(unknown)',   // both separators: a Windows-spelled cwd read on POSIX still names its project
     objective: task && task.objective ? String(task.objective).replace(/\s+/g, ' ') : null,
     // THE NAME THE PERSON GAVE IT (Chat › rename) — wins over anything derived.
     title: typeof data.title === 'string' && data.title.trim() ? data.title.trim().slice(0, 120) : null,

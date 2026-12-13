@@ -22,6 +22,8 @@ const { test, tmpdir } = require('../helpers');
 
 const ROOT = path.join(__dirname, '..', '..');
 
+const WIN = process.platform === 'win32';
+
 /** A child with a fresh user profile and none of the home overrides — so the real migration path runs, in a sandbox. */
 function envFor(profile, extra = {}) {
   const env = { ...process.env, USERPROFILE: profile, HOME: profile, LAIN_NO_UPDATE_CHECK: '1', ...extra };
@@ -108,19 +110,25 @@ module.exports = async function () {
   });
 
   await test('RENAME home: a home in use is not moved (deferred) — and a person with no prior home gets a fresh ~/.lain', () => {
-    const profile = tmpdir('lain-profile-');
-    const old = path.join(profile, '.noema');
-    fs.mkdirSync(old, { recursive: true });
-    // A PROCESS HOLDING A FILE INSIDE IT is what "in use" means on Windows: the directory cannot be renamed.
-    const holder = require('child_process').spawn(process.execPath, ['-e', "require('fs').openSync(process.argv[1] + '/held.log', 'w'); setTimeout(() => {}, 30000)", old], { stdio: 'ignore', windowsHide: true });
-    try {
-      const until = Date.now() + 5000;
-      while (!fs.existsSync(path.join(old, 'held.log')) && Date.now() < until) spawnSync(process.execPath, ['-e', 'setTimeout(()=>{},100)']);
-      const r = migrateIn(profile);
-      assert.strictEqual(r.state, 'deferred', JSON.stringify(r));
-      assert.ok(fs.existsSync(path.join(old, 'held.log')) && !fs.existsSync(path.join(profile, '.lain')), 'nothing moved, nothing duplicated');
-      assert.strictEqual(resolveIn(profile).toLowerCase(), old.toLowerCase(), 'LAIN keeps using the Noema home until it can move it');
-    } finally { holder.kill(); }
+    // "IN USE" IS WINDOWS FILE LOCKING: a process holding a file inside the
+    // home stops the directory being renamed there. POSIX rename succeeds
+    // with open fds (the holder keeps its inode), so the move rightly happens
+    // and there is no deferred state to observe — the fresh-home half below
+    // is the cross-platform part and runs everywhere.
+    if (WIN) {
+      const profile = tmpdir('lain-profile-');
+      const old = path.join(profile, '.noema');
+      fs.mkdirSync(old, { recursive: true });
+      const holder = require('child_process').spawn(process.execPath, ['-e', "require('fs').openSync(process.argv[1] + '/held.log', 'w'); setTimeout(() => {}, 30000)", old], { stdio: 'ignore', windowsHide: true });
+      try {
+        const until = Date.now() + 5000;
+        while (!fs.existsSync(path.join(old, 'held.log')) && Date.now() < until) spawnSync(process.execPath, ['-e', 'setTimeout(()=>{},100)']);
+        const r = migrateIn(profile);
+        assert.strictEqual(r.state, 'deferred', JSON.stringify(r));
+        assert.ok(fs.existsSync(path.join(old, 'held.log')) && !fs.existsSync(path.join(profile, '.lain')), 'nothing moved, nothing duplicated');
+        assert.strictEqual(resolveIn(profile).toLowerCase(), old.toLowerCase(), 'LAIN keeps using the Noema home until it can move it');
+      } finally { holder.kill(); }
+    }
     const fresh = tmpdir('lain-profile-');
     assert.strictEqual(migrateIn(fresh).state, 'none');
     assert.strictEqual(resolveIn(fresh).toLowerCase(), path.join(fresh, '.lain').toLowerCase());
@@ -140,6 +148,7 @@ module.exports = async function () {
   });
 
   await test('RENAME pipe: a Noema-era Core on this home (noema-core-<hash of ~/.noema>) is found — LAIN never starts a second Core', async () => {
+    if (!WIN) return; // the control pipe IS a Windows named pipe: corelock askOn/announce refuse off win32 by design, so there is no second Core to find there.
     const lock = require('../../src/corelock');
     const home = tmpdir('lain-corehome-');
     const saved = { L: process.env.LAIN_CONFIG_DIR, N: process.env.NOEMA_CONFIG_DIR };

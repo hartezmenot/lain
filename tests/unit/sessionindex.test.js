@@ -25,6 +25,16 @@ const { test, tmpdir } = require('../helpers');
 
 const idx = require('../../src/sessionindex');
 
+/**
+ * A cwd spelled the HOST's way. `sessionindex.js` derives the project with
+ * `path.basename`, which splits on the host separator — a fixture hard-coding
+ * `C:\work\scalpbot` reads back whole on POSIX, so the project assertions
+ * failed on Linux while the ordering they share was correct. (A Windows-spelled
+ * cwd in a session file opened on POSIX is a real src/sessionindex.js:51
+ * limitation, reported separately; it is not what these fixtures are about.)
+ */
+const cwdIn = (name) => path.join(path.sep === '\\' ? 'C:\\work' : '/work', name);
+
 /** Write a session file the way Session.save() does, with a chosen mtime. */
 function write(dir, id, data, agoMs = 0) {
   const f = path.join(dir, `${id}.json`);
@@ -38,7 +48,7 @@ function write(dir, id, data, agoMs = 0) {
 
 const session = (over = {}) => ({
   id: over.id || 'x', createdAt: '2026-08-18T09:18:00.000Z',
-  cwd: over.cwd || 'C:\\work\\scalpbot',
+  cwd: over.cwd || cwdIn('scalpbot'),
   messages: over.messages || [],
   turns: over.turns || [],
   task: over.task === undefined ? { objective: 'the dashboard stopped updating', steers: [] } : over.task,
@@ -99,9 +109,9 @@ module.exports = async function () {
 
   await test('INDEX: sorted by LAST ACTIVITY, newest first', () => {
     const dir = tmpdir('sidx-');
-    write(dir, '20260818-000001-old1', session({ cwd: 'C:\\work\\older' }), 3 * 86400000);
-    write(dir, '20260818-000002-mid1', session({ cwd: 'C:\\work\\middle' }), 86400000);
-    write(dir, '20260818-000003-new1', session({ cwd: 'C:\\work\\newest' }), 0);
+    write(dir, '20260818-000001-old1', session({ cwd: cwdIn('older') }), 3 * 86400000);
+    write(dir, '20260818-000002-mid1', session({ cwd: cwdIn('middle') }), 86400000);
+    write(dir, '20260818-000003-new1', session({ cwd: cwdIn('newest') }), 0);
     const list = idx.summaries({ dir });
     assert.deepStrictEqual(list.map((s) => s.project), ['newest', 'middle', 'older']);
   });
@@ -142,7 +152,7 @@ module.exports = async function () {
   await test('INDEX: search matches what the session was ABOUT', () => {
     const dir = tmpdir('sidx-');
     write(dir, '20260818-000001-aaaa', session({ task: { objective: 'the dashboard stopped updating' } }), 0);
-    write(dir, '20260818-000002-bbbb', session({ cwd: 'C:\\work\\lain-v2', task: { objective: 'MCP desktop investigation' } }), 1000);
+    write(dir, '20260818-000002-bbbb', session({ cwd: cwdIn('lain-v2'), task: { objective: 'MCP desktop investigation' } }), 1000);
     const all = idx.summaries({ dir });
     assert.deepStrictEqual(idx.search(all, 'dashboard').map((s) => s.shortId), ['aaaa']);
     assert.deepStrictEqual(idx.search(all, 'mcp').map((s) => s.shortId), ['bbbb']);

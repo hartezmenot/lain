@@ -15,9 +15,102 @@ function fileOf(name) {
   return path.join(dir(), `${name}.dpapi`);
 }
 
+/** LINUX, THE OS SECRET SERVICE FIRST — when `secret-tool` (libsecret) is present AND the
+ *  Secret Service behind it actually answers, that is where a secret belongs: the desktop
+ *  keyring holds it unlocked by the login session, not in a file beside a key file. When it
+ *  does not answer, the AES file backend below is still the fallback, so a secret stored
+ *  before this preference existed stays readable (reads try the service, then the file).
+ *
+ *  HOW AVAILABILITY IS DECIDED, measured on a machine where it works: `secret-tool search
+ *  service lain` exits 0 with empty output when the service is reachable and nothing is
+ *  stored, while `lookup` exits 1 — silently — for a missing item. So SEARCH is the probe
+ *  (0 = reachable), and lookup's 1 means "not there", never "service down". A missing
+ *  binary (spawn ENOENT), a non-zero search, or D-Bus / no-provider complaints in the
+ *  output all mean unavailable. The answer is cached per process: probing beside every
+ *  read would spawn `search` next to every lookup a listing already pays for.
+ *
+ *  One measured correction to the obvious command: `secret-tool store` REQUIRES a
+ *  `--label` (without it, exit 2, "must specify a label for the new item"), so the label
+ *  `lain:<name>` is part of every store. The secret itself goes on stdin, no newline added:
+ *  on this machine a lookup then returns it byte-for-byte, and one trailing newline in a
+ *  lookup result — a tool's line ending on some other build — is stripped on read, because
+ *  a key or a JSON blob never legitimately ends with one. */
+const LIBSECRET_SERVICE = 'lain';
+/** THE ACCOUNT IS NAMESPACED BY CONFIG HOME: the keyring is machine-global, LAIN homes are not.
+ *  Without this, one home's (or one test run's) secret leaks into another home sharing the
+ *  keyring — describe() then finds a secret its own credentials.json never recorded (masked: null).
+ *  The label stays human-readable (`lain:<name>`); only the account attribute carries the home hash. */
+function libsecretAccount(name) {
+  const homeHash = crypto.createHash('sha1').update(require('./config').configDir()).digest('hex').slice(0, 10);
+  return `${name}@${homeHash}`;
+}
+/** The cached probe: null = not asked yet in this process. */
+let libsecretOk = null;
+/** Tests only: spawn `secret-tool` through this instead of the real binary. */
+let libsecretSpawn = null;
+
+function secretTool(args, input) {
+  const spawn = libsecretSpawn || spawnSync;
+  try {
+    return spawn('secret-tool', args, { input, encoding: 'utf8', timeout: 10000, maxBuffer: 1024 * 1024 }) || { status: null, stdout: '', stderr: '' };
+  } catch (e) {
+    return { error: e, status: null, stdout: '', stderr: String((e && e.message) || e) };
+  }
+}
+
+/** Did the tool say no Secret Service is there to ask? A spawn failure is the same answer:
+ *  no binary, nobody home. */
+function libsecretUnavailable(r) {
+  if (!r || r.error) return true;
+  const text = `${r.stdout || ''}\n${r.stderr || ''}`;
+  return /freedesktop\.secrets|secret service|not provided by any|no such host|dbus|d-bus|autolaunch|failed to connect/i.test(text);
+}
+
+/** Probe once per process (see the note above): search exits 0 when reachable. */
+function libsecretAvailable() {
+  if (libsecretOk !== null) return libsecretOk;
+  if (process.platform !== 'linux') { libsecretOk = false; return false; }
+  // Isolated runs (tests, throwaway homes) never touch the REAL keyring: per-home file backend only.
+  // (A test seam spawn is not the real keyring, so it still probes — that is what it is for.)
+  if (!libsecretSpawn && (process.env.LAIN_ISOLATED === '1' || process.env.NOEMA_ISOLATED === '1')) { libsecretOk = false; return false; }
+  const r = secretTool(['search', 'service', LIBSECRET_SERVICE]);
+  libsecretOk = !r.error && r.status === 0;
+  return libsecretOk;
+}
+
+function libsecretPut(name, secret) {
+  const r = secretTool(['store', '--label', `lain:${name}`, 'service', LIBSECRET_SERVICE, 'account', libsecretAccount(name)], String(secret));
+  if (!r.error && r.status === 0) return true;
+  if (libsecretUnavailable(r)) libsecretOk = false;
+  return false;
+}
+
+/** `{found, secret}` — found-but-empty is told apart from not-found, because the file
+ *  fallback must only be consulted for the second. */
+function libsecretLookup(name) {
+  const r = secretTool(['lookup', 'service', LIBSECRET_SERVICE, 'account', libsecretAccount(name)]);
+  if (!r.error && r.status === 0) {
+    let s = String(r.stdout || '');
+    if (s.endsWith('\r\n')) s = s.slice(0, -2); else if (s.endsWith('\n')) s = s.slice(0, -1);
+    return { found: true, secret: s };
+  }
+  // Exit 1, silent: no such item, service fine, caller falls back to the file. Anything
+  // else — a spawn failure, a complaint, an unexpected status — means the service is not
+  // answering in this process any more, so stop asking it (the cache is per-process).
+  if (r.error || r.status !== 1 || libsecretUnavailable(r)) libsecretOk = false;
+  return { found: false, secret: null };
+}
+
+function libsecretClear(name) {
+  const r = secretTool(['clear', 'service', LIBSECRET_SERVICE, 'account', libsecretAccount(name)]);
+  if (!r.error && r.status === 0) return true;
+  if (libsecretUnavailable(r)) libsecretOk = false;
+  return false;
+}
+
 function available() {
   if (process.platform === 'win32') return { ok: true, kind: 'dpapi' };
-  if (process.platform === 'linux') return { ok: true, kind: 'linux-file' };
+  if (process.platform === 'linux') return { ok: true, kind: libsecretAvailable() ? 'libsecret' : 'linux-file' };
   return { ok: false, why: 'no OS secret store is wired on this platform; LAIN will not keep this credential in plaintext' };
 }
 
@@ -72,7 +165,20 @@ const UNPROTECT = "Add-Type -AssemblyName System.Security; $s=[Console]::In.Read
 function put(name, secret) {
   const a = available();
   if (!a.ok) return { ok: false, why: a.why };
-  if (process.platform === 'linux') return unixPut(name, secret);
+  if (process.platform === 'linux') {
+    if (libsecretAvailable()) {
+      if (libsecretPut(name, secret)) {
+        // A file-backend copy from before the service was reachable must not survive to
+        // resurrect an old secret in a later process where the service is down again.
+        try { fs.unlinkSync(fileOf(name)); } catch { /* no file copy to retire */ }
+        return { ok: true };
+      }
+      // The service was asked and refused: clear its older copy (best effort) so it cannot
+      // shadow the file write below in a later process, then fall back to the file.
+      libsecretClear(name);
+    }
+    return unixPut(name, secret);
+  }
   const f = fileOf(name);
   const blob = ps(PROTECT, String(secret));
   if (!/^[A-Za-z0-9+/=]+$/.test(blob)) return { ok: false, why: 'the secret store returned something unexpected' };
@@ -86,7 +192,15 @@ function put(name, secret) {
 function get(name) {
   const a = available();
   if (!a.ok) return null;
-  if (process.platform === 'linux') return unixGet(name);
+  if (process.platform === 'linux') {
+    // Service first, file second: a secret stored before the preference existed lives
+    // only in the file, and a lookup miss there is exactly the not-found case above.
+    if (libsecretAvailable()) {
+      const hit = libsecretLookup(name);
+      if (hit.found) return hit.secret;
+    }
+    return unixGet(name);
+  }
   let blob;
   try { blob = fs.readFileSync(fileOf(name), 'utf8'); } catch { return null; }
   try { return ps(UNPROTECT, blob); } catch { return null; }
@@ -96,6 +210,22 @@ function get(name) {
 const UNPROTECT_MANY = "Add-Type -AssemblyName System.Security; foreach ($l in ([Console]::In.ReadToEnd() -split \"`n\")) { $l=$l.Trim(); if (-not $l) { continue }; "
   + "try { $b=[Convert]::FromBase64String($l); $o=[Security.Cryptography.ProtectedData]::Unprotect($b,$null,[Security.Cryptography.DataProtectionScope]::CurrentUser); "
   + "[Console]::Out.WriteLine([Convert]::ToBase64String($o)) } catch { [Console]::Out.WriteLine('-') } }";
+/** LINUX MANY: one `secret-tool lookup` per name — there is no batch form, and a listing
+ *  names a handful of routes, so the loop is the honest cost — with the file backend as
+ *  the per-name fallback, exactly as in get(). Names with no file blob must not be
+ *  short-circuited by the Windows path's "nothing on disk" return below. */
+function linuxGetMany(names, out) {
+  for (const n of names || []) {
+    let s = null;
+    if (libsecretAvailable()) {
+      const hit = libsecretLookup(n);
+      if (hit.found) s = hit.secret;
+    }
+    out[n] = s === null ? unixGet(n) : s;
+  }
+  return out;
+}
+
 function getMany(names) {
   const out = {};
   const want = [];
@@ -103,8 +233,8 @@ function getMany(names) {
     out[n] = null;
     try { want.push({ n, blob: fs.readFileSync(fileOf(n), 'utf8').trim() }); } catch { /* none */ }
   }
+  if (process.platform === 'linux' && available().ok) return linuxGetMany(names, out);
   if (!want.length || !available().ok) return out;
-  if (process.platform === 'linux') { for (const w of want) out[w.n] = unixGet(w.n); return out; }
   let text = '';
   try { text = ps(UNPROTECT_MANY, want.map((w) => w.blob).join('\n')); } catch { return out; }
   const lines = text.split(/\r?\n/);
@@ -120,8 +250,10 @@ function getManyAsync(names) {
     out[n] = null;
     try { want.push({ n, blob: fs.readFileSync(fileOf(n), 'utf8').trim() }); } catch { /* none */ }
   }
+  // Linux stays synchronous inside the promise: each lookup is a short-lived tool call, and
+  // the async Windows path's whole point was avoiding a PowerShell spawn at startup.
+  if (process.platform === 'linux' && available().ok) return Promise.resolve(linuxGetMany(names, out));
   if (!want.length || !available().ok) return Promise.resolve(out);
-  if (process.platform === 'linux') { for (const w of want) out[w.n] = unixGet(w.n); return Promise.resolve(out); }
   return new Promise((resolve) => {
     let text = '';
     let child;
@@ -141,10 +273,30 @@ function getManyAsync(names) {
   });
 }
 
-function has(name) { try { return fs.existsSync(fileOf(name)); } catch { return false; } }
-
-function remove(name) {
-  try { fs.unlinkSync(fileOf(name)); return true; } catch { return false; }
+/** Either backend has it. On Linux that means asking the service too: a secret written
+ *  there has no file blob, and a listing that only looked on disk would call a stored key
+ *  missing. (On Windows this stays the file check it always was.) */
+function has(name) {
+  try {
+    if (process.platform === 'linux' && libsecretAvailable() && libsecretLookup(name).found) return true;
+    return fs.existsSync(fileOf(name));
+  } catch { return false; }
 }
 
-module.exports = { available, put, get, getMany, getManyAsync, has, remove, dir };
+function remove(name) {
+  // Both backends, always: whichever one holds the copy, a removal that left the other
+  // behind would bring the secret back in a process where the order flips.
+  let gone = false;
+  try { fs.unlinkSync(fileOf(name)); gone = true; } catch { /* no file copy */ }
+  if (process.platform === 'linux' && libsecretAvailable() && libsecretClear(name)) gone = true;
+  return gone;
+}
+
+/** TESTS ONLY: run `secret-tool` through `fn(cmd, args, opts)` instead of the real binary,
+ *  and forget the cached probe so the preference can be asked again. Pass null to restore. */
+function _useSpawnForTest(fn) {
+  libsecretSpawn = fn || null;
+  libsecretOk = null;
+}
+
+module.exports = { available, put, get, getMany, getManyAsync, has, remove, dir, _useSpawnForTest, libsecretAccount };
