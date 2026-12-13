@@ -4,6 +4,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 const { spawnSync } = require('child_process');
 
 const NAME = /^[a-z0-9][a-z0-9._-]{0,80}$/i;
@@ -15,7 +16,42 @@ function fileOf(name) {
 }
 
 function available() {
-  return process.platform === 'win32' ? { ok: true, kind: 'dpapi' } : { ok: false, why: 'no OS secret store is wired on this platform; LAIN will not keep this credential in plaintext' };
+  if (process.platform === 'win32') return { ok: true, kind: 'dpapi' };
+  if (process.platform === 'linux') return { ok: true, kind: 'linux-file' };
+  return { ok: false, why: 'no OS secret store is wired on this platform; LAIN will not keep this credential in plaintext' };
+}
+
+/** LINUX: AES-256-GCM with a per-install key file (0600) beside the blobs in secrets/. Never plaintext:
+ *  the blob alone is useless without the key file, and both stay owner-only. (DPAPI remains the
+ *  Windows backend above; a Linux blob is never readable by the DPAPI code path or vice versa.) */
+function unixKey() {
+  const kf = path.join(dir(), '.key');
+  try { const k = fs.readFileSync(kf); if (k.length === 32) return k; } catch { /* create below */ }
+  fs.mkdirSync(dir(), { recursive: true });
+  const k = crypto.randomBytes(32);
+  try { fs.writeFileSync(kf, k, { mode: 0o600, flag: 'wx' }); return k; }
+  catch { try { return fs.readFileSync(kf); } catch { return k; } }
+}
+function unixPut(name, secret) {
+  const f = fileOf(name);
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv('aes-256-gcm', unixKey(), iv);
+  const enc = Buffer.concat([cipher.update(String(secret), 'utf8'), cipher.final()]);
+  const blob = Buffer.concat([iv, cipher.getAuthTag(), enc]).toString('base64');
+  fs.mkdirSync(dir(), { recursive: true });
+  fs.writeFileSync(`${f}.tmp`, blob, { mode: 0o600 });
+  fs.renameSync(`${f}.tmp`, f);
+  return { ok: true };
+}
+function unixGet(name) {
+  let blob;
+  try { blob = fs.readFileSync(fileOf(name), 'utf8'); } catch { return null; }
+  try {
+    const raw = Buffer.from(blob.trim(), 'base64');
+    const decipher = crypto.createDecipheriv('aes-256-gcm', unixKey(), raw.subarray(0, 12));
+    decipher.setAuthTag(raw.subarray(12, 28));
+    return Buffer.concat([decipher.update(raw.subarray(28)), decipher.final()]).toString('utf8');
+  } catch { return null; }
 }
 
 function ps(script, input) {
@@ -36,6 +72,7 @@ const UNPROTECT = "Add-Type -AssemblyName System.Security; $s=[Console]::In.Read
 function put(name, secret) {
   const a = available();
   if (!a.ok) return { ok: false, why: a.why };
+  if (process.platform === 'linux') return unixPut(name, secret);
   const f = fileOf(name);
   const blob = ps(PROTECT, String(secret));
   if (!/^[A-Za-z0-9+/=]+$/.test(blob)) return { ok: false, why: 'the secret store returned something unexpected' };
@@ -49,6 +86,7 @@ function put(name, secret) {
 function get(name) {
   const a = available();
   if (!a.ok) return null;
+  if (process.platform === 'linux') return unixGet(name);
   let blob;
   try { blob = fs.readFileSync(fileOf(name), 'utf8'); } catch { return null; }
   try { return ps(UNPROTECT, blob); } catch { return null; }
@@ -66,6 +104,7 @@ function getMany(names) {
     try { want.push({ n, blob: fs.readFileSync(fileOf(n), 'utf8').trim() }); } catch { /* none */ }
   }
   if (!want.length || !available().ok) return out;
+  if (process.platform === 'linux') { for (const w of want) out[w.n] = unixGet(w.n); return out; }
   let text = '';
   try { text = ps(UNPROTECT_MANY, want.map((w) => w.blob).join('\n')); } catch { return out; }
   const lines = text.split(/\r?\n/);
@@ -82,6 +121,7 @@ function getManyAsync(names) {
     try { want.push({ n, blob: fs.readFileSync(fileOf(n), 'utf8').trim() }); } catch { /* none */ }
   }
   if (!want.length || !available().ok) return Promise.resolve(out);
+  if (process.platform === 'linux') { for (const w of want) out[w.n] = unixGet(w.n); return Promise.resolve(out); }
   return new Promise((resolve) => {
     let text = '';
     let child;

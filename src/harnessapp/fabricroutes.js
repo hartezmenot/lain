@@ -18,7 +18,7 @@ function pctWord(w) { return w && w.usedPercent != null ? `${w.label} ${Math.rou
 function labelOf(app, modelId) {
   if (!modelId) return null;
   const rt = require('../runtimeconnections').rowFor(app, modelId);
-  if (rt) return { label: rt.label || modelId, via: rt.locality === 'local' ? (rt.runtime === 'ollama' ? 'Ollama · Local' : 'llama.cpp · Local') : `${({ 'claude-code': 'Claude Code', opencode: 'OpenCode', zcode: 'ZCode' })[rt.runtime] || rt.runtime} Runtime`, local: rt.locality === 'local', runtime: rt.runtime };
+  if (rt) return { label: rt.label || modelId, via: rt.locality === 'local' ? (({ ollama: 'Ollama · Local', strata: 'Strata · Local' })[rt.runtime] || 'llama.cpp · Local') : `${({ 'claude-code': 'Claude Code', opencode: 'OpenCode', zcode: 'ZCode' })[rt.runtime] || rt.runtime} Runtime`, local: rt.locality === 'local', runtime: rt.runtime };
   return { label: modelId, via: 'API', local: false, runtime: null };
 }
 

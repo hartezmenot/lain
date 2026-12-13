@@ -12,6 +12,10 @@ function projectRoot(app) {
 function showing(app) { return require('./previewinput').attached(app); }
 
 async function ensure(app, { reason = null, timeoutMs = WAIT_MS } = {}) {
+  // CLI-ONLY (the split, every platform): the Preview surface belongs to the IDE — the model is told, nothing opens.
+  if (process.env.LAIN_NO_DESKTOP === '1' || (app && app.cfg && app.cfg.cliOnly === true)) {
+    return { ok: false, why: 'CLI-only mode — the Preview is part of the IDE and does not open from the CLI; verify the page with the browser evidence tools instead' };
+  }
   const root = projectRoot(app);
   if (!root) return { ok: false, why: 'open a project first — the Preview shows the project\'s own frontend' };
   const ws = require('./index').forApp(app);

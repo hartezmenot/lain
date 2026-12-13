@@ -40,6 +40,7 @@ async function* chat(pc, messages, opts = {}) {
   switch (pc.runtime) {
     case 'llamacpp': yield* llamaChat(pc, messages, opts); return;
     case 'ollama': yield* require('./local/ollama').chat(pc, messages, opts); return;
+    case 'strata': yield* require('./local/strata').chat(pc, messages, opts); return;
     case 'claude-code': yield* require('./drivers/claudecode').chat(pc, messages, opts); return;
     case 'opencode': yield* require('./drivers/opencoderun').chat(pc, messages, opts); return;
     case 'zcode': yield* require('./drivers/zcoderun').chat(pc, messages, opts); return;
