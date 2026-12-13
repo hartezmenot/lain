@@ -50,6 +50,14 @@ function fit(session, pc, { systemPrompt = '', live = '', cfg = {}, surface = 'C
     });
   }
 
+  // THE RETRIEVAL GROUP (contextretrieve.js): dictionary + evidence + memory hits for the current
+  // question ride the live tail — framed as generated context by buildWire, after history, so the
+  // cached prefix never moves. Bounded there; cachebudget below may still reduce the tail.
+  try {
+    const retrieved = require('./contextretrieve').recall(session);
+    if (retrieved) live = live ? `${retrieved}\n\n${live}` : retrieved;
+  } catch { /* retrieval is optional context, never a fit failure */ }
+
   // ---- PASS TWO: measure what is ACTUALLY going out -----------------------
   noteSent(session, pc, null, { reset: true });   // a new model/route: nothing is frozen yet, so repeats may fold
   let projection = authority.project(pc, () => buildWire(session, systemPrompt, live), {
