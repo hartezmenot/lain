@@ -164,11 +164,16 @@ module.exports = async function run() {
     const saved = require('../../src/config').save;
     require('../../src/config').save = () => {};
     try {
+      // INSTALLED is a fact about THIS machine (python + adapter + store at
+      // their configured paths, workerruntime.info): installed on the machine
+      // this was written on, absent on a clean one — assert the condition
+      // actually present rather than gating the whole status surface away.
+      const layaInstalled = rt.info(app, 'laya').installed;
       cmd.run(app, [], { C });
       const text = out.join('');
       assert.match(text, /laya/); assert.match(text, /violetto\s+RETIRED/);
       // INSTALLED ≠ LOADED ≠ PARTICIPATING, per role.
-      assert.match(text, /laya\s+runtime installed · not loaded/);
+      assert.match(text, layaInstalled ? /laya\s+runtime installed · not loaded/ : /laya\s+runtime not installed · not loaded/);
       assert.match(text, /source_file_ranker\s+OFF\s+invoked 0/);
       assert.match(text, /selection_resolver\s+SHADOW\s+invoked 0 · background 0 · critical-path 0/);
       assert.doesNotMatch(text, /Laya ON/i, 'no role-less "on"');

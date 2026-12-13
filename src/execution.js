@@ -71,7 +71,15 @@ function findPowerShell() {
   if (_pwshPath !== undefined) return _pwshPath;
   const explicit = process.env.LAIN_POWERSHELL;
   if (explicit) { _pwshPath = explicit; return _pwshPath; }
-  if (process.platform !== 'win32') { _pwshPath = 'pwsh'; return _pwshPath; }
+  if (process.platform !== 'win32') {
+    // Only call PowerShell available when it is: a bare 'pwsh' name lied on machines without it.
+    for (const dir of String(process.env.PATH || '').split(path.delimiter)) {
+      if (!dir) continue;
+      const p = path.join(dir, 'pwsh');
+      if (executable(p)) { _pwshPath = p; return _pwshPath; }
+    }
+    _pwshPath = null; return _pwshPath;
+  }
 
   const candidates = [
     path.join(process.env.ProgramFiles || 'C:\Program Files', 'PowerShell', '7', 'pwsh.exe'),
