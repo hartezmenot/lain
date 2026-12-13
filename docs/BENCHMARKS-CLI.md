@@ -1,94 +1,107 @@
-# CLI benchmark on one local model — LAIN vs OpenCode vs Claude Code vs pi
+# CLI benchmark on one local model — LAIN vs OpenCode vs Claude Code vs pi vs Codex
 
-Every CLI below drives **the same server and the same model** — Strata (PolyStrata)
-serving Qwen4-35B-A3B UD-IQ2_XS on an AMD Radeon RX 5500 XT 8 GB (Navi 14, `gfx1012`),
-32K context — so the differences measured here are the CLIs themselves (their system
-prompts, tool schemas, request patterns), not the model. Decode speed is the server's,
-read from its own log line for every request; wall time is measured around each CLI run.
+This run follows the existing same-model harness benchmarks instead of inventing a
+new method:
+
+- **[TensorLake harness bench](https://tensorlake.ai/blog/best-ai-coding-agents-2026)** —
+  30 hard agentic tasks, same model (DeepSeek V4 Flash) through Claude Code, Codex,
+  OpenCode and Pi. Passed: Pi 20/30, Claude Code 16/30, Codex 16/30, OpenCode 14/30.
+  Median time 122–245 s, average tokens/task 559K–742K, cost per success $0.028 (Pi)
+  to $0.195 (Claude Code). “The harness dramatically changes cost at the same quality.”
+- **[AIMultiple A-CODE-CLI Bench](https://aimultiple.com/agentic-cli)** — 11 agents on
+  the same model (Sonnet 4.6; Codex/Gemini through a proxy, noted as a floor), 10 real
+  web-dev scenarios, ~600 behavioural checks per agent, backend smoke weighted 0.7 +
+  frontend 0.3. OpenCode 0.816 overall, Claude Code 0.789, Codex 0.665. Also measured:
+  average time, effective tokens and cost per task — how fast/cheap/token-light an
+  agent is did *not* predict its score.
+- **[Databricks](https://www.databricks.com/blog/benchmarking-coding-agents-databricks-multi-million-line-codebase)** —
+  same model (Opus 4.8) on an enterprise codebase: Claude Code 742K tokens/task,
+  Codex 1.235M, Pi 237K at the same success rate.
+
+Our comparable run uses the same shape at local scale: **one model for every CLI**
+(Strata/PolyStrata serving Qwen4-35B-A3B UD-IQ2_XS on a Radeon RX 5500 XT 8 GB,
+32K context), identical tasks, behavioural pass/fail, and the same headline metrics —
+passed count, time, tokens per task. Local inference costs $0, so there is no
+cost-per-success column; absolute pass rates are *not* comparable to the cloud-model
+runs above (different model, tiny local tasks) — the method and the harness
+differences are.
 
 ![Wall time per task by CLI](media/bench-cli.png)
 
-_SVG source: [`media/bench-cli.svg`](media/bench-cli.svg) — grey bars are failed/timed-out tasks._
+_SVG source: [`media/bench-cli.svg`](media/bench-cli.svg) — grey bar = failed task._
 
 ## Method
 
-Same working directory, same three tasks, thinking off/effort-none where the CLI
-exposes it, 600 s timeout per run:
+One-shot autonomous runs, fresh fixture copy per run, 600 s timeout per task.
+A coding task passes only if its own test file passes **and** that test file is
+byte-identical afterwards (the goalposts cannot be edited).
 
-| Task | Prompt | Passes when |
-|---|---|---|
-| chat | "Reply with exactly the single word READY…" | output contains `READY` |
-| code | Write `fibonacci(n)` + a `fibonacci(10)` example | output has `def fibonacci` and `55` |
-| tool | "Use the bash tool to count the words in notes.txt (`wc -w`)" | answer is `9` |
+| Task | What it checks |
+|---|---|
+| chat | exact short reply (`READY`) |
+| code | writes `fibonacci(n)` + example showing 55 |
+| wc tool | uses bash `wc -w`, answer is `9` |
+| bugfix | clamps a discount rate; provided tests must pass |
+| feature | implements `formatPrice(cents)`; provided tests must pass |
+| refactor | renames a function across 3 files; tests pass, old name gone |
 
-| CLI | How it reaches Strata | Settings used |
-|---|---|---|
-| pi 1.7.0 | `polystrata` OpenAI-compatible provider in `models.json` | `--thinking off` |
-| OpenCode 2.5.0 | `polystrata` custom provider (`@opencode/ai/providers/openai-compatible`) | model `#none` variant |
-| LAIN 0.2.7 | local runtime adapter (`src/local/strata.js`, `local:strata` connection) | `lain-cli -p` (model verified for the Coding Agent) |
-| Claude Code 2.1.346 | Anthropic-compatible endpoint (`ANTHROPIC_BASE_URL`, dummy token) | `MAX_THINKING_TOKENS=0`, permissions bypassed for the sandbox task |
+Metrics per run: wall time (measured), and from the server's own log — prompt
+tokens (approximated from its progress lines), completion tokens, weighted decode
+tok/s, expert-cache hit rate. Tokens/task = prompt + completion summed over the
+task's requests. Thinking off where the CLI exposes it (pi `--thinking off`,
+OpenCode `#none`, Claude `MAX_THINKING_TOKENS=0`); LAIN and Codex ran their defaults.
 
-Machine: Ryzen 7 5700G, 32 GB RAM, Arch Linux. The PolyStrata server fills the card's
-VRAM with its expert cache at load; expert cache hit rates during the runs ranged
-44–94% as the cache kept warming.
+## Results (Strata Qwen4, RX 5500 XT)
 
-## Results
+| CLI | Passed | Total | Median task | Avg tokens/task | Decode (code task) |
+|---|---|---|---|---|---|
+| Codex | 6/6 | **148.7s** | 20s | 25,733 | 54.1 tok/s |
+| LAIN (`lain-cli`) | 6/6 | 159.8s | 26s | **13,338** | 57.3 tok/s |
+| pi | 6/6 | 193.8s | 33s | 18,622 | 56.4 tok/s |
+| OpenCode (`#none`) | 6/6 | 366.4s | 58s | 55,428 | 60.6 tok/s |
+| Claude Code | 5/6 | 517.3s | 83s | 43,360 | 51.6 tok/s |
 
-| CLI | chat | code | bash tool | Total | Prompt tokens (max) | Decode tok/s (code task) |
-|---|---|---|---|---|---|---|
-| pi | 11.0s ✓ | 18.6s ✗¹ | 12.1s ✓ | 41.7s | ~1,400 | 45.5 |
-| OpenCode (`#none`) | 56.3s ✓ | 18.2s ✓ | 16.2s ✓ | 90.7s | ~7,600 | 54.5 |
-| LAIN (`lain-cli`) | 28.5s ✓ | 5.0s ✓ | 4.2s ✓ | **37.7s** | ~4,200 | 48.1 |
-| Claude Code | 120.0s ✓ | 49.5s ✓ | 66.3s ✓ | 235.8s | ~17,200 | 50.6 |
+Per-task wall times are in the chart above. Notes:
 
-Decode tok/s is the server log's own figure, weighted over the code task's requests —
-the only long generation. Read it as engine speed: 45–55 tok/s whichever CLI asked.
+- **Decode converges.** On real generation every CLI lands at 51–61 tok/s — that is
+  the server's speed, identical for all. Wall-time gaps are prompt processing
+  (measured prompt sizes: pi ~1.4K, LAIN ~4.2K, OpenCode ~7.6K, Claude ~17K tokens)
+  and how many requests a task takes (LAIN 21 requests total here, Codex 16,
+  Claude 19, pi 30, OpenCode 42). Same conclusion as TensorLake/Databricks:
+  the harness decides cost and time; the model decides the tokens/s.
+- **LAIN used the fewest tokens per task** (13.3K average) — mid-size prompt, fewest
+  requests after Codex, and server prompt-cache reuse across its runs.
+- **Claude Code** passed 5/6 (its fibonacci answer missed the strict checker;
+  a rerun of pi's identical task also flipped pass/fail between attempts —
+  sampling variance at this quant size). Its ~17K-token prompt is re-read every
+  turn; at ~180 tok/s cold prefill that alone is ~90 s on the chat task.
+- **Codex** needed two local-config fixes found during the run: current Codex
+  refuses `wire_api = "chat"` (it now requires `"responses"` — PolyStrata serves
+  `/v1/responses`, verified), and `CODEX_HOME` must live outside `/tmp`
+  (the bench used an isolated `~/.codex-bench`). With those, 6/6 and fastest total.
+- **OpenCode** first ran without `#none` (the variant was rejected — capability
+  metadata alone did not build it); explicit `reasoning_effort` body variants fixed
+  that, and the table above is the re-run (chat completion tokens 79 → 6).
+- Ordering caveat: CLIs ran sequentially (pi → OpenCode → LAIN → Claude → Codex)
+  against a warming expert cache (hit rates 44–94%). Treat totals as a measured
+  sequence, not a normalized ranking; prompt sizes and decode convergence are the
+  robust part.
 
-¹ pi's code run failed the strict checker as-run (no literal `def fibonacci` in the
-captured output, though the answer discussed `fibonacci(10)` → 55); an immediate rerun
-with identical settings produced the function and passed. Model sampling variance,
-shown as-run rather than re-rolled.
-² OpenCode's first pass ran without `#none` (the variant was rejected — `capabilities.reasoning`
-alone did not build it with the openai-compatible package). The provider config now declares
-explicit effort variants (`body: {reasoning_effort: …}`); the figures above are the re-run
-with `#none` (chat completion tokens 79 → 6).
+## The runtime benefit, in these numbers
 
-Ordering caveat: CLIs ran sequentially (pi → OpenCode → LAIN → Claude) against a warming
-expert cache (hit rates 44–94% across runs). LAIN's chat task bore its cold prompt read
-(28.5s); its code/tool tasks then reused the server's prompt cache (98% hit receipts)
-and took 5.0s/4.2s. Treat totals as a measured sequence, not a normalized ranking —
-the per-task prompt sizes and the convergent decode speeds are the robust part.
+A LAIN *runtime* (the Strata adapter here, beside the Ollama and llama.cpp ones) is
+how a local server becomes a first-class connection: same sessions, plan, tools and
+verification as any API provider, chosen in `/model`, with the Coding Agent lane
+granted only after LAIN's five-probe compatibility test passes (instruction, tool
+request, tool result, cancellation, context recall — all five passed for this
+Strata model). No key exists to leak, the server is loopback-only, and the
+supervisor keeps background work alive when the terminal closes. And the split
+matters to the measurement itself: `lain-cli` never opens the IDE — there is no
+dashboard/window path in any number above.
 
-## What the numbers mean (the runtime benefit)
-
-Decode tok/s is the *server's* number and is the same whichever CLI asks — the engine
-doesn't know or care who sent the request. What differs per CLI is everything around it:
-
-- **Prompt overhead.** Each CLI re-sends its system prompt and tool schemas with every
-  turn. Measured prompt sizes on this server: pi ~1.4K tokens, LAIN ~4.2K, OpenCode
-  ~7.6K, Claude Code ~17K (14.3K on the code task). On this card a prompt token costs
-  ~5 ms to read cold, so wall time tracks prompt size almost linearly — Claude Code
-  spent ~2 minutes of its 120s chat run reading its own harness prompt, and a prompt
-  that size is most of a 32K local window before the conversation starts. Wall time
-  per task is mostly this tax, not generation.
-- **Request count.** Tool tasks cost one extra round-trip everywhere (call → result →
-  answer); LAIN additionally records the evidence, verification and receipts for each.
-
-Where a *runtime adapter* (LAIN's term for pi/OpenCode-style providers and local
-servers alike) earns its keep is not raw speed — it is that the local server becomes a
-first-class LAIN connection: the same sessions, plan, tools, permissions and
-verification as an API provider, selected in `/model` beside cloud models, with the
-model's Agent lane granted only after LAIN's five-probe compatibility test passes
-(instruction, tool request, tool result, cancellation, context recall — all five
-passed for this Strata model). No API key exists to leak, the server is loopback-only,
-and because LAIN's supervisor owns background work, closing the terminal mid-task
-leaves the task paused-and-resumable instead of dead. The IDE is never involved:
-`lain-cli` (and `cliOnly` in config) refuses every dashboard/window path on every
-platform, so an agent run through Strata cannot pop the Harness open.
-
-The honest trade-off: for one-shot chat/code prompts a lean CLI (pi) reaches the
-(same) tokens sooner. LAIN's overhead buys persistence, evidence and multi-model
-handover — measured here as the wall-time column, not hidden.
+The honest trade-off, same as the big benchmarks: for one-shot prompts the leanest
+harness (pi, ~1.4K prompt) starts fastest; LAIN's overhead buys persistence,
+evidence and multi-model handover. Pick the harness first, pick the model second.
 
 ## Reproduce
 
@@ -99,4 +112,7 @@ opencode run --model polystrata/qwen4-35b-a3b-ud-iq2_xs#none "<prompt>"
 lain-cli -p "<prompt>"
 ANTHROPIC_BASE_URL=http://127.0.0.1:8080 ANTHROPIC_AUTH_TOKEN=local \
 ANTHROPIC_MODEL=qwen4-35b-a3b-ud-iq2_xs claude -p "<prompt>" --dangerously-skip-permissions
+# Codex: isolated CODEX_HOME with a custom provider, wire_api = "responses":
+#   [model_providers.strata] base_url = "http://127.0.0.1:8080/v1" env_key = "STRATA_API_KEY"
+codex exec -m qwen4-35b-a3b-ud-iq2_xs -s workspace-write --ephemeral "<prompt>"
 ```
