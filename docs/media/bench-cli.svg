@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="980" height="560" viewBox="0 0 980 560" font-family="DejaVu Sans, sans-serif">
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text x="490.0" y="34" font-size="21" font-weight="bold" text-anchor="middle" fill="#1a1a2e">Same Strata Qwen4-35B-A3B, four CLIs — wall time per task</text>
+<text x="490.0" y="58" font-size="13" text-anchor="middle" fill="#555">PolyStrata server on RX 5500 XT 8 GB (gfx1012) · UD-IQ2_XS · 32K context · lower is better</text>
+<line x1="70" y1="440" x2="950" y2="440" stroke="#e3e3ee" stroke-width="1"/>
+<text x="62" y="444" font-size="11" text-anchor="end" fill="#888">0s</text>
+<line x1="70" y1="352" x2="950" y2="352" stroke="#e3e3ee" stroke-width="1"/>
+<text x="62" y="356" font-size="11" text-anchor="end" fill="#888">30s</text>
+<line x1="70" y1="265" x2="950" y2="265" stroke="#e3e3ee" stroke-width="1"/>
+<text x="62" y="269" font-size="11" text-anchor="end" fill="#888">60s</text>
+<line x1="70" y1="178" x2="950" y2="178" stroke="#e3e3ee" stroke-width="1"/>
+<text x="62" y="182" font-size="11" text-anchor="end" fill="#888">90s</text>
+<line x1="70" y1="90" x2="950" y2="90" stroke="#e3e3ee" stroke-width="1"/>
+<text x="62" y="94" font-size="11" text-anchor="end" fill="#888">120s</text>
+<line x1="70" y1="440" x2="950" y2="440" stroke="#999" stroke-width="1.5"/>
+<rect x="114" y="408" width="44" height="32" fill="#4f8ff7" rx="3"/>
+<text x="136" y="403" font-size="11" text-anchor="middle" fill="#333">11s</text>
+<text x="136" y="456" font-size="13" text-anchor="middle" fill="#1e8449">✓</text>
+<rect x="162" y="386" width="44" height="54" fill="#cccccc" opacity="0.55" rx="3"/>
+<text x="184" y="381" font-size="11" text-anchor="middle" fill="#333">19s</text>
+<text x="184" y="456" font-size="13" text-anchor="middle" fill="#c0392b">✗</text>
+<rect x="210" y="405" width="44" height="35" fill="#4f8ff7" rx="3"/>
+<text x="232" y="400" font-size="11" text-anchor="middle" fill="#333">12s</text>
+<text x="232" y="456" font-size="13" text-anchor="middle" fill="#1e8449">✓</text>
+<text x="180" y="478" font-size="14" font-weight="bold" text-anchor="middle" fill="#1a1a2e">pi</text>
+<text x="180" y="496" font-size="11" text-anchor="middle" fill="#666">2/3 tasks · 41.7s total · 45.5 tok/s decode</text>
+<rect x="334" y="276" width="44" height="164" fill="#f7b731" rx="3"/>
+<text x="356" y="271" font-size="11" text-anchor="middle" fill="#333">56s</text>
+<text x="356" y="456" font-size="13" text-anchor="middle" fill="#1e8449">✓</text>
+<rect x="382" y="387" width="44" height="53" fill="#f7b731" rx="3"/>
+<text x="404" y="382" font-size="11" text-anchor="middle" fill="#333">18s</text>
+<text x="404" y="456" font-size="13" text-anchor="middle" fill="#1e8449">✓</text>
+<rect x="430" y="393" width="44" height="47" fill="#f7b731" rx="3"/>
+<text x="452" y="388" font-size="11" text-anchor="middle" fill="#333">16s</text>
+<text x="452" y="456" font-size="13" text-anchor="middle" fill="#1e8449">✓</text>
+<text x="400" y="478" font-size="14" font-weight="bold" text-anchor="middle" fill="#1a1a2e">OpenCode</text>
+<text x="400" y="496" font-size="11" text-anchor="middle" fill="#666">3/3 tasks · 90.7s total · 54.5 tok/s decode</text>
+<rect x="554" y="357" width="44" height="83" fill="#2ecc71" rx="3"/>
+<text x="576" y="352" font-size="11" text-anchor="middle" fill="#333">28s</text>
+<text x="576" y="456" font-size="13" text-anchor="middle" fill="#1e8449">✓</text>
+<rect x="602" y="425" width="44" height="15" fill="#2ecc71" rx="3"/>
+<text x="624" y="420" font-size="11" text-anchor="middle" fill="#333">5s</text>
+<text x="624" y="456" font-size="13" text-anchor="middle" fill="#1e8449">✓</text>
+<rect x="650" y="428" width="44" height="12" fill="#2ecc71" rx="3"/>
+<text x="672" y="423" font-size="11" text-anchor="middle" fill="#333">4s</text>
+<text x="672" y="456" font-size="13" text-anchor="middle" fill="#1e8449">✓</text>
+<text x="620" y="478" font-size="14" font-weight="bold" text-anchor="middle" fill="#1a1a2e">LAIN (lain-cli)</text>
+<text x="620" y="496" font-size="11" text-anchor="middle" fill="#666">3/3 tasks · 37.7s total · 48.1 tok/s decode</text>
+<rect x="774" y="90" width="44" height="350" fill="#eb4d4b" rx="3"/>
+<text x="796" y="85" font-size="11" text-anchor="middle" fill="#333">120s</text>
+<text x="796" y="456" font-size="13" text-anchor="middle" fill="#1e8449">✓</text>
+<rect x="822" y="296" width="44" height="144" fill="#eb4d4b" rx="3"/>
+<text x="844" y="291" font-size="11" text-anchor="middle" fill="#333">50s</text>
+<text x="844" y="456" font-size="13" text-anchor="middle" fill="#1e8449">✓</text>
+<rect x="870" y="247" width="44" height="193" fill="#eb4d4b" rx="3"/>
+<text x="892" y="242" font-size="11" text-anchor="middle" fill="#333">66s</text>
+<text x="892" y="456" font-size="13" text-anchor="middle" fill="#1e8449">✓</text>
+<text x="840" y="478" font-size="14" font-weight="bold" text-anchor="middle" fill="#1a1a2e">Claude Code</text>
+<text x="840" y="496" font-size="11" text-anchor="middle" fill="#666">3/3 tasks · 235.8s total · 50.6 tok/s decode</text>
+<rect x="70" y="522" width="14" height="14" fill="#888" rx="2"/>
+<text x="90" y="534" font-size="12" fill="#333">chat (exact reply)</text>
+<rect x="300" y="522" width="14" height="14" fill="#888" rx="2"/>
+<text x="320" y="534" font-size="12" fill="#333">code (fibonacci)</text>
+<rect x="530" y="522" width="14" height="14" fill="#888" rx="2"/>
+<text x="550" y="534" font-size="12" fill="#333">bash tool (wc -w)</text>
+<text x="950" y="534" font-size="11" text-anchor="end" fill="#888">grey = failed / timed out</text>
+</svg>
