@@ -17,6 +17,8 @@ const execution = require('../../src/execution');
 const { AttemptLog } = require('../../src/attempts');
 const { CLASS } = execution;
 
+const WIN = process.platform === 'win32';
+
 /** Shorthand: classify a failure with these words on stderr. */
 function say(shell, stderr, { exitCode = 1, command = '' } = {}) {
   return execution.classify({ exitCode, stderr, shell, command });
@@ -304,6 +306,7 @@ module.exports = async function () {
 
   await test('SHELL: every shell LAIN names resolves to an executable and a prefix', () => {
     for (const s of execution.SHELLS) {
+      if (!WIN && s === 'powershell' && !execution.findPowerShell()) continue; // honestly absent here (findPowerShell returns null off-win32 when no pwsh is installed)
       const [file, prefix] = execution.shellPrefix(s);
       assert.ok(file && typeof file === 'string', `${s} has no executable`);
       assert.ok(Array.isArray(prefix) && prefix.length, `${s} has no argument prefix`);
@@ -324,6 +327,7 @@ module.exports = async function () {
    * back as a PARSE ERROR — which reads to a model as "my command was wrong".
    */
   await test('SHELL: PowerShell resolves to pwsh 7 when the machine has one', () => {
+    if (!WIN) return; // off Windows findPowerShell may honestly return null when no pwsh is installed (execution.js)
     const chosen = execution.findPowerShell();
     assert.ok(chosen && typeof chosen === 'string', 'something must be chosen');
     // The two are mutually exclusive, and `powerShellIsLegacy` is what every
@@ -360,6 +364,7 @@ module.exports = async function () {
     // the user reported works". Skipped rather than failed on a machine with
     // only 5.1, because there `&&` genuinely does not exist and the honest
     // report is the mismatch note asserted above.
+    if (!WIN) return; // PowerShell-live is a Windows-shell check: off win32 findPowerShell() returns a bare 'pwsh' whether or not one is installed (execution.js), so the run only proves ENOENT.
     if (execution.powerShellIsLegacy()) return;
     const shell = require('../../src/tools/shell');
     const r = await shell.run('echo one && echo two', { shell: 'powershell', cwd: process.cwd(), timeoutMs: 30000 });

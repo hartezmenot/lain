@@ -22,6 +22,9 @@ const DEFAULTS = {
   mouse: false,
   /** CLI-ONLY: never open the IDE/Harness/dashboard from the terminal (LAIN_NO_DESKTOP=1 does the same for one run; `lain-cli` sets it). */
   cliOnly: false,
+  /** UPDATES: `feed` (URL or folder with manifest-<channel>.json/.sig), `channel`, `auto` — a ready patch is
+   *  said on open and, for an installed LAIN, staged automatically and restarted into when idle. */
+  update: { channel: 'stable', feed: null, auto: true },
 };
 
 /** The step ceiling LAIN used to impose on itself, before the default became "no limit". */

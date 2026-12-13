@@ -172,21 +172,26 @@ module.exports = async function () {
       await A.cancel(bare, none.session.id);
       assert.strictEqual((await ag.installServer(bare, {})).ok, false, 'not without confirmation');
       // A LOCAL MIRROR standing in for Google's release address (a configured source, https-only otherwise).
-      const stage = tmpdir('agy-zip-'); fs.writeFileSync(path.join(stage, 'agy_acp_server.exe'), 'fake server\n'); fs.writeFileSync(path.join(stage, 'localharness_external.exe'), 'harness\n');
+      // The server's NAME follows the platform: Google publishes only the Windows build (RELEASES,
+      // drivers/antigravity.js), so on win32 it is `agy_acp_server.exe`, and `binaryOf` looks for the
+      // bare `agy_acp_server` elsewhere — a fixture hard-coding `.exe` installed fine and was then
+      // never found on Linux. The checksum checks below are the same on either spelling.
+      const SERVER_EXE = process.platform === 'win32' ? 'agy_acp_server.exe' : 'agy_acp_server';
+      const stage = tmpdir('agy-zip-'); fs.writeFileSync(path.join(stage, SERVER_EXE), 'fake server\n'); fs.writeFileSync(path.join(stage, 'localharness_external.exe'), 'harness\n');
       const zip = path.join(tmpdir('agy-zipout-'), 'server.zip');
       const tarBin = process.platform === 'win32' ? path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe') : 'tar';
-      cp.execFileSync(tarBin, ['-a', '-c', '-f', zip, '-C', stage, 'agy_acp_server.exe', 'localharness_external.exe'], { windowsHide: true });
+      cp.execFileSync(tarBin, ['-a', '-c', '-f', zip, '-C', stage, SERVER_EXE, 'localharness_external.exe'], { windowsHide: true });
       const bytes = fs.readFileSync(zip); const sha = crypto.createHash('sha256').update(bytes).digest('hex');
       const srv = http.createServer((req, res) => { res.writeHead(200, { 'content-length': bytes.length }); res.end(bytes); });
       await new Promise((r) => srv.listen(0, '127.0.0.1', r));
       const url = `http://127.0.0.1:${srv.address().port}/server.zip`;
       try {
-        bare.cfg.runtimes = { antigravity: { install: { url, sha256: '0'.repeat(64), exe: 'agy_acp_server.exe' } } };
+        bare.cfg.runtimes = { antigravity: { install: { url, sha256: '0'.repeat(64), exe: SERVER_EXE } } };
         assert.ok((await ag.installServer(bare, { confirm: true })).ok);
         assert.ok(await until(() => ag.installStatus(bare).state === 'failed', 15000), JSON.stringify(ag.installStatus(bare)));
         assert.match(ag.installStatus(bare).why, /checksum/);
         assert.ok(!ag.binaryOf(bare.cfg), 'nothing was installed from a file that did not match');
-        bare.cfg.runtimes = { antigravity: { install: { url, sha256: sha, exe: 'agy_acp_server.exe' } } };
+        bare.cfg.runtimes = { antigravity: { install: { url, sha256: sha, exe: SERVER_EXE } } };
         assert.ok((await ag.installServer(bare, { confirm: true })).ok);
         assert.ok(await until(() => ag.installStatus(bare).state === 'installed', 20000), JSON.stringify(ag.installStatus(bare)));
         assert.ok(ag.binaryOf(bare.cfg), 'the verified server is installed in LAIN\'s own tools folder');

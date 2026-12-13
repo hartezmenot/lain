@@ -109,12 +109,31 @@ function notOffered(name) {
   return '';
 }
 
-/** Schemas sent to the model. */
+/** The CHAT LANE, positively known: sessionviews.current(sess) === 'chat'. Anything else — a terminal turn, a subagent
+ * child (agentrun.js mints one with no thread), a bot turn (botroute.js sets thread 'coding'), a machinery caller with
+ * no session at all (localagent.js never reaches here; it hands provider.chat its own tool) — is NOT the chat lane and
+ * is described with the full set below. The diet must never fire on a guess. */
+function inChatLane(sess) { return Boolean(sess && sess.thread === 'chat'); }
+
+/** Mutating tools the Chat view still advertises: `shell` is the general command door (its dialect aliases replace it in
+ * turn.js), and `call_tool` is the door tool_search's own schema tells the model to run what it finds with — the inner
+ * call is re-gated in execute() either way. Every OTHER mutating tool (edit/write/patch, job_stop, Agent, computer) is
+ * coding-only: execute() already refuses it in the Chat view (CHAT_VIEW_READ_ONLY below), so describing it bought a
+ * denied call and ~800 tokens of prefix on every chat request. Dropping the ADVERTISEMENT changes no execution: the
+ * dispatch table (`active`, `names`, `execute`) is untouched, and a mutating call the model names anyway still meets
+ * the same refusal. */
+const CHAT_KEPT_MUTATING = new Set(['shell', 'call_tool']);
+
+/** Schemas sent to the model. Selection is a pure function of the lane (and the agent type, below) — never of the turn
+ * number or the profile (turn.js: one schema shape for every profile) — and filtering preserves registry order, so the
+ * array is byte-stable turn over turn within a lane and the cached prefix holds. A lane switch is the same boundary
+ * the system prompt already breaks at (simpleprompt.js keys its stable half on the view). */
 function schemas(app, { turn = false, session: turnSession = null } = {}) {
   const sess = turnSession || (app && app.session) || null;
   const all = active(() => app, sess);
   // The fixed set; an agent never gets Agent, and an explore agent only reads.
   let list = Object.keys(all);
+  if (inChatLane(sess)) list = list.filter((n) => !all[n].mutates || CHAT_KEPT_MUTATING.has(n));
   if (sess && sess._agentType) list = list.filter((n) => require('../agenttypes').allows(sess._agentSpec || require('../agenttypes').BUILT_IN[sess._agentType], n));   // a type's tools; never Agent or computer
   return list.map((n) => all[n].schema);
 
@@ -244,4 +263,4 @@ async function execute(name, input, ctx, { canonical = false, deferred = false }
   return post(r);
 }
 
-module.exports = { TOOLS, active, legacyActive, schemas, execute, has, isMutating, effect, names };
+module.exports = { TOOLS, active, legacyActive, schemas, execute, has, isMutating, effect, names, inChatLane, CHAT_KEPT_MUTATING };

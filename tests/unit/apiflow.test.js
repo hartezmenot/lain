@@ -18,6 +18,7 @@ const assert = require('assert');
 const os = require('os');
 const path = require('path');
 const fs = require('fs');
+const { PassThrough } = require('stream');
 const { test } = require('../helpers');
 
 const apiMod = require('../../src/apicommand');
@@ -44,6 +45,46 @@ async function withStubbedDashboard(fn) {
   dl.open = async (app, section) => { calls.push(section); return { ok: true, how: 'opened', section }; };
   dl.watch = () => () => {};
   try { return await fn(calls); } finally { dl.open = real.open; dl.watch = real.watch; }
+}
+
+/** A CLI-only app on a fake TTY: stdin is a PassThrough with a setRawMode stub, the prompt
+ *  writes to a captured stream, and the TUI screen records leave/enter so the step-aside
+ *  around a masked prompt is observable. */
+function cliRig({ tty = true, enabled = true, ask = undefined } = {}) {
+  const written = [];
+  const promptChunks = [];
+  const promptOut = { write(s) { promptChunks.push(String(s)); return true; } };
+  const stdin = new PassThrough();
+  if (tty) stdin.isTTY = true;
+  stdin.rawModes = [];
+  stdin.setRawMode = (v) => { stdin.rawModes.push(Boolean(v)); };
+  const screenEvents = [];
+  const app = {
+    cfg: { cliOnly: true, connections: {} },
+    connections: () => [],
+    render: { write: (s) => written.push(String(s)), out: promptOut, notice: () => {} },
+    input: { stdin, stdout: promptOut, isTTY: tty, history: [], histIndex: 0, line: '' },
+    ui: {
+      enabled,
+      screen: { leave: () => screenEvents.push('leave'), enter: () => screenEvents.push('enter') },
+      refresh: () => {},
+      ...(ask ? { ask } : {}),
+    },
+  };
+  return {
+    app, stdin, screenEvents,
+    out: () => written.join(''),
+    promptText: () => promptChunks.join(''),
+  };
+}
+
+/** The dashboard's own add-key entry point, observed instead of run (no network, no store). */
+async function withStubbedAddKey(result, fn) {
+  const ops = require('../../src/harnessapp/accountops');
+  const real = ops.addKey;
+  const calls = [];
+  ops.addKey = async (app, args) => { calls.push(args); return typeof result === 'function' ? result(args) : result; };
+  try { return await fn(calls); } finally { ops.addKey = real; }
 }
 
 module.exports = async function () {
@@ -199,5 +240,89 @@ module.exports = async function () {
     assert.strictEqual(find('freetokenfaucet.com'), conns[0]);
     assert.strictEqual(find(''), null);
     assert.strictEqual(find('no-such-route'), null);
+  });
+
+  // ---- CLI-ONLY: MASKED TERMINAL ENTRY (the dashboard cannot open, so this is the way in) ---
+
+  await test('API (CLI-only): /api <provider> prompts masked on the TTY and adds through the dashboard flow', async () => {
+    const { REGISTRY } = require('../../src/commands');
+    const r = cliRig();
+    const KEY = 'sk-cli-masked-9f2a41c7';
+    await withStubbedDashboard(async (opened) => {
+      await withStubbedAddKey({ ok: true, connection: 'lain:openai', provider: 'openai', label: 'OpenAI / Codex', models: 3 }, async (calls) => {
+        const p = REGISTRY.get('/api').run(r.app, { args: ['openai'] });
+        r.stdin.write(`${KEY}\r`);
+        await p;
+        assert.strictEqual(calls.length, 1, 'the dashboard addKey flow ran once');
+        assert.strictEqual(calls[0].provider, 'openai');
+        assert.strictEqual(calls[0].key, KEY, 'the entered key reached the store flow');
+      });
+      assert.deepStrictEqual(opened, [], 'no dashboard was opened');
+    });
+    assert.match(r.out(), /API added: OpenAI \/ Codex \(lain:openai\) · 3 models/);
+    assert.ok(!r.out().includes(KEY), 'the key is never printed');
+    assert.ok(!r.promptText().includes(KEY), 'the prompt echoed bullets, not the key');
+    assert.deepStrictEqual(r.screenEvents, ['leave', 'enter'], 'the screen stepped aside for the prompt and came back');
+  });
+
+  await test('API (CLI-only): Ctrl+C at the masked prompt stores nothing and guides instead', async () => {
+    const { REGISTRY } = require('../../src/commands');
+    const r = cliRig();
+    await withStubbedDashboard(async (opened) => {
+      await withStubbedAddKey({ ok: true, connection: 'lain:openai', models: 0 }, async (calls) => {
+        const p = REGISTRY.get('/api').run(r.app, { args: ['openai'] });
+        r.stdin.write('\x03');
+        await p;
+        assert.deepStrictEqual(calls, [], 'addKey never ran');
+      });
+      assert.deepStrictEqual(opened, [], 'no dashboard was opened');
+    });
+    assert.match(r.out(), /cancelled/i);
+    assert.match(r.out(), /credential store/);
+    assert.match(r.out(), /CLI-only/);
+  });
+
+  await test('API (CLI-only): without a TTY there is no prompt and no dashboard — guidance only', async () => {
+    const { REGISTRY } = require('../../src/commands');
+    const r = cliRig({ tty: false });
+    await withStubbedDashboard(async (opened) => {
+      await withStubbedAddKey({ ok: true, connection: 'lain:openai', models: 0 }, async (calls) => {
+        await REGISTRY.get('/api').run(r.app, { args: ['add', 'openai'] });
+        assert.deepStrictEqual(calls, [], 'nothing was prompted for or stored');
+      });
+      assert.deepStrictEqual(opened, []);
+    });
+    assert.match(r.out(), /credential store/);
+    assert.strictEqual(r.promptText(), '', 'no masked prompt on a non-terminal');
+  });
+
+  await test('API (CLI-only): bare /api add picks a provider in the TUI, then prompts masked', async () => {
+    const { REGISTRY } = require('../../src/commands');
+    const KEY = 'sk-cli-picked-77aa10';
+    const r = cliRig({ ask: async () => 'kimi' });
+    await withStubbedAddKey({ ok: true, connection: 'lain:kimi', provider: 'kimi', label: 'Kimi', models: 2 }, async (calls) => {
+      const p = REGISTRY.get('/api').run(r.app, { args: ['add'] });
+      // The picker resolves first; give its microtasks a turn, then type the key.
+      await new Promise((res) => setImmediate(res));
+      r.stdin.write(`${KEY}\r`);
+      await p;
+      assert.strictEqual(calls.length, 1);
+      assert.strictEqual(calls[0].provider, 'kimi');
+      assert.strictEqual(calls[0].key, KEY);
+    });
+    assert.match(r.out(), /API added: Kimi \(lain:kimi\) · 2 models/);
+    assert.ok(!r.out().includes(KEY) && !r.promptText().includes(KEY));
+  });
+
+  await test('API (CLI-only): /api add <provider> names the provider directly, no picker', async () => {
+    const { REGISTRY } = require('../../src/commands');
+    const r = cliRig();
+    await withStubbedAddKey({ ok: true, connection: 'lain:anthropic', provider: 'anthropic', label: 'Claude / Anthropic', models: 1 }, async (calls) => {
+      const p = REGISTRY.get('/api').run(r.app, { args: ['add', 'anthropic'] });
+      r.stdin.write('sk-cli-anthropic-1234\r');
+      await p;
+      assert.strictEqual(calls[0].provider, 'anthropic');
+    });
+    assert.match(r.out(), /API added: Claude \/ Anthropic \(lain:anthropic\) · 1 model\b/);
   });
 };
