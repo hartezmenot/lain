@@ -10,6 +10,136 @@ const connectionsMod = require('./connections');
 function register({ define, REGISTRY, C, FLASH_MS }) {
   /** Re-read what the routes serve. The implementation lives in catalog.js. */
   const refreshCatalog = (app, opts) => catalogMod.refreshAndReport(app, opts, { C });
+
+  /** CLI-ONLY /api HAS NO DASHBOARD TO OPEN, so "keys go in the dashboard" would leave no way to add one at all.
+   *  The exception is narrow on purpose: a key typed AS a command is still refused below, and a key is
+   *  taken only masked, at a TTY the TUI owns, through the same addKey the dashboard calls. Without a
+   *  terminal there is nothing to type into safely, so the honest answer is guidance, not a prompt
+   *  that reads a pipe. */
+  const sayCliOnlyApi = (app, lead) => {
+    if (lead) app.render.write(C.yellow(`  ${lead}\n`));
+    app.render.write(C.dim('  CLI-only mode: the Model Dashboard does not open. /api add <provider> at a terminal enters a key masked there; otherwise store it through LAIN\'s credential store outside a conversation. Nothing was stored.\n'));
+  };
+
+  /** The streams a masked prompt would use, and whether they are a terminal at all. */
+  const terminalStreams = (app) => {
+    const owner = app && app.input && app.input.stdin ? app.input : null;
+    const input = owner ? owner.stdin : (app && app.input && typeof app.input.on === 'function' ? app.input : null);
+    const output = (app.render && app.render.out) || (app.input && app.input.stdout) || null;
+    const isTTY = Boolean((input && input.isTTY) || (app.input && app.input.isTTY));
+    return { owner, input, output, isTTY };
+  };
+
+  /** Prompt masked, with the TUI stepped aside. The screen owns the alternate screen and the
+   *  reader owns stdin's data events, so both would fight the prompt: the screen leaves (the
+   *  same step-aside planmode.edit takes for $EDITOR), the reader's handler comes off, and
+   *  both are restored after — raw mode included, because the reader started it. */
+  const promptMaskedKey = async (app, promptText) => {
+    const { owner, input, output, isTTY } = terminalStreams(app);
+    if (!input || !isTTY) return { ok: false, why: 'no terminal available to enter a key' };
+    const ui = app.ui && app.ui.enabled ? app.ui : null;
+    const screen = ui && ui.screen ? ui.screen : null;
+    let detached = false;
+    try {
+      if (screen && typeof screen.leave === 'function') { try { screen.leave(); } catch { /* already off it */ } }
+      if (owner && typeof owner._onData === 'function' && typeof input.removeListener === 'function') {
+        try { input.removeListener('data', owner._onData); detached = true; } catch { /* the prompt still owns its own listener */ }
+      }
+      return await require('./termkey').promptSecret(promptText, { input, output: output || undefined });
+    } finally {
+      if (detached) { try { input.on('data', owner._onData); } catch { /* the session is ending anyway */ } }
+      if (detached && typeof input.setRawMode === 'function') { try { input.setRawMode(true); } catch { /* the reader restores on start */ } }
+      if (screen && typeof screen.enter === 'function') {
+        try { screen.enter(); } catch { /* restored below */ }
+        try { if (ui && typeof ui.refresh === 'function') ui.refresh(); } catch { /* next frame redraws */ }
+      }
+    }
+  };
+
+  /** What `/api <name>` would add or re-key: an existing connection first (its own endpoint
+   *  and protocol), else the named provider. A bridge is refused — it holds its own sign-in.
+   *  A provider whose endpoint nobody knows is refused BEFORE any prompt, because a key
+   *  typed for it could only fail validation afterwards. */
+  const cliApiTarget = (app, apiMod, nameArg) => {
+    const conn = nameArg ? apiMod.connectionByName(app, nameArg) : null;
+    if (conn && conn.via === 'bridge') return { why: 'a bridge holds its own sign-in — re-key it in the bridge, not here' };
+    const prov = nameArg ? apiMod.providerNamed(app, nameArg) : null;
+    if (!conn && !prov) return null;
+    const providerId = conn ? conn.provider : prov.id;
+    const baseUrl = (conn && conn.baseUrl) || (prov && prov.baseUrl) || '';
+    let pick = null;
+    try { pick = require('./harnessapp/accountops').choices(app).find((p) => p.id === providerId) || null; } catch { pick = null; }
+    if (!pick) return null;
+    if (pick.needsBaseUrl && !baseUrl) {
+      return { why: `${pick.label} needs its endpoint first — add the connection with a baseUrl in ~/.lain/config.json, then /api ${providerId} here` };
+    }
+    return {
+      providerId,
+      label: pick.label,
+      baseUrl,
+      protocol: (conn && conn.protocol) || pick.protocol || (prov && prov.protocol) || 'chat',
+    };
+  };
+
+  /** Bare `/api` and `/api add` name no provider, so in the TUI the person picks one first —
+   *  only among providers LAIN already knows an endpoint for, since there is nowhere in this
+   *  flow to type the endpoint itself. */
+  const pickApiProvider = async (app) => {
+    if (!app.ui || typeof app.ui.ask !== 'function') return null;
+    let choices = [];
+    try { choices = require('./harnessapp/accountops').choices(app).filter((p) => !p.needsBaseUrl); } catch { return null; }
+    if (!choices.length) return null;
+    const { KIND, MODE } = require('./ui/panel');
+    const picked = await app.ui.ask({
+      title: 'Add an API key · provider',
+      keepCase: true,
+      kind: KIND.PROVIDER_SELECTION,
+      mode: MODE.EXPANDED,
+      items: choices.map((p) => ({ label: p.host ? `${p.label}   ${p.host}` : p.label, value: p.id })),
+      footer: '↑↓ select · Enter confirm · Esc cancel',
+    });
+    if (typeof picked === 'string' && picked) return picked;
+    return (picked && picked.id) || null;
+  };
+
+  /** The whole CLI-only `/api add` path. Always handled (true) in CLI-only mode: the
+   *  dashboard door is shut by dashlaunch itself, so falling through to it would only
+   *  print "did not open" where guidance or a masked prompt is the answer. */
+  const cliOnlyApi = async (app, { args, first, sub, apiMod, dl }) => {
+    if (sub === 'manage') { sayCliOnlyApi(app, '/api manage has no dashboard to open in CLI-only mode.'); return true; }
+    const canPrompt = Boolean(app.ui && app.ui.enabled && terminalStreams(app).isTTY);
+    if (!canPrompt) { sayCliOnlyApi(app, 'a key can only be entered masked, at a terminal'); return true; }
+    let nameArg = null;
+    if (sub === 'add') nameArg = args[1] || null;
+    else if (first) nameArg = first;
+    let target = nameArg ? cliApiTarget(app, apiMod, nameArg) : null;
+    if (nameArg && !target) { sayCliOnlyApi(app, `no provider or connection named "${nameArg}" — /api add <provider> chooses one`); return true; }
+    if (target && target.why) { sayCliOnlyApi(app, target.why); return true; }
+    if (!target) {
+      const picked = await pickApiProvider(app);
+      if (!picked) { sayCliOnlyApi(app, 'cancelled — no provider chosen. /api add <provider> chooses directly'); return true; }
+      target = cliApiTarget(app, apiMod, picked);
+      if (!target || target.why) { sayCliOnlyApi(app, (target && target.why) || 'that provider cannot be added here'); return true; }
+    }
+    const entered = await promptMaskedKey(app, `  API key for ${target.label} (hidden — Enter finishes, Ctrl+C cancels): `);
+    if (!entered.ok) {
+      if (entered.aborted) sayCliOnlyApi(app, 'cancelled — nothing was entered');
+      else sayCliOnlyApi(app, entered.why || 'no terminal available to enter a key');
+      return true;
+    }
+    if (!entered.secret || !entered.secret.trim()) { sayCliOnlyApi(app, 'no key entered'); return true; }
+    // THE DASHBOARD'S OWN FLOW (harnessapp/accountops.addKey): validate, store under a
+    // credential reference, discover models, roll back on refusal, retire the replaced
+    // key, refresh the catalog. Reused, not copied — so the terminal and the window
+    // cannot drift into two key policies.
+    const r = await require('./harnessapp/accountops').addKey(app, {
+      provider: target.providerId, key: entered.secret, baseUrl: target.baseUrl || '', protocol: target.protocol || '',
+    });
+    if (!r || !r.ok) { app.render.write(C.yellow(`  ${(r && r.why) || 'the key was not added'}\n`)); return true; }
+    // ONLY THE SAFE COMPLETION LINE — the same words the dashboard watch prints, never the key.
+    app.render.write(`  ${dl.describe({ type: 'source-added', kind: 'api', id: r.connection, name: r.label, capabilities: { models: r.models } })}\n`);
+    return true;
+  };
   /** `/external` IS RETIRED, AND IT IS NOT COMING BACK */
 
   /** ONE MODEL COMMAND, AND IT IS THE SINGULAR ONE. */
@@ -89,7 +219,10 @@ function register({ define, REGISTRY, C, FLASH_MS }) {
     surface: true,
     args: '[add|<provider>|<connection>|refresh [id]|status]  — keys are entered in the Model Dashboard',
     desc: 'Add or replace an API source in the Model Dashboard, or re-read what the APIs serve',
-    /** THE TERMINAL NEVER TAKES A KEY (Phase 8.3). */
+    /** THE TERMINAL NEVER TAKES A KEY (Phase 8.3) — a key typed AS a command is refused below.
+     *  The one exception is CLI-only mode, where the dashboard cannot open at all: there (and only
+     *  on a TUI terminal) the key is entered masked via termkey.js and stored through the dashboard's
+     *  own addKey. See cliOnlyApi above. */
     async run(app, { args }) {
       const apiMod = require('./apicommand');
       const first = args[0] || '';
@@ -113,6 +246,9 @@ function register({ define, REGISTRY, C, FLASH_MS }) {
       }
       if (first && !named) return REGISTRY.get('/provider').run(app, { args: ['status'], rest: '' });
       const dl = require('./fabric/dashlaunch');
+      // CLI-ONLY: no dashboard will open (dashlaunch refuses), so add/named/bare take the masked
+      // terminal path — or guidance when there is no terminal to mask on. Non-CLI-only is untouched.
+      if (dl.cliOnly(app)) { await cliOnlyApi(app, { args, first, sub, apiMod, dl }); return; }
       const since = Date.now();
       const r = await dl.open(app, 'api');
       if (!r.ok) { app.render.write(C.yellow(`  The Model Dashboard did not open: ${r.why}\n`)); return; }

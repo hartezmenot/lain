@@ -94,7 +94,12 @@ module.exports = async function () {
     // ONE BACKUP, of settings and identities only
     const backups = fs.readdirSync(path.join(h, 'backups')).filter((f) => /^pre-clean-.*\.tar$/.test(f));
     assert.strictEqual(backups.length, 1, 'one archive');
-    const list = spawnSync(path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe'), ['-tf', path.join(h, 'backups', backups[0])], { encoding: 'utf8' }).stdout;
+    // The listing tar follows the same fallback the migration itself uses (src/homeclean.js):
+    // System32 tar.exe when it is there, else the platform `tar`. Hard-coding the Windows
+    // path left `.stdout` undefined on Linux and the failure read as a crash, not a listing.
+    const winTar = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe');
+    const tarBin = fs.existsSync(winTar) ? winTar : 'tar';
+    const list = spawnSync(tarBin, ['-tf', path.join(h, 'backups', backups[0])], { encoding: 'utf8' }).stdout || '';
     for (const want of ['config.json', 'accounts.json', 'credentials.json', 'secrets/cred.lain-zai-1.api_key.dpapi', 'codex-aaa111/shadow/auth.json']) assert.ok(list.replace(/\\/g, '/').includes(want), `backup has ${want}`);
     assert.ok(!/sessions\/s1\.json|checkpoints/.test(list), 'the history being removed is not archived');
     // A LATER START recreates neither old home nor sessions history

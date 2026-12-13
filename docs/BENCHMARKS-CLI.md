@@ -87,6 +87,29 @@ Per-task wall times are in the chart above. Notes:
   sequence, not a normalized ranking; prompt sizes and decode convergence are the
   robust part.
 
+## Observatory probes (AIMultiple-style, adapted to 32K)
+
+AIMultiple also probes two behaviours the task suite above cannot see. Both were run
+here through `lain-cli` on the same Strata model, adapted to a 32K window (their
+112K-token compaction probe cannot fit), N=1 each:
+
+- **Compaction retention.** Three inline documents (~420 paragraphs, 13 invented
+  codes spread through them) were given over three turns, pushing the session past
+  LAIN's 80%-of-window compaction point. The transcript then opens with a
+  `<summary of the earlier conversation>` whose text retains the first document's
+  five codes verbatim (and notes a stored memory entry for them); the second
+  document's text remains in the compacted context, and the third was the most
+  recent turn. Final recall: **13/13 codes in 9.2s**. Honest limit: this is not
+  AIMultiple's delete-then-recall-from-summary-only design — the older facts were
+  carried by the summary/retained context of this run, so it shows codes surviving
+  this compaction boundary, not summary-only retention for every fact.
+- **Web grounding.** Asked which Next.js version introduced the App Router, with an
+  explicit instruction to fetch the official docs and quote them. LAIN made two
+  web tool calls to real official pages (`nextjs.org/blog/next-13` and
+  `nextjs.org/docs/app/getting-started`), answered “introduced in 13 (explicitly
+  beta), stable in 13.4”, and quoted the release blog — no fabricated citations.
+  Wall time 52.6s (in 15K tokens, out 608). One run, like AIMultiple's website probes.
+
 ## The runtime benefit, in these numbers
 
 A LAIN *runtime* (the Strata adapter here, beside the Ollama and llama.cpp ones) is

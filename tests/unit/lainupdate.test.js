@@ -19,7 +19,13 @@ const path = require('path');
 const { execFileSync } = require('child_process');
 const { test, tmpdir } = require('../helpers');
 
-const TAR = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe');
+// The ZIP writer follows the platform (System32 tar.exe on Windows, `tar` elsewhere — the
+// antigravity fixture's spelling): only CREATING the feed package is portable, and on Linux
+// the signature / hash / sequence / expiry checks below then run for real. The tests that
+// need a STAGED package stay win32-only, because staging unpacks with System32 tar.exe
+// inside src/update/updater.js — a Windows-installer layout, gated per test below.
+const TAR = process.platform === 'win32' ? path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe') : 'tar';
+const WIN = process.platform === 'win32';
 // THE VERSIONS ARE THE PRODUCT'S (one version, package.json): the running one and the next patch release.
 const CUR = require('../../package.json').version;
 const NEXT = CUR.replace(/\d+$/, (n) => String(Number(n) + 1));
@@ -47,7 +53,8 @@ function feed({ key, version = NEXT, tamperHash = false, notLAIN = false, channe
     fs.writeFileSync(path.join(pkg, 'app', 'build-info.json'), JSON.stringify({ product: 'LAIN', version: wrongVersion || version }));
   } else fs.writeFileSync(path.join(pkg, 'readme.txt'), 'something else');
   const name = `lain-${version}-win-x64.zip`;
-  execFileSync(TAR, ['-a', '-cf', path.join(dir, name), '-C', pkg, ...fs.readdirSync(pkg)], { stdio: 'ignore', windowsHide: true });
+  if (WIN) execFileSync(TAR, ['-a', '-cf', path.join(dir, name), '-C', pkg, ...fs.readdirSync(pkg)], { stdio: 'ignore', windowsHide: true });
+  else execFileSync('python3', ['-m', 'zipfile', '-c', path.join(dir, name), ...fs.readdirSync(pkg)], { cwd: pkg, stdio: 'ignore' }); // GNU tar has no zip writer; python3 does
   let sha = crypto.createHash('sha256').update(fs.readFileSync(path.join(dir, name))).digest('hex');
   if (tamperHash) sha = sha.replace(/^./, (c) => (c === '0' ? '1' : '0'));
   const release = {
@@ -59,7 +66,14 @@ function feed({ key, version = NEXT, tamperHash = false, notLAIN = false, channe
   const bytes = Buffer.from(JSON.stringify(release, null, 2));
   fs.writeFileSync(path.join(dir, `manifest-${channel}.json`), bytes);
   fs.writeFileSync(path.join(dir, `manifest-${channel}.json.sig`), crypto.sign(null, bytes, key).toString('base64'));
-  return { dir, release, bytes };
+  // The feed as the UPDATER addresses it. On Windows a bare `C:\…` path is read
+  // as a local file; off win32 `fetchBytes` (src/update/updater.js) sends a bare
+  // `/tmp/…` path to fetch(), which cannot parse it — a real limitation there,
+  // reported separately. `file:` is a form fetchBytes handles on every platform,
+  // so the check-path tests hand the feed over that way on POSIX and keep every
+  // assertion (signature, hash, sequence, expiry) exactly as strict.
+  const url = process.platform === 'win32' ? dir : require('url').pathToFileURL(dir).href;
+  return { dir, url, release, bytes };
 }
 
 /** An installed LAIN's layout: current → CUR. */
@@ -107,6 +121,7 @@ module.exports = async function () {
   });
 
   await test('UPDATE: check → stage → apply against a signed feed; the running version is never touched', async () => {
+    // staging unpacks off-Windows too (updater.js: unzip/python zipfile; runtime/node or node.exe accepted).
     const home = tmpdir('lain-uphome-');
     const root = install();
     const f = feed({ key: privateKey });
@@ -135,7 +150,7 @@ module.exports = async function () {
     const home = tmpdir('lain-uphome-');
     const root = install();
     const f = feed({ key: privateKey, tamperHash: true });
-    await withEnv({ LAIN_CONFIG_DIR: home, LAIN_CONFIG_DIR: home, LAIN_INSTALL_ROOT: root, LAIN_UPDATE_FEED: f.dir, LAIN_UPDATE_TEST_KEY: PUB, LAIN_ISOLATED: '1' }, async () => {
+    await withEnv({ LAIN_CONFIG_DIR: home, LAIN_CONFIG_DIR: home, LAIN_INSTALL_ROOT: root, LAIN_UPDATE_FEED: f.url, LAIN_UPDATE_TEST_KEY: PUB, LAIN_ISOLATED: '1' }, async () => {
       assert.strictEqual((await U.check({ force: true })).state, 'available');
       const s = await U.stage({});
       assert.ok(!s.ok);
@@ -148,6 +163,7 @@ module.exports = async function () {
   });
 
   await test('UPDATE: a package that is not a LAIN build is rejected; a foreign-signed feed never stages', async () => {
+    // the not-a-build rejection happens AFTER unpacking, which works off-Windows now (updater.js).
     const home = tmpdir('lain-uphome-');
     const root = install();
     const f = feed({ key: privateKey, notLAIN: true });
@@ -173,13 +189,13 @@ module.exports = async function () {
     const env = (home, dir) => ({ LAIN_CONFIG_DIR: home, LAIN_INSTALL_ROOT: root, LAIN_UPDATE_FEED: dir, LAIN_UPDATE_TEST_KEY: PUB, LAIN_ISOLATED: '1' });
     const newer = feed({ key: privateKey, sequence: 2000 });
     const older = feed({ key: privateKey, sequence: 1500 });
-    await withEnv(env(tmpdir('lain-uphome-'), newer.dir), async () => {
+    await withEnv(env(tmpdir('lain-uphome-'), newer.url), async () => {
       assert.strictEqual((await U.check({ force: true })).state, 'available');
       assert.strictEqual(U.highestSequence(), 2000);
       assert.strictEqual(fs.readFileSync(path.join(root, 'feed-sequence'), 'utf8'), '2000', 'remembered beside the install');
     });
     // A NEW DATA HOME (a reset) still refuses the replay: the install root remembers.
-    await withEnv(env(tmpdir('lain-uphome-'), older.dir), async () => {
+    await withEnv(env(tmpdir('lain-uphome-'), older.url), async () => {
       const c = await U.check({ force: true });
       assert.strictEqual(c.state, 'error', JSON.stringify(c));
       assert.match(c.why, /replay/);
@@ -191,7 +207,7 @@ module.exports = async function () {
   await test('UPDATE: an expired manifest, one dated in the future, and one without sequence or validity are refused', async () => {
     const root = install();
     for (const [f, re] of [[feed({ key: privateKey, issued: Date.now() - 40 * 864e5, validDays: 30 }), /expired/], [feed({ key: privateKey, issued: Date.now() + 5 * 864e5 }), /future/]]) {
-      await withEnv({ LAIN_CONFIG_DIR: tmpdir('lain-uphome-'), LAIN_INSTALL_ROOT: root, LAIN_UPDATE_FEED: f.dir, LAIN_UPDATE_TEST_KEY: PUB, LAIN_ISOLATED: '1' }, async () => {
+      await withEnv({ LAIN_CONFIG_DIR: tmpdir('lain-uphome-'), LAIN_INSTALL_ROOT: root, LAIN_UPDATE_FEED: f.url, LAIN_UPDATE_TEST_KEY: PUB, LAIN_ISOLATED: '1' }, async () => {
         const c = await U.check({ force: true });
         assert.strictEqual(c.state, 'error'); assert.match(c.why, re);
       });
@@ -202,6 +218,7 @@ module.exports = async function () {
   });
 
   await test('UPDATE: a package whose own build-info names another version than the signed manifest is rejected', async () => {
+    // build-info is read from the UNPACKED package (updater.js unpacks on every platform now).
     const root = install();
     const f = feed({ key: privateKey, wrongVersion: '9.9.9' });
     await withEnv({ LAIN_CONFIG_DIR: tmpdir('lain-uphome-'), LAIN_INSTALL_ROOT: root, LAIN_UPDATE_FEED: f.dir, LAIN_UPDATE_TEST_KEY: PUB, LAIN_ISOLATED: '1' }, async () => {
@@ -214,6 +231,7 @@ module.exports = async function () {
   });
 
   await test('UPDATE PHASES: one state for every surface — AVAILABLE, then STAGED (RESTART_REQUIRED for a running LAIN), FAILED with its reason', async () => {
+    // STAGED requires a successful unpack — every platform, since the updater.js staging fix.
     const root = install();
     const f = feed({ key: privateKey });
     await withEnv({ LAIN_CONFIG_DIR: tmpdir('lain-uphome-'), LAIN_INSTALL_ROOT: root, LAIN_UPDATE_FEED: f.dir, LAIN_UPDATE_TEST_KEY: PUB, LAIN_ISOLATED: '1' }, async () => {
@@ -226,6 +244,20 @@ module.exports = async function () {
       assert.strictEqual(v.label, '✓ Update installed · Restart to activate');
       U.writeState({ ...U.readState(), phase: 'DOWNLOADING', phaseAt: Date.now(), staged: null, available: { version: NEXT, asset: { sha256: 'a'.repeat(64) } } });
       assert.strictEqual(U.status().phase, 'DOWNLOADING', 'a live phase is what both surfaces see');
+    });
+  });
+
+  await test('UPDATE START: a checkout still checks on open and says the patch is ready (no installer layout)', async () => {
+    const f = feed({ key: privateKey });
+    await withEnv({ LAIN_CONFIG_DIR: tmpdir('lain-upstart-'), LAIN_UPDATE_FEED: f.url, LAIN_UPDATE_TEST_KEY: PUB, LAIN_ISOLATED: '1' }, async () => {
+      delete process.env.LAIN_INSTALL_ROOT;   // a development checkout: no installer layout at all
+      const said = [];
+      const app = { cfg: {}, session: null, abort: null, _lastInputAt: Date.now() - 10 * 60000, render: { notice: (t, x) => said.push(x) } };
+      const timers = require('../../src/update/cli').start(app);
+      try {
+        for (let i = 0; i < 40 && !said.some((x) => x.includes(NEXT)); i++) await new Promise((r) => setTimeout(r, 250));
+        assert.ok(said.some((x) => x.includes(NEXT)), `the patch version is said on open: ${said.join(' | ')}`);
+      } finally { if (timers) { clearTimeout(timers.first); clearInterval(timers.every); } }
     });
   });
 

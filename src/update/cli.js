@@ -97,7 +97,13 @@ function handover() {
 /** Called once by an interactive CLI. Timers are unref'd: they never keep LAIN alive. */
 function start(app) {
   handover();
-  if (!U().installRoot() || process.env.LAIN_NO_UPDATE_CHECK === '1') return null;
+  // Checks run in EVERY install (checkout and Linux included): with no installer layout tick()
+  // still stages nothing (stage() is install-only) but the available/staged notice is said —
+  // "update ready · /update to install it (with the LAIN installer)". No feed configured = silent.
+  if (process.env.LAIN_NO_UPDATE_CHECK === '1') return null;
+  // Say a ready patch ON OPEN, not 30s later: one immediate check when a feed is configured
+  // (fire-and-forget; tick() itself only notices — staging stays install-only inside it).
+  if (U().settings(app.cfg).feed) tick(app).catch(() => null);
   const first = setTimeout(() => tick(app).catch(() => null), FIRST_CHECK_MS);
   const every = setInterval(() => tick(app).catch(() => null), U().CHECK_MS);
   for (const t of [first, every]) if (typeof t.unref === 'function') t.unref();
@@ -107,8 +113,9 @@ function start(app) {
 /** THE HARNESS: CHECK ONLY. */
 function watch(app) {
   handover();
-  if (!U().installRoot() || process.env.LAIN_NO_UPDATE_CHECK === '1') return null;
+  if (process.env.LAIN_NO_UPDATE_CHECK === '1') return null;   // check-only: every install may watch (see start)
   const check = () => U().check({ cfg: app.cfg }).then(() => { try { require('../harnessapp/ipc').wake(); } catch { /* no window */ } }, () => null);
+  if (U().settings(app.cfg).feed) check();   // a ready patch shows on open, not at the first interval
   const first = setTimeout(check, FIRST_CHECK_MS);
   const every = setInterval(check, U().CHECK_MS);
   for (const t of [first, every]) if (typeof t.unref === 'function') t.unref();

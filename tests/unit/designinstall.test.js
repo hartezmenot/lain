@@ -79,7 +79,12 @@ module.exports = async function () {
         assert.strictEqual(st.body.ok, false); assert.ok(st.body.disabled);
         assert.ok((await settings.update(app, 'general.design.enabled', true)).ok);
       } else {
-        assert.strictEqual(fld.editable, false); assert.match(fld.why, /installer/);
+        // NOT INSTALLED has more than one why: absent entirely ("Add it with the LAIN installer…",
+        // design.js NOT_INSTALLED) or present but missing its pinned deps ("…(reinstall the Design
+        // component)") — which is the state of a source tree whose packages/design-core/node_modules
+        // was never installed. The field must carry installed()'s own why, whichever state this
+        // machine is in, so that is what is asserted rather than one machine's wording.
+        assert.strictEqual(fld.editable, false); assert.strictEqual(fld.why, design.installed().why);
       }
     } finally { require('../../src/config').save = prevSave; }
   });

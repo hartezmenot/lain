@@ -411,6 +411,35 @@ module.exports = async function () {
     assert.ok(after.includes('alias g=git'), 'and the person own lines must survive too');
   });
 
+  await test('UNIX: bash gets the block in BOTH .bashrc and .profile — and removal takes both out', () => {
+    const unix = require('../../distribution/platform/unix');
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'lain-home-'));
+    // An EXISTING .bashrc, as on a machine already set up: an interactive
+    // terminal reads it, a LOGIN shell (`bash -lc`) does not — it reads
+    // .profile. Either file alone leaves one kind of shell without `lain`.
+    fs.writeFileSync(path.join(home, '.bashrc'), 'alias g=git' + NL);
+    const env = unix.envFor(home, '/bin/bash');
+    pathenv.ensure(env, '/home/me/.lain-v2/bin');
+    for (const f of ['.bashrc', '.profile']) {
+      const text = fs.readFileSync(path.join(home, f), 'utf8');
+      assert.ok(text.includes('# >>> LAIN Harness >>>'), `${f} has the block: ${text}`);
+      assert.ok(text.includes('export PATH="/home/me/.lain-v2/bin:$PATH"'), `${f} has the PATH line: ${text}`);
+      assert.ok(text.includes('# <<< LAIN Harness <<<'), `${f} closes the block: ${text}`);
+    }
+    assert.strictEqual(env.get(), '/home/me/.lain-v2/bin');
+    assert.strictEqual(pathenv.ensure(env, '/home/me/.lain-v2/bin').changed, false, 'a second run recognises its own block');
+    // `get()` checks EITHER file: with the block gone from .bashrc alone,
+    // .profile still answers for it.
+    fs.writeFileSync(path.join(home, '.bashrc'), 'alias g=git' + NL);
+    assert.strictEqual(env.get(), '/home/me/.lain-v2/bin', '.profile alone still reports the entry');
+    pathenv.remove(env, '/home/me/.lain-v2/bin');
+    for (const f of ['.bashrc', '.profile']) {
+      const text = fs.readFileSync(path.join(home, f), 'utf8');
+      assert.ok(!text.includes('LAIN Harness'), `${f} still has the block after removal: ${text}`);
+    }
+    assert.ok(fs.readFileSync(path.join(home, '.bashrc'), 'utf8').includes('alias g=git'), 'the person own lines survive removal');
+  });
+
   await test('UNIX: fish gets fish syntax, not bash syntax', () => {
     const unix = require('../../distribution/platform/unix');
     const home = fs.mkdtempSync(path.join(os.tmpdir(), 'lain-home-'));
@@ -425,7 +454,8 @@ module.exports = async function () {
     const unix = require('../../distribution/platform/unix');
     const body = unix.shims('/opt/lain/bin/lain.js').lain;
     assert.ok(body.startsWith('#!/bin/sh'), body);
-    assert.ok(body.includes(NL + 'exec '), 'a wrapper that forks swallows Ctrl+C');
+    assert.ok(body.includes(NL + 'exec ') || /(^|\n)[A-Z_]+="[^"]*" exec /.test(body), 'a wrapper that forks swallows Ctrl+C');   // env-prefixed exec (LAIN_INSTALL_ROOT=… exec node …) still execs, no shell left waiting
+    assert.match(body, /lain-launch\.js/, 'and it execs the restart loop, which forwards signals and exit codes itself');
     assert.ok(body.includes('"$@"'), 'arguments must be passed through quoted');
   });
 
