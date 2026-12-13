@@ -30,6 +30,18 @@ differences are.
 
 _SVG source: [`media/bench-cli.svg`](media/bench-cli.svg) — grey bar = failed task._
 
+## LAIN only — the comparable row
+
+LAIN (`lain-cli`) on Strata Qwen4-35B-A3B (RX 5500 XT), measured with the same
+method as the existing benchmarks above and the other CLIs below:
+
+- **Passed: 6/6 tasks** (exact chat, fibonacci code, bash `wc` tool, bugfix, feature, refactor — all verified by real test runs, goalpost files untouched)
+- **Time: 159.8s total, 26s median task** (Codex fastest at 148.7s / 20s median)
+- **Tokens: 13,338 average per task — the fewest of the five** (pi 18,622; Codex 25,733; Claude Code 43,360; OpenCode 55,428)
+- **Decode: 57.3 tok/s** on the code task (all five CLIs: 51–61 tok/s — server-bound)
+- **Prompt size:** ~4.2K tokens per request (pi ~1.4K, OpenCode ~7.6K, Claude ~17K)
+- **Long context:** multi-turn accumulation past the 32K window completed with no errors, 8/8 codes recalled (compaction summary + project memory files); dictionary injection proved by sentinel test — details under *Longest text* below
+
 ## Method
 
 One-shot autonomous runs, fresh fixture copy per run, 600 s timeout per task.
