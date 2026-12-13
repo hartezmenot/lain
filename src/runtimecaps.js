@@ -12,6 +12,7 @@ const SUPPORT = Object.freeze({
   zcode: { sessions: 'ZCode does not expose its sessions to another program', usage: 'ZCode does not report usage to LAIN', limits: 'Balance not reported by ZCode', streaming: true, cancel: true, bot: true, chat: true, agent: 'ZCode Agent mode is not wired through LAIN' },
   ollama: { sessions: 'LAIN keeps the conversation (a local model has none of its own)', usage: true, limits: 'a local model has no provider quota', streaming: true, cancel: true, bot: true, chat: true, agent: true },
   llamacpp: { sessions: 'LAIN keeps the conversation (a local model has none of its own)', usage: true, limits: 'a local model has no provider quota', streaming: true, cancel: true, bot: true, chat: true, agent: true },
+  strata: { sessions: 'LAIN keeps the conversation (a local model has none of its own)', usage: true, limits: 'a local model has no provider quota', streaming: true, cancel: true, bot: true, chat: true, agent: true },
 });
 
 function cell(level, why) { return { level, why: why || null }; }

@@ -12,7 +12,7 @@ const STATE = Object.freeze({
 
 function all() {
   const local = require('./local/adapters');
-  return [require('./drivers/claudecode'), require('./drivers/zcoderun'), require('./drivers/opencoderun'), local.ollama, local.llama];
+  return [require('./drivers/claudecode'), require('./drivers/zcoderun'), require('./drivers/opencoderun'), local.ollama, local.llama, local.strata];
 }
 function get(id) { return all().find((a) => a.id === id) || null; }
 
@@ -48,8 +48,8 @@ function cachedDiscovery(id) { const t = cachedTelemetry(`${id}.discovery`); ret
 
 /** The composite state from the three answers. */
 function stateOf(a, disc, tele, exec) {
-  if (!disc || !disc.installed) return a.id === 'ollama' && disc && disc.running ? STATE.RUNNING : STATE.NOT_INSTALLED;
-  if (a.id === 'ollama') return disc.running ? (exec.chat.ok ? STATE.READY : STATE.RUNNING) : STATE.STOPPED;
+  if (!disc || !disc.installed) return (a.id === 'ollama' || a.id === 'strata') && disc && disc.running ? STATE.RUNNING : STATE.NOT_INSTALLED;
+  if (a.id === 'ollama' || a.id === 'strata') return disc.running ? (exec.chat.ok ? STATE.READY : STATE.RUNNING) : STATE.STOPPED;
   const canRun = exec && (exec.chat.ok || exec.agent.ok);
   if (!tele) return STATE.DETECTED;
   if (!tele.ok && !canRun) return STATE.DEGRADED;

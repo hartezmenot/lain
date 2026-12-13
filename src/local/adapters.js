@@ -5,6 +5,7 @@
 const path = require('path');
 const llamacpp = require('./llamacpp');
 const ollama = require('./ollama');
+const strata = require('./strata');
 const modeldirs = require('./modeldirs');
 
 function agentRoles(kind, model, verification) {
@@ -75,4 +76,32 @@ const oll = {
   chat: ollama.chat,
 };
 
-module.exports = { llama, ollama: oll };
+const str = {
+  id: 'strata', label: 'Strata (PolyStrata)', provider: 'strata', kind: 'local', icon: 'strata',
+  source: 'Strata · Local', authentication: 'none — a local service',
+  install: { docs: 'https://github.com/Niko1221/Strata' },
+  binary: () => null,
+  async discover(app) {
+    const info = await strata.refresh(app);
+    return { installed: Boolean(info.running), binary: null, version: info.version, running: info.running, endpoint: info.endpoint, endpointConfigured: info.endpointConfigured, why: info.running ? null : `nothing answers at ${info.endpoint} (${info.why}) — start the Strata server yourself; LAIN never starts it` };
+  },
+  async telemetry(app) {
+    const info = strata.cached() || await strata.refresh(app);
+    const verify = require('../localagent');
+    return {
+      ok: Boolean(info && info.running), at: info ? info.at : Date.now(), why: info && !info.running ? info.why : null,
+      endpoint: info ? info.endpoint : null, loaded: info ? info.loaded : [],
+      models: ((info && info.models) || []).map((m) => {
+        const v = verify.current(app, m.id);
+        return { ...m, label: `${m.name} · Strata`, roles: agentRoles('strata', m, v), agent: v ? v.result : 'not verified', entitlement: { kind: 'local', label: 'Local · no provider quota' } };
+      }),
+    };
+  },
+  execution(app, tele) {
+    if (!tele || !tele.ok) return { chat: { ok: false, why: 'Strata is not running' }, agent: { ok: false, why: 'Strata is not running' } };
+    return { chat: { ok: true, how: 'Strata OpenAI-compatible /v1/chat/completions' }, agent: { ok: true, how: 'per model, after its Agent compatibility test passes' } };
+  },
+  chat: strata.chat,
+};
+
+module.exports = { llama, ollama: oll, strata: str };

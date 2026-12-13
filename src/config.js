@@ -20,6 +20,8 @@ const DEFAULTS = {
   stream: true,
   /** WHETHER LAIN TAKES THE TERMINAL'S MOUSE. */
   mouse: false,
+  /** CLI-ONLY: never open the IDE/Harness/dashboard from the terminal (LAIN_NO_DESKTOP=1 does the same for one run; `lain-cli` sets it). */
+  cliOnly: false,
 };
 
 /** The step ceiling LAIN used to impose on itself, before the default became "no limit". */

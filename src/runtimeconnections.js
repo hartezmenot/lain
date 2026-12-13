@@ -34,6 +34,20 @@ function ollamaConnection(app) {
   };
 }
 
+function strataConnection(app) {
+  let info = null;
+  try { info = require('./local/strata').cached(); } catch { info = null; }
+  if (!info || !Array.isArray(info.models) || !info.models.length) return null;
+  const verify = require('./localagent');
+  return {
+    id: 'local:strata', provider: 'strata', runtime: 'strata', locality: 'local',
+    models: info.models.map((m) => {
+      const v = verify.current(app, m.id);
+      return row(m.id, { label: `${m.name} · Strata`, roles: m.embedding === true ? ['EMBEDDING'] : ['CHAT', 'BOT', 'AUX', ...(m.vision ? ['VISION'] : []), ...(v && v.result === 'verified' ? ['AGENT'] : [])], ctx: m.contextLength || null, efforts: m.efforts || [], defaultEffort: null });
+    }),
+  };
+}
+
 function runtimeConnection(app, id, provider) {
   let models = [];
   try { models = require('./runtimeadapters').servableModels(app, id) || []; } catch { models = []; }
@@ -101,7 +115,7 @@ function connections(app = null, { byConfig = false } = {}) {
 }
 function build(app) {
   // NO ZCODE ROUTE (2026-09-29): its models are served under ZCode's own Z.ai sign-in, and LAIN integrates Z.ai through its API only.
-  const out = [llamaConnection(app), ollamaConnection(app),
+  const out = [llamaConnection(app), ollamaConnection(app), strataConnection(app),
     runtimeConnection(app, 'claude-code', 'claude-code'), runtimeConnection(app, 'opencode', 'opencode-runtime'), ...codexConnections(), ...claudeConnections(), ...antigravityConnections()].filter(Boolean);
   return out.map((c) => ({
     id: c.id, provider: c.provider, via: 'native', auth: 'none', protocol: PROTOCOL, runtime: c.runtime, locality: c.locality, instanceId: c.instanceId || null,

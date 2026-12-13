@@ -209,7 +209,7 @@ function describe(app, id, route, base, adopted, nm) {
   // RUNTIME AND LOCAL ROUTES (runtimeconnections.js)
   if (base.protocol === 'runtime') {
     if (base.locality === 'local') {
-      const name = base.runtime === 'ollama' ? 'Ollama' : 'llama.cpp';
+      const name = ({ ollama: 'Ollama', strata: 'Strata' })[base.runtime] || 'llama.cpp';
       return { id, kind: KIND.LOCAL, family: 'local', name: nm[id] || name, auth: 'Local', source: name, base: base.id, pinned: true, adopted: true, state: 'READY', quotaNote: 'a local model has no provider quota' };
     }
     const rt = base.runtime;

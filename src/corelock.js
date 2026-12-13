@@ -139,6 +139,9 @@ function announce(app, { surface = 'cli' } = {}) {
 
 /** THE THREE VERBS. Nothing else is reachable from here, by construction: an unknown verb is refused rather than falling through to anything. */
 async function handle(app, verb, { surface, path: target = null }) {
+  // CLI-ONLY (the split, every platform): a CLI-only process never opens its window for another challenger either.
+  const cliOnlyRefusal = require('./fabric/dashlaunch').cliOnlyRefusal(app, verb);
+  if (cliOnlyRefusal) return cliOnlyRefusal;
   // OPEN A FILE OR FOLDER (Windows "Open with LAIN", 2026-09-29): the project it belongs to and the file, in the IDE.
   if (verb === 'open') {
     try {
@@ -215,4 +218,4 @@ function status() {
   return announced ? { holding: true, pipe: announced.pipe, since: announced.since, surface: announced.surface } : { holding: false };
 }
 
-module.exports = { announce, discover, ask, release, status, read, controlPipe, lockFile, alive, staleLock, sweepStale, PROBE_MS };
+module.exports = { announce, discover, ask, release, status, read, controlPipe, lockFile, alive, staleLock, sweepStale, PROBE_MS, handle };

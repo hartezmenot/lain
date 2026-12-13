@@ -60,7 +60,7 @@ function register({ define }) {
           const since = Date.now();
           const r = await dl.open(app, 'accounts');
           w(`  ${dl.said(r, 'Accounts')}${r.ok ? ' Sign in there.' : ''}\n`);
-          w('  Keys and sign-ins are entered in the dashboard — never in the terminal, never in a conversation.\n');
+          if (r.ok) w('  Keys and sign-ins are entered in the dashboard — never in the terminal, never in a conversation.\n');
           if (r.ok) dl.watch(since, (e) => { const t = dl.describe(e); if (app.ui && app.ui.enabled) app.ui.noteActor('note', t); else w(`  ${t}\n`); });
           return undefined;
         }
