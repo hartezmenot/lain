@@ -110,6 +110,57 @@ here through `lain-cli` on the same Strata model, adapted to a 32K window (their
   beta), stable in 13.4”, and quoted the release blog — no fabricated citations.
   Wall time 52.6s (in 15K tokens, out 608). One run, like AIMultiple's website probes.
 
+## Longest text on Strata Qwen (32K window) — what actually happens
+
+Stress runs through the real `lain-cli` on the same server (32,768-token window):
+
+| Case | Input | Outcome |
+|---|---|---|
+| Single `-p` argument | 150 KB of chars in one argv string | **Refused by the OS before LAIN starts:** `OSError: [Errno 7] Argument list too long` (~128 KB per-arg exec limit). Giant texts must arrive over turns or files, not one argument. |
+| Single huge prompt | ~100 KB chars (~19K tokens) + question | OK in 130.9s, 3/3 codes recalled; no compaction (below the 80% point) |
+| Over-window single prompt (API) | ~59K tokens vs the 32,768 window | **HTTP 400 from the server** — full-in-window simply ceases to exist past the limit (see the retrieve proof: same corpus, 20/20 by retrieval) |
+| Multi-turn accumulation | 4 documents × ~48 KB chars (~9K tokens each), one resumed session | No errors or refusals; turns took 86.6s → 186.8s as context grew. The transcript then opens with a `<summary …>` retaining documents 1–3's six codes, document 4 stayed verbatim, and the recall turn read the model's own per-document memory files (`multi-part-*-codes.md`) via tool — **8/8 codes in 121.7s** |
+| Dictionary sentinel | a marker phrase that exists *only* in a dictionary entry, in no file | Treated project: answer reproduced the marker + location (42.5s, via automatic injection). Control without the dictionary: marker absent, answered from code alone (24.3s) |
+
+Two honest notes: `-p` plain output does not render the transient `Compacted ·` notice,
+so compaction above is verified from the session transcript, not stdout. And the
+multi-turn recall used *both* survivors — the compaction summary in context and the
+memory files the model wrote during the document turns — which is the pointer stack
+working as designed, not a single mechanism carrying the whole load.
+
+## Context mechanisms — one group, checked for clashes
+
+LAIN already had several pointer systems before the retrieval group existed. They were
+never injected into the same request, so they could not clash — and now that two of
+them are (`src/contextretrieve.js`, called from `contextfit`), the boundaries are
+explicit and tested:
+
+| Mechanism | Pointer shape | Reaches a request when |
+|---|---|---|
+| Dictionary (`src/dictionary.js`) | term → location/purpose/invariant, freshness-proved | retrieval group on word match (cap 4); concept tool on demand |
+| Addressable evidence (`src/evidencerefs.js`) | key/id → content ≤12K, deps + words, generation-stamped | retrieval group on word/key match (cap 3, stale excluded); tool-result reuse within a turn |
+| Project memory (`src/memory.js`) | open concerns by kind | first 5 ride the system digest; retrieval group beyond that (cap 3) |
+| Compactor (`src/compactor.js`) | summary prepended to first kept exchange; last 2 exchanges verbatim | auto at 80% of window (ECO 60%, effort ±10%) |
+| Context fit + provenance (`src/contextfit.js`, `src/contextprovenance.js`) | bulk elided to shape; generated context framed `<lain-context>` | every request |
+| Focus packet (`src/focuspacket.js`) | edit neighbourhood, ≤12 files / ≤36 lines | edit-time flows |
+| Surface handoff (`src/surfacehandoff.js`) | session lease; same session file reloaded | surface switch (CLI/Harness/Telegram) |
+
+Boundaries that keep them from fighting each other:
+
+- **Dedupe against recent history, summary included.** Retrieval skips a term or
+  content already present in the last messages — a compaction summary that retained
+  a fact verbatim wins over re-injecting it.
+- **Stale never injected.** Evidence entries whose dependencies moved are excluded;
+  dictionary hits carry their `location` pointer so the model re-reads the exact slice
+  instead of trusting an aged purpose line.
+- **Framing.** Retrieval rides the live tail, which `buildWire` wraps in
+  `<lain-context>` — injected pointers are structurally never the user's voice.
+- **Cache safety.** Injection happens after history (system + tools + history are the
+  cached prefix and never move); `cachebudget` can still reduce the live tail.
+- **Order.** Compaction runs before fit in the turn loop, so retrieval dedupes
+  against the summary instead of duplicating it. Focus packet (edit locality) and
+  retrieval (question relevance) are different jobs with separate caps.
+
 ## The runtime benefit, in these numbers
 
 A LAIN *runtime* (the Strata adapter here, beside the Ollama and llama.cpp ones) is
