@@ -20,7 +20,7 @@ function originOf(rec, role) {
 /** WHERE A REQUEST WENT, as a person names it (the Source filter): an API, a local runtime, an agent runtime or a website session. */
 function viaOf(rec) {
   const rt = rec.runtime || (rec.receipt && rec.receipt.runtime && rec.receipt.runtime.id) || null;
-  if (rec.transport === 'local') return rt === 'ollama' ? 'Local · Ollama' : 'Local · llama.cpp';
+  if (rec.transport === 'local') return ({ ollama: 'Local · Ollama', strata: 'Local · Strata' })[rt] || 'Local · llama.cpp';
   if (rec.transport === 'runtime') return ({ 'claude-code': 'Runtime · Claude Code', opencode: 'Runtime · OpenCode', zcode: 'Runtime · ZCode', codex: 'Runtime · Codex' })[rt] || `Runtime · ${rt || 'unknown'}`;
   if (rec.transport === 'website') return rec.connection === 'chatgpt-web' || rec.provider === 'chatgpt-web' ? 'Website · ChatGPT Chat' : `Website · ${rec.provider || rec.connection || ''}`;
   return 'API';

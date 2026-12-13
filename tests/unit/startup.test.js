@@ -137,12 +137,14 @@ module.exports = async function () {
     assert.strictEqual(again.executables.length + (again.startMenuLink ? 1 : 0), 0, 'nothing left to do');
   }));
 
-  await test('ONE COMMAND: `lain` — the Noema-era `noema` alias is retired; no Noema home, binary, supervisor or pipe', () => {
+  await test('ONE COMMAND: `lain` — the Noema-era `noema` alias is retired; no Noema home, binary, supervisor or pipe (+ `lain-cli`, the CLI-only split)', () => {
     const code = (f) => fs.readFileSync(path.join(__dirname, '..', '..', 'bin', f), 'utf8').replace(/^\s*(\/\/|\*|\/\*\*).*$/gm, '');
     assert.ok(!fs.existsSync(path.join(__dirname, '..', '..', 'bin', 'noema.js')), 'no bin/noema.js');
     assert.ok(!/\.noema|noema\.exe|noema-supervisor|noema-core/i.test(code('lain.js')), 'bin/lain.js names no Noema home, binary, supervisor or pipe');
+    assert.ok(!/\.noema|noema\.exe|noema-supervisor|noema-core/i.test(code('lain-cli.js')), 'bin/lain-cli.js names no Noema home, binary, supervisor or pipe');
+    assert.ok(/LAIN_NO_DESKTOP\s*=\s*'1'/.test(code('lain-cli.js')), 'lain-cli sets CLI-only (no IDE) before boot');
     const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'package.json'), 'utf8'));
     assert.strictEqual(pkg.name, 'lain');
-    assert.deepStrictEqual(pkg.bin, { lain: 'bin/lain.js' }, 'lain is the one command');
+    assert.deepStrictEqual(pkg.bin, { lain: 'bin/lain.js', 'lain-cli': 'bin/lain-cli.js' }, 'lain is the command; lain-cli is the same Core with the IDE split off');
   });
 };

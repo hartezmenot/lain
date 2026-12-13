@@ -40,6 +40,12 @@ function keyFor(app, modelId) {
       if (!m) return null;
       return crypto.createHash('sha1').update(JSON.stringify([m.digest || m.name, m.modifiedAt, require('./local/ollama').adapterKey(info)])).digest('hex').slice(0, 16);
     }
+    if (String(modelId).startsWith('strata/')) {
+      const info = require('./local/strata').cached();
+      const m = info && (info.models || []).find((x) => x.id === modelId);
+      if (!m) return null;
+      return crypto.createHash('sha1').update(JSON.stringify([m.id, m.contextLength, require('./local/strata').adapterKey(info)])).digest('hex').slice(0, 16);
+    }
   } catch { return null; }
   return null;
 }
