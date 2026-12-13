@@ -12,6 +12,10 @@ function alive() {
 
 /** OPEN IT, OR SAY WHY NOT. */
 async function open(app, { dev = false, debugPort = 0, mode = null, section = null, minimized = false } = {}) {
+  // CLI-ONLY (the split, every platform): the window never opens — for any caller — in a CLI-only process.
+  if (process.env.LAIN_NO_DESKTOP === '1' || (app && app.cfg && app.cfg.cliOnly === true)) {
+    return { ok: false, why: 'CLI-only mode (LAIN_NO_DESKTOP / cliOnly) — the IDE does not open from the CLI' };
+  }
   if (alive()) {
     // STARTED MINIMIZED AT SIGN-IN and a window already exists: leave it where it is — never steal the foreground.
     if (minimized) return { ok: true, already: true, pid: held.pid, shown: false, why: '' };

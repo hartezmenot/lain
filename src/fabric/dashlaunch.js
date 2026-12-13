@@ -6,8 +6,27 @@ const SECTIONS = Object.freeze({ accounts: 'accts', accts: 'accts', models: 'mdl
 
 function sectionOf(s) { return SECTIONS[String(s || 'accounts').toLowerCase()] || 'accts'; }
 
+/** CLI-ONLY (the split, every platform): LAIN_NO_DESKTOP=1 for the run (`lain-cli` sets it), or `cliOnly: true` in config. */
+function cliOnly(app) {
+  return process.env.LAIN_NO_DESKTOP === '1' || Boolean(app && app.cfg && app.cfg.cliOnly === true);
+}
+
+/** The refusal for a window-opening corelock verb in a CLI-only process, or null when the verb may proceed. */
+function cliOnlyRefusal(app, verb) {
+  if (!cliOnly(app)) return null;
+  const v = String(verb || '');
+  if (['open', 'show', 'show:minimized', 'preview'].includes(v) || v.startsWith('dashboard:')) {
+    return { ok: false, why: 'CLI-only mode (LAIN_NO_DESKTOP / cliOnly) — the IDE does not open from the CLI' };
+  }
+  return null;
+}
+
 /** Open (or bring forward) the Model Dashboard at `section`. */
 async function open(app, section = 'accounts') {
+  // CLI-ONLY (the split): never navigate an IDE, ask another LAIN to open one, spawn a window or the browser page.
+  if (cliOnly(app)) {
+    return { ok: false, why: 'CLI-only mode (LAIN_NO_DESKTOP / cliOnly) — the IDE never opens from the CLI; manage models in the terminal or ~/.lain/config.json instead' };
+  }
   const sec = sectionOf(section);
   const nav = { tab: 'model', section: sec };
   const ipc = require('../harnessapp/ipc');
@@ -93,4 +112,4 @@ function describe(e) {
   return `${e.type}: ${e.name || e.id || ''}`;
 }
 
-module.exports = { open, said, watch, safe, describe, sectionOf, SECTIONS };
+module.exports = { open, said, watch, safe, describe, sectionOf, SECTIONS, cliOnly, cliOnlyRefusal };

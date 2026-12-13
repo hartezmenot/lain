@@ -4,7 +4,8 @@
   "description": "LAIN — an evidence-driven coding agent for the terminal and the desktop. The model decides; LAIN executes, observes, verifies and keeps the receipts.",
   "license": "MIT",
   "bin": {
-    "lain": "bin/lain.js"
+    "lain": "bin/lain.js",
+    "lain-cli": "bin/lain-cli.js"
   },
   "main": "src/cli.js",
   "engines": {
@@ -36,6 +37,7 @@
   ],
   "scripts": {
     "start": "node bin/lain.js",
+    "start:cli": "node bin/lain-cli.js",
     "desktop": "node bin/lain.js --desktop",
     "setup": "node distribution/install.js",
     "setup:remove": "node distribution/uninstall.js",

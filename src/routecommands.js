@@ -102,8 +102,13 @@ function register({ define, REGISTRY, C, FLASH_MS }) {
         redact.register(String(first).trim());
         redact.scrubHistory(app.input);
         // WHERE KEYS GO comes first: a narrow command surface shows the first row or two.
-        app.render.write(C.yellow('  LAIN never takes a key in the terminal.') + ' /api add opens the Model Dashboard, where keys go.\n');
-        app.render.write(C.dim('  It was not stored, and it is gone from the input history. The dashboard keeps keys in the Windows secret store.\n'));
+        if (process.env.LAIN_NO_DESKTOP === '1' || (app.cfg && app.cfg.cliOnly === true)) {
+          app.render.write(C.yellow('  LAIN never takes a key in the terminal.') + ' CLI-only mode: the dashboard does not open either.\n');
+          app.render.write(C.dim('  It was not stored, and it is gone from the input history. Local runtimes (Strata, Ollama) are added in ~/.lain/config.json and need no key; API keys are stored through LAIN\'s credential store, never a conversation.\n'));
+        } else {
+          app.render.write(C.yellow('  LAIN never takes a key in the terminal.') + ' /api add opens the Model Dashboard, where keys go.\n');
+          app.render.write(C.dim('  It was not stored, and it is gone from the input history. The dashboard keeps keys in the Windows secret store.\n'));
+        }
         return;
       }
       if (first && !named) return REGISTRY.get('/provider').run(app, { args: ['status'], rest: '' });

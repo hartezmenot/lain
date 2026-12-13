@@ -139,6 +139,10 @@ function status() { return current ? { running: true, port: current.port, sectio
 
 /** Start it and open the one-time link in the default browser. The link carries a nonce, never the key. */
 async function open(app, { section = 'accts' } = {}) {
+  // CLI-ONLY (the split, every platform): no browser account page either — the dashboard's browser form is still the dashboard.
+  if (process.env.LAIN_NO_DESKTOP === '1' || (app && app.cfg && app.cfg.cliOnly === true)) {
+    return { ok: false, why: 'CLI-only mode (LAIN_NO_DESKTOP / cliOnly) — the dashboard does not open from the CLI' };
+  }
   const r = await start(app, { section });
   if (!r.ok) return r;
   if (process.env.LAIN_STANDALONE_NO_BROWSER === '1') return { ...r, opened: false };

@@ -37,6 +37,8 @@ Options
                          the tray — its window is shown instead and no second
                          LAIN is started. See src/desktoprun.js.
       --dev              with --desktop: developer window (devtools, context menu)
+  lain-cli             the CLI only, split from the IDE: never opens the Harness/dashboard/IDE
+                       (same Core; sets LAIN_NO_DESKTOP=1 for the run)
       --bot-check <name> read-only bot diagnostics; no service is started
   cache inspect          what LAIN keeps that can be cleared, by category and size
   cache clear [ids] [--yes]

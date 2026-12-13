@@ -39,6 +39,7 @@ function candidates() {
   return [
     '/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium',
     '/usr/bin/chromium-browser', '/snap/bin/chromium', '/usr/bin/microsoft-edge',
+    '/usr/bin/brave', '/usr/bin/brave-browser', '/opt/brave-bin/brave', '/usr/bin/vivaldi',
   ];
 }
 

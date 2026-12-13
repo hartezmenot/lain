@@ -7,6 +7,18 @@ const { App } = require('./app');
 async function main(opts = {}) {
   const out = (s) => { if (!opts.quiet) process.stdout.write(s); };
 
+  // CLI-ONLY (the split): `lain-cli` / LAIN_NO_DESKTOP / cliOnly never opens the IDE, on any platform.
+  if (process.env.LAIN_NO_DESKTOP === '1') {
+    process.stderr.write('lain: CLI-only mode (LAIN_NO_DESKTOP / lain-cli) — the IDE does not open; use the terminal commands instead\n');
+    return 2;
+  }
+  try {
+    if (require('./config').load().cliOnly === true) {
+      process.stderr.write('lain: CLI-only mode (cliOnly in ~/.lain/config.json) — the IDE does not open; use the terminal commands instead\n');
+      return 2;
+    }
+  } catch { /* unreadable config: the platform check below still applies */ }
+
   if (process.platform !== 'win32') {
     process.stderr.write('lain: LAIN Desktop is Windows-only for now — run `lain` and use /app browser\n');
     return 2;
