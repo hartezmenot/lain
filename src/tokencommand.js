@@ -92,6 +92,9 @@ function register({ define }) {
         open: Boolean(ui.phase && (ui.phase.phase === 'WAITING_MODEL' || ui.phase.phase === 'RECEIVING')),
         model: app.cfg.model || '',
         width: (app.render && app.render.width) || 80,
+        // PER-REQUEST CACHE RECEIPTS (cacheledger.js): reported vs silent, read,
+        // written, hit/miss and uncached input, beside the session sum above.
+        cacheRows: require('./cacheledger').rows(app.session),
       })) w(line + EOL);
     },
   });

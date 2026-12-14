@@ -90,13 +90,22 @@ function stop() {
 }
 function status() { return server ? { running: server.child && server.child.exitCode === null, port: server.port, pid: server.child && server.child.pid, startedAt: server.startedAt, lastUsed: server.lastUsed } : { running: false }; }
 
-/** The models OpenCode serves, as it lists them (retries while the server is still loading providers). */
+/** The models OpenCode serves, as it lists them (retries while the server is still loading providers).
+ *  The first non-empty answer can be OpenCode's raw catalog before its configured/authenticated providers
+ *  replace it (200 ms later it is the settled list), so wait until the same list is seen three times. */
+const MODEL_SIG = (list) => list.map((m) => `${m.providerID}/${m.id || m.modelID}`).sort().join('|');
 async function models(s, directory) {
+  let prev = null; let stable = 0;
   for (let i = 0; i < 20; i++) {
     // eslint-disable-next-line no-await-in-loop
     const r = await call(s, 'GET', '/api/model', { directory });
     const list = (r && Array.isArray(r.data)) ? r.data : [];
-    if (list.length) return list.map((m) => ({ providerID: m.providerID, id: m.id || m.modelID, name: m.name || m.id, tools: Boolean(m.capabilities && m.capabilities.tools), input: (m.capabilities && m.capabilities.input) || [] }));
+    if (list.length) {
+      const sig = MODEL_SIG(list);
+      stable = sig === prev ? stable + 1 : 1;
+      prev = sig;
+      if (stable >= 3) return list.map((m) => ({ providerID: m.providerID, id: m.id || m.modelID, name: m.name || m.id, tools: Boolean(m.capabilities && m.capabilities.tools), input: (m.capabilities && m.capabilities.input) || [] }));
+    } else { prev = null; stable = 0; }
     // eslint-disable-next-line no-await-in-loop
     await new Promise((x) => setTimeout(x, 500));
   }

@@ -106,7 +106,13 @@ function register({ define, REGISTRY, C, FLASH_MS }) {
    *  dashboard door is shut by dashlaunch itself, so falling through to it would only
    *  print "did not open" where guidance or a masked prompt is the answer. */
   const cliOnlyApi = async (app, { args, first, sub, apiMod, dl }) => {
-    if (sub === 'manage') { sayCliOnlyApi(app, '/api manage has no dashboard to open in CLI-only mode.'); return true; }
+    if (sub === 'manage') {
+      // NO DASHBOARD: the same route status the dashboard's API tab is built from, then the terminal door.
+      app.render.write(C.dim('\n  API sources (terminal) — the Model Dashboard is not needed\n'));
+      try { await REGISTRY.get('/provider').run(app, { args: ['status'], rest: '' }); } catch { /* status is best effort */ }
+      app.render.write(C.dim('  /api add <provider> enters a key masked here; /api refresh re-reads what the routes serve.\n'));
+      return true;
+    }
     const canPrompt = Boolean(app.ui && app.ui.enabled && terminalStreams(app).isTTY);
     if (!canPrompt) { sayCliOnlyApi(app, 'a key can only be entered masked, at a terminal'); return true; }
     let nameArg = null;
@@ -147,8 +153,8 @@ function register({ define, REGISTRY, C, FLASH_MS }) {
     flashMs: FLASH_MS,   // a receipt, not an inspector - see FLASH_MS
     // MACHINERY: about LAIN, not about the work. Goes to the command panel.
     surface: true,
-    args: '[name|refresh]',
-    desc: 'Model picker — type to filter, Enter to use',
+    args: '[name|refresh|manage|default]',
+    desc: 'Model picker — type to filter, Enter to use; manage is terminal-native when the IDE is off',
     run(app, ctx) { return require('./modelcommand').pickCommand(app, ctx, { C, config, refreshCatalog }); },
   });
 

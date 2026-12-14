@@ -680,6 +680,10 @@ function client() {
   // ONE READ IN FLIGHT (2026-10-01): a burst of wakes (a streaming turn) used to start a full /api/state per wake, all
   // overlapping on Core's event loop. Now a poll asked for while one is running becomes ONE trailing read.
   var polling = null; var pollAgain = false; var firstState = false;
+  // A MODEL REFRESH IN THE TERMINAL (`/model refresh`) changes the catalog the MODEL page is
+  // built from. The poll already carries the generation; reload MODEL on a change, so the two
+  // surfaces see one catalog without a manual Refresh. The reverse direction is Core's job.
+  var lastModelsGen = null;
   // STARTUP MARKS (perf83 reads them): boot → shown → first-state, on the page's own clock.
   function mark(n) { try { performance.mark(n); } catch (e) { /* no timeline */ } }
   async function poll() {
@@ -689,7 +693,14 @@ function client() {
         pollAgain = false;
         try {
           var r = await api('/api/state');
-          if (r && r.ok) { S = r.state; render(); if (!firstState) { firstState = true; mark('lain:first-state'); } }
+          if (r && r.ok) {
+            var mg = r.state && r.state.modelsGeneration;
+            if (lastModelsGen && mg && mg !== lastModelsGen && L.dash && typeof L.dash.reload === 'function') {
+              try { L.dash.reload(); } catch (e) { /* the next Redraw still shows the new state */ }
+            }
+            lastModelsGen = mg || lastModelsGen;
+            S = r.state; render(); if (!firstState) { firstState = true; mark('lain:first-state'); }
+          }
         } catch (e) { /* Core restarting; the next poll is the reconnect */ }
       } while (pollAgain);
     })();

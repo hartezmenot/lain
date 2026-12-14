@@ -137,6 +137,11 @@ class App {
     if (this.ui.enabled && (!verdict.sameTask || !this.ui.startedAt)) this.ui.startedAt = Date.now();   // elapsed is the task's
     require('./ui/alert').cancelPendingWait(this); this.abort = new AbortController(); require('./admissiontrace').note(this, 'submit:begin', { from });  // order matters: ui/alert.js
     require('./turnauthority').begin(this);   // the runtime learns which process owns this turn
+    // WHAT GIT WILL SAY FOR THIS TURN. Started here so it overlaps input
+    // preparation; awaited once below, before the first request is built.
+    // A failed measurement is silence — see gitsnapshot.js.
+    let gitSnapshot = null;
+    try { gitSnapshot = require('./gitsnapshot').prefetch(this, this.gitTouched()); } catch { /* optional context */ }
     {
       const { EVENT } = require('./events');
       this.events.emit(verdict.sameTask ? EVENT.TASK_PROGRESS : EVENT.TASK_STARTED, {
@@ -157,6 +162,10 @@ class App {
     try {
       text = await require('./interaction').prepareInput(this, text);   // always: staged Cowork inputs reach the turn from EVERY surface
       text = require('./simple').withSelection(this, text);   // S8: the editor selection rides on the message
+      // The one await for the measurement started above. Input preparation has
+      // had the whole time; the first request is built after this line, so it
+      // sees THIS turn's tree, and no model step calls git again.
+      if (gitSnapshot) { try { await gitSnapshot; } catch { /* optional context */ } }
       // A runtime Coding Agent (runtimedispatch.js) is a provider; everything else is the one turn.
       const stream = require('./runtimedispatch').routes(this, verdict).yes ? require('./runtimedispatch').run(this, text, verdict, { from, typed, signal: this.abort.signal })
         : runTurn(this.session, text, require('./jobrunner').turnOptions(this, {

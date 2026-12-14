@@ -1002,6 +1002,10 @@ evidence rules as any other task.
 you will reach for — re-asks every route what it serves and reports the
 *difference*: what is new, what is gone, and whether the model you are using
 survived. It is a catalog request, never a completion, so it costs no tokens.
+The catalog is **one file shared by the terminal and the IDE**: a refresh from
+`lain-cli` is visible to a running Harness on its next read, and a refresh from
+MODEL › Refresh models is visible here the same way. Neither surface keeps a
+private copy.
 
 **It can tell you why it isn't working.** `/doctor` reports the machine rather
 than the configuration: the Node version, whether there is a terminal, whether
@@ -1053,6 +1057,9 @@ remains answerable at every size.
 bin/lain.js → src/cli.js → src/app.js        the REPL shell, and only that
   lain --desktop → desktoprun.js   LAIN as an application: Core, a native window,
                   no REPL. A second launch is shown the first one's window.
+                  On Linux/non-Windows this routes to browsersurface.js: the
+                  same IDE over loopback in a native GTK/WebKit window
+                  (linuxapp.py; Chromium --app, then the browser, as fallback).
   sessionpool.js  one App per LIVE session; the view a surface shows is NOT the
                   session that is executing — navigation is not execution
   corelock.js     one LAIN per account: a lock file and a three-verb control pipe
@@ -1194,6 +1201,8 @@ chooses which of its signed-in accounts serves it.
 /account rename 1 Work  a display name (the identity is unchanged)
 /account add            open the Model Dashboard to sign in
 /account codex pin 1    the same verbs for another provider
+/account add claude     CLI-only: start Claude's own sign-in here, URL printed
+/account status|cancel  CLI-only: the sign-in in progress, or stop it
 
 /api                    open the Model Dashboard at API
 /api add                (the same)
@@ -1207,6 +1216,14 @@ already running, or in a window of its own — and the key or sign-in is entered
 there. The terminal is told only the safe result: `API added: DeepSeek API
 (lain:deepseek) · 12 models`. A key typed at the prompt anyway is not stored: it
 is redacted everywhere from then on and removed from the input history.
+
+**CLI-only has terminal-native management.** Under `lain-cli` (or
+`cliOnly: true`) no IDE is opened. `/model manage` prints the same management
+facts the dashboard projects; `/account add <claude|codex|antigravity>` starts
+that provider's own sign-in and prints the URL/device code here; `/account
+status` and `/account cancel` drive the same `authsession.js`; `/api add
+<provider>` takes a key masked at the terminal. These write the **same** account
+registry, credential store and model catalog the IDE reads.
 
 `/status` answers in the same words as the window and Telegram:
 

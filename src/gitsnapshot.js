@@ -1,6 +1,13 @@
 'use strict';
 
-/** WHAT GIT SAYS ABOUT THE TREE, ONCE PER TURN, OFF THE REQUEST PATH. */
+/**
+ * WHAT GIT SAYS ABOUT THE TREE, ONCE PER TURN, OFF THE REQUEST PATH.
+ *
+ * The measurement is started by app.submit (so it overlaps input preparation)
+ * and awaited once before that turn's first request. simpleprompt.of renders it
+ * into the LIVE tail only — never the stable cached prefix. No model step runs
+ * git again; a clean tree, a non-repository or a failed measurement adds nothing.
+ */
 
 const gitsense = require('./gitsense');
 
@@ -52,7 +59,7 @@ function say(review) {
   return lines.join('\n');
 }
 
-/** THE REFRESH — one background measurement, stored for the synchronous reader. */
+/** THE REFRESH — one measurement, stored for the synchronous prompt reader. */
 function prefetch(app, expected = []) {
   if (!app || !app.session || !app.session.cwd) return Promise.resolve(null);
   const cwd = app.session.cwd;

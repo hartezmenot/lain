@@ -1,6 +1,6 @@
 'use strict';
 
-/** THE SIMPLE PROMPT (Simplify S3): one fixed system prompt, then LAIN.md, memory and the skills list — identical on every request of a session, so it… */
+/** THE SIMPLE PROMPT (Simplify S3): one fixed system prompt, then LAIN.md, memory and the skills list — identical on every request of a session, so it… The live tail carries what moves: the todo list and the git working tree. */
 
 const fs = require('fs');
 const os = require('os');
@@ -78,12 +78,25 @@ function stable(app, session) {
   return parts.join('\n\n');
 }
 
-/** The live tail: the todo list, when there is one. */
-function live(session) {
+/** THE GIT SECTION, in the live tail only. gitsnapshot.say is silent for a clean tree, a non-repo or a failed measurement. */
+function gitSection(app) {
+  try {
+    const text = require('./gitsnapshot').say(app && app._gitSnapshot);
+    return text ? `# Working tree (git)\n${text}` : '';
+  } catch { return ''; }
+}
+
+/** The live tail: the todo list and the working tree, when there is one. */
+function live(session, app = null) {
+  const parts = [];
   const todos = session && Array.isArray(session.todos) ? session.todos : [];
-  if (!todos.length) return '';
-  const mark = { completed: '[x]', in_progress: '[>]', pending: '[ ]' };
-  return `# Todo\n${todos.map((t) => `${mark[t.status] || '[ ]'} ${t.content}`).join('\n')}`;
+  if (todos.length) {
+    const mark = { completed: '[x]', in_progress: '[>]', pending: '[ ]' };
+    parts.push(`# Todo\n${todos.map((t) => `${mark[t.status] || '[ ]'} ${t.content}`).join('\n')}`);
+  }
+  const git = gitSection(app);
+  if (git) parts.push(git);
+  return parts.join('\n\n');
 }
 
 /** LAIN EFFORT'S ONE LINE (S12a), in the live tail — never the cached prefix. High says nothing. */
@@ -100,7 +113,8 @@ function of(app, { session = null } = {}) {
   try { const p = require('./planhandoff').latest(s, 'ACCEPTED'); accepted = p ? p.id : ''; } catch { accepted = ''; }
   const key = `${s.cwd}|${require('./sessionviews').current(s)}|${accepted}`;
   if (!s._simplePrompt || s._simplePrompt.key !== key) s._simplePrompt = { key, stable: stable(app, s) };
-  return { stable: s._simplePrompt.stable, live: live(s) };
+  // The git section rides `live`; the cached `stable` half never reads it.
+  return { stable: s._simplePrompt.stable, live: live(s, app) };
 }
 
 module.exports = { of, base, rules, live, stable, effortLine, EFFORT_LINE };

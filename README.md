@@ -73,8 +73,8 @@ Open a new terminal. Now `lain` and `lain-cli` work everywhere.
 
 ```sh
 lain-cli            # terminal only — never opens the IDE
-lain                # terminal (can open the IDE on Windows)
-lain --desktop      # the IDE window (Windows only)
+lain                # terminal (can open the IDE)
+lain --desktop      # the IDE (native window on Windows; native GTK/WebKit window on Linux)
 lain --serve        # share LAIN's models with other apps on this PC
 lain --doctor       # check your computer: what works, what is missing
 ```
@@ -83,6 +83,9 @@ lain --doctor       # check your computer: what works, what is missing
 - **Coding Agent** — writes code in a project folder. It runs tests after changes.
   Every change is saved as proof. You can stop and continue later.
 - **Close the terminal** — work does not die. Open LAIN again and press Continue.
+- **Linux IDE** — `lain --desktop` serves the same Harness/IDE page on loopback and shows it in a
+  native GTK/WebKit application window (no address bar, no tabs). If WebKitGTK is not installed it
+  uses a Chromium `--app` window, then the default browser.
 
 ## Models
 

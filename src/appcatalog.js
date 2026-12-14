@@ -7,11 +7,17 @@ const catalogMod = require('./catalog');
 
 /** Connections as currently configured, with real request evidence applied. */
 const MEMO_MS = 1000;
+/** The catalog file another LAIN process may have refreshed (`/model refresh` in the CLI or MODEL › Refresh models in the IDE). */
+function catalogGeneration() {
+  try { return require('./modelcatalog').generation(); } catch { return 'none'; }
+}
 function connections(app) {
   const now = Date.now();
   let sig;
   // A SHALLOW SIGNATURE (Phase 8.3): every connection's own settings and the SIZE of a declared model list — not the list itself.
-  try { sig = JSON.stringify([shallow(app.cfg && app.cfg.connections), app.cfg && app.cfg.runtimes, app.cfg && app.cfg.local, app.cfg && app.cfg.accounts, app.connectionEvidence, generation]); } catch { sig = null; }
+  // THE MODEL CATALOG'S GENERATION IS PART OF IT: a refresh performed by ANOTHER LAIN (CLI or IDE) changes what the
+  // routes serve, and this process must rebuild rather than answer from its own last read.
+  try { sig = JSON.stringify([shallow(app.cfg && app.cfg.connections), app.cfg && app.cfg.runtimes, app.cfg && app.cfg.local, app.cfg && app.cfg.accounts, app.connectionEvidence, generation, catalogGeneration()]); } catch { sig = null; }
   const m = app._connMemo;
   if (sig && m && m.sig === sig && now - m.at < MEMO_MS) return m.value;
   const value = connectionsMod.fromConfig({ ...app.cfg, _evidence: app.connectionEvidence }, app.connectionEvidence);
@@ -42,12 +48,15 @@ function signature(conns) {
 }
 function catalog(app) {
   const conns = connections(app);
+  const mc = catalogGeneration();
   const memo = app._catMemo;
-  if (memo && memo.conns === conns) return memo.value;
+  // A REFRESH FROM ANOTHER PROCESS (CLI or IDE) is a new catalog generation even when this
+  // process's connection rows look the same; `memo.mc` keeps that fact in the key.
+  if (memo && memo.conns === conns && memo.mc === mc) return memo.value;
   const sig = signature(conns);
-  if (sig && memo && memo.sig === sig) { memo.conns = conns; return memo.value; }
+  if (sig && memo && memo.sig === sig && memo.mc === mc) { memo.conns = conns; return memo.value; }
   const value = catalogMod.build(conns);
-  app._catMemo = { sig, conns, value };
+  app._catMemo = { sig, conns, mc, value };
   return value;
 }
 
@@ -76,9 +85,10 @@ async function ensureCatalog(app, { force = false, only = null, announce = true 
 let setMemo = null;
 function catalogFor(conns) {
   const sig = signature(conns);
-  if (sig && setMemo && setMemo.sig === sig) return setMemo.value;
+  const mc = catalogGeneration();
+  if (sig && setMemo && setMemo.sig === sig && setMemo.mc === mc) return setMemo.value;
   const value = catalogMod.build(conns);
-  setMemo = { sig, value };
+  setMemo = { sig, mc, value };
   return value;
 }
 

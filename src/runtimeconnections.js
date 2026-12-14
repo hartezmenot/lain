@@ -102,7 +102,12 @@ function connections(app = null, { byConfig = false } = {}) {
   const r = (app && app._sibling) || app;
   const c = (r && r.cfg) || {};
   let sig = null;
-  try { sig = JSON.stringify([c.runtimes || null, c.local || null, (c.accounts && c.accounts.codex) || null]); } catch { sig = null; }
+  // A MODEL-CATALOG REFRESH IN ANOTHER SURFACE (the CLI or the IDE) changes what a runtime serves
+  // even though this config did not move: keep that generation in the memo key, then re-read the
+  // runtime's own telemetry files below.
+  let mc = 'none';
+  try { mc = require('./modelcatalog').generation(); } catch { mc = 'none'; }
+  try { sig = JSON.stringify([c.runtimes || null, c.local || null, (c.accounts && c.accounts.codex) || null, mc]); } catch { sig = null; }
   const now = Date.now();
   // `byConfig`: the caller wraps a config in a fresh object on every call (connections.fromConfig), so identity can
   // never match — the configuration's own signature is the key.
