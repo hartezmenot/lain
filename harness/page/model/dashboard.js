@@ -1341,7 +1341,11 @@ function client() {
     }, 300);
   });
 
-  L.dash = { load: load, startAuth: startAuth, actions: actions, accounts: accounts, setup: setupView, discoveredView: discoveredView, connect: connectView, importView: importView, models: models, api: api, defaults: defaults, providerSheet: providerSheet, accountSheet: accountSheet, details: providerSheet, families: function () { return D.fams; }, refresh: refresh, discovered: function () { return D.disc; }, reset: function () { D.fams = null; D.disc = null; D.imp = null; } };
+  // RELOAD AFTER A REFRESH IN ANOTHER SURFACE (the terminal's /model refresh): the page's own
+  // /api/state poll carries the catalog generation, so MODEL re-reads instead of showing its
+  // last copy. It never asks a provider; the terminal already did that.
+  function reload() { return load(true).then(function () { redraw(); }, function () { /* the next open retries */ }); }
+  L.dash = { load: load, reload: reload, startAuth: startAuth, actions: actions, accounts: accounts, setup: setupView, discoveredView: discoveredView, connect: connectView, importView: importView, models: models, api: api, defaults: defaults, providerSheet: providerSheet, accountSheet: accountSheet, details: providerSheet, families: function () { return D.fams; }, refresh: refresh, discovered: function () { return D.disc; }, reset: function () { D.fams = null; D.disc = null; D.imp = null; } };
   // A CHOICE MADE ELSEWHERE (the CLI, Telegram, the composer) is on the next draw, not in 8 s.
   L.onRender(function (S) {
     var sig = JSON.stringify(S && S.models ? [S.models.chat && [S.models.chat.family, S.models.chat.account, S.models.chat.modelId], S.models.coding && [S.models.coding.family, S.models.coding.account, S.models.coding.modelId]] : null);

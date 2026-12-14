@@ -237,7 +237,12 @@ function start(app, over = {}) {
   try { token({ create: true }); } catch (e) { return Promise.resolve({ ok: false, why: e.message }); }
   return new Promise((resolve) => {
     const server = http.createServer();
-    running = { server, host, port: Number(s.port) || DEFAULTS.port, startedAt: Date.now(), requests: 0, app };
+    // PORT 0 MEANS "ANY FREE PORT", not "the default": a caller that asks for an ephemeral
+    // port (a test, or another app's setup) must never be silently moved to 20790 and collide
+    // with a LAIN server that is already running. running.port is replaced with the real one
+    // once the listener is up.
+    const wantPort = Number(s.port);
+    running = { server, host, port: Number.isFinite(wantPort) ? wantPort : DEFAULTS.port, startedAt: Date.now(), requests: 0, app };
     server.on('request', handler(app));
     server.once('error', (e) => { running = null; resolve({ ok: false, why: e.code === 'EADDRINUSE' ? `port ${s.port} is already in use` : e.message }); });
     server.listen(running.port, host, () => { running.port = server.address().port; resolve({ ok: true, ...status(app) }); });

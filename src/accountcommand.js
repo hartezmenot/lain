@@ -2,6 +2,114 @@
 
 /** `/account` — THE PROVIDER'S BACKING ACCOUNTS AND ITS ACCOUNT POLICY (Phase 8.3). */
 
+const { C } = require('./render');
+
+/** The families whose sign-in LAIN can start itself (authsession.js). Everything else is an API key or
+ *  a runtime that keeps its own credential. */
+const SIGN_IN = Object.freeze({ claude: 'Claude', codex: 'Codex', antigravity: 'Antigravity' });
+const WAIT_MS = 3 * 60 * 1000;
+
+function sleep(ms) { return new Promise((r) => setTimeout(r, ms)); }
+
+/** A SIGN-IN STARTED FROM THE TERMINAL, without the IDE. The provider's own flow is used; the URL/user
+ *  code is printed here, and this process polls the SAME authsession the dashboard would. */
+async function terminalSignIn(app, family, { name = '', w = (s) => app.render.write(s) } = {}) {
+  const A = require('./authsession');
+  const label = SIGN_IN[family] || family;
+  const r = await A.start(app, family, { name });
+  if (!r.ok) {
+    w(C.yellow(`  ${r.why || `LAIN cannot start a ${label} sign-in here.`}\n`));
+    if (r.apiOnly) w(C.dim('  Use /api add <provider> in the terminal (the key is entered masked).\n'));
+    return r;
+  }
+  const first = r.session || {};
+  w(`  ${label} sign-in${r.resumed ? ' already open' : ' started'}${first.id ? C.dim(` · ${first.id}`) : ''}\n`);
+  let printedUrl = null;
+  let last = null;
+  const deadline = Date.now() + WAIT_MS;
+  while (Date.now() < deadline) {
+    const cur = A.get(first.id);
+    if (!cur) break;
+    const v = A.view(cur);
+    if (v.url && v.url !== printedUrl) {
+      printedUrl = v.url;
+      w(`  open this in your browser:\n    ${v.url}\n`);
+      if (v.userCode) w(`  code: ${v.userCode}\n`);
+    }
+    if (v.state !== last) {
+      last = v.state;
+      if (v.state === 'AWAITING_BROWSER') w(C.dim('  waiting for the browser sign-in to finish…\n'));
+      else if (v.state === 'VERIFYING') w(C.dim('  the provider is confirming the new profile…\n'));
+    }
+    if (!v.active) {
+      if (v.state === 'CONNECTED') {
+        w(C.green(`  Connected${v.targetAccountId ? ` as ${v.targetAccountId}` : ''}.`) + C.dim(' /model refresh fills its models; /account lists it.\n'));
+        try { require('./appcatalog').invalidate(); const root = app._sibling || app; root._acctMemo = null; root._catMemo = null; } catch { /* rebuilt on the next read */ }
+      } else {
+        w(C.yellow(`  Sign-in ${String(v.state || 'ended').toLowerCase()}${v.why ? ` — ${v.why}` : ''}\n`));
+      }
+      return v;
+    }
+    await sleep(900);
+  }
+  w(C.yellow('  Still waiting for the provider.\n') + C.dim(`  The sign-in continues in this process; /account status shows it, /account add cancel ${family} stops it.\n`));
+  return A.view(A.get(first.id));
+}
+
+/** `/account add` in CLI-only mode: pick a supported family, start ITS OWN sign-in, and say where the
+ *  person completes it. No dashboard, no second copy of the account registry. */
+async function terminalAdd(app, args = [], { w = (s) => app.render.write(s), laneFamily = null } = {}) {
+  const F = require('./fabric/index');
+  const word = String(args[0] || '').trim().toLowerCase();
+  const familyOf = (x) => {
+    const v = String(x || '').toLowerCase();
+    if (!v) return null;
+    return F.families(app).find((f) => f.id === v || String(f.label).toLowerCase() === v)
+      || (SIGN_IN[v] ? { id: v, label: SIGN_IN[v], kind: 'oauth' } : null);
+  };
+  let fam = word ? familyOf(word) : null;
+  const restName = word && fam ? args.slice(1).join(' ').trim() : args.join(' ').trim();
+  if (!fam && laneFamily) fam = familyOf(laneFamily);
+  if (!fam && !word) {
+    const known = F.families(app).filter((f) => f.kind !== 'api');
+    if (known.length) w(C.dim(`  Choose a provider: ${known.map((f) => `/account add ${f.id}`).join(' · ')}\n`));
+    w(C.dim('  A subscription sign-in needs a provider LAIN can start itself: ' + Object.keys(SIGN_IN).join(', ') + '.\n'));
+    w(C.dim('  An API source: /api add <provider> (the key is entered masked here).\n'));
+    return { ok: false, why: 'name a provider' };
+  }
+  if (!fam) { w(C.yellow(`  Unknown provider "${word}". /account add lists what LAIN can sign in.\n`)); return { ok: false, why: 'unknown provider' }; }
+  if (fam.kind === 'api' || String(fam.id).startsWith('api:')) {
+    w(C.dim(`  ${fam.label} is an API source — /api add ${fam.id.replace(/^api:/, '')} enters the key masked here.\n`));
+    return { ok: false, why: 'api source' };
+  }
+  if (String(fam.id) === 'opencode') {
+    w(C.dim('  OpenCode keeps its own sign-in. Sign in with `opencode auth login`, then /model refresh — LAIN then serves what OpenCode lists.\n'));
+    return { ok: false, why: 'runtime-owned sign-in' };
+  }
+  if (!SIGN_IN[fam.id]) {
+    w(C.yellow(`  LAIN cannot start a ${fam.label} sign-in itself yet.\n`) + C.dim('  Use /api add for an API key, or sign in inside that provider\'s own app.\n'));
+    return { ok: false, why: 'no sign-in strategy' };
+  }
+  return terminalSignIn(app, fam.id, { name: restName, w });
+}
+
+/** The active sign-ins, in the terminal. */
+function terminalAuthStatus(app, { w = (s) => app.render.write(s) } = {}) {
+  const list = require('./authsession').list();
+  if (!list.length) { w(C.dim('  No sign-in is open.\n')); return list; }
+  for (const s of list) w(`  ${s.family.padEnd(12)} ${s.state}${s.url ? `  ${s.url}` : ''}${s.why ? C.yellow(` — ${s.why}`) : ''}\n`);
+  return list;
+}
+
+async function terminalCancel(app, family = null, { w = (s) => app.render.write(s) } = {}) {
+  const A = require('./authsession');
+  const active = family ? A.activeFor(family) : A.list().find((s) => s.active);
+  if (!active) { w(C.dim('  Nothing to cancel.\n')); return { ok: true, cancelled: 0 }; }
+  const r = await A.cancel(app, active.id);
+  w(r.ok ? `  Cancelled the ${active.family} sign-in; every other account is untouched.\n` : `  ${r.why}\n`);
+  return r;
+}
+
 /** The lane the terminal's next turn runs on — the session's current view. */
 function laneOf(app) { try { return require('./sessionviews').current(app.session) === 'chat' ? 'chat' : 'coding'; } catch { return 'coding'; } }
 
@@ -32,7 +140,7 @@ function register({ define }) {
   define('/account', {
     surface: true,
     args: '[<provider>|all|automatic|ask|pin <n|name>|reorder <n,n,…>|rename <n|name> <alias>|use <name>|add|manage|refresh [name]]',
-    desc: 'The provider\'s backing accounts and how LAIN uses them (policy) — sign-ins happen in the Model Dashboard',
+    desc: 'The provider\'s backing accounts and how LAIN uses them (policy) — sign-ins in the Model Dashboard, or here in CLI-only mode',
     async run(app, { rest = '' } = {}) {
       const w = (s) => app.render.write(s);
       const words = String(rest).trim().split(/\s+/).filter(Boolean);
@@ -54,9 +162,12 @@ function register({ define }) {
       // eslint-disable-next-line no-shadow -- the verb, once its family is known
       async function runFor(v, a) {
         if (v === 'list' || v === 'all') return list(v === 'all');
+        // CLI-ONLY: START THE PROVIDER'S OWN SIGN-IN HERE. The dashboard is one surface over
+        // authsession.js; the terminal is another. Neither keeps a second account registry.
         if (v === 'add' || v === 'manage') {
-          // SIGN-INS AND KEYS ARE ENTERED IN THE MODEL DASHBOARD — never here, never in a conversation.
           const dl = require('./fabric/dashlaunch');
+          if (dl.cliOnly(app)) { await terminalAdd(app, a, { w, laneFamily: lane.family }); return undefined; }
+          // SIGN-INS AND KEYS ARE ENTERED IN THE MODEL DASHBOARD — never here, never in a conversation.
           const since = Date.now();
           const r = await dl.open(app, 'accounts');
           w(`  ${dl.said(r, 'Accounts')}${r.ok ? ' Sign in there.' : ''}\n`);
@@ -64,6 +175,8 @@ function register({ define }) {
           if (r.ok) dl.watch(since, (e) => { const t = dl.describe(e); if (app.ui && app.ui.enabled) app.ui.noteActor('note', t); else w(`  ${t}\n`); });
           return undefined;
         }
+        if (v === 'status' && require('./fabric/dashlaunch').cliOnly(app)) { terminalAuthStatus(app, { w }); return undefined; }
+        if (v === 'cancel' && require('./fabric/dashlaunch').cliOnly(app)) { await terminalCancel(app, a[0] ? String(a[0]).toLowerCase() : null, { w }); return undefined; }
         if (v === 'use') {
           // A SPECIFIC BACKING ACCOUNT for this lane (the family follows it). Under "Use one account only" it is the pin.
           const acct = pickAccount(app, a.join(' '));
@@ -144,7 +257,7 @@ function register({ define }) {
   });
 }
 
-const USAGE = '/account automatic · ask · pin <n> · reorder <n,n,…> · rename <n> <alias> · add (opens the Model Dashboard)';
+const USAGE = '/account automatic · ask · pin <n> · reorder <n,n,…> · rename <n> <alias> · add (sign in here in CLI-only mode; the Model Dashboard otherwise) · status · cancel';
 
 function save(app) { try { app.session.save(); } catch { /* saved with the next turn */ } if (app.ui && app.ui.enabled) app.ui.refresh(); }
 
@@ -243,4 +356,4 @@ function registerChannels({ define }) {
   });
 }
 
-module.exports = { register, registerUsage, registerChannels, pickInstance, limitsLine };
+module.exports = { register, registerUsage, registerChannels, pickInstance, limitsLine, terminalSignIn, terminalAdd, terminalAuthStatus, terminalCancel, SIGN_IN };
