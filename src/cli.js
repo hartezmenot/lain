@@ -10,7 +10,8 @@ Usage
   lain --resume <id>        Restore a saved session, then continue
   lain --sessions           List saved sessions and exit
   lain --doctor             Report what works on this machine, and exit
-  lain --desktop            Open LAIN Desktop (starts LAIN, or shows the running one)
+  lain --desktop            Open LAIN Desktop (starts LAIN, or shows the running one);
+                            on Linux this is the native GTK/WebKit IDE window
   lain --browser            The IDE page in your browser (any OS; refused under lain-cli)
   lain --open <path>        Open a file or folder in LAIN's IDE (what Windows' "Open with LAIN" runs)
   lain --register-open-with / --unregister-open-with
@@ -33,7 +34,8 @@ Options
                          the command an installer uses to verify itself.
       --cwd <dir>        working directory for the session
       --desktop          start LAIN as an application: no terminal, no REPL, a
-                         native window and a tray icon. If this account is
+                         native window and a tray icon on Windows, or the
+                         native GTK/WebKit IDE window on Linux. If this account is
                          already running LAIN — a CLI, or an earlier launch in
                          the tray — its window is shown instead and no second
                          LAIN is started. See src/desktoprun.js.

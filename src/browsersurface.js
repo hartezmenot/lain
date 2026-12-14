@@ -10,8 +10,14 @@
  * the page cannot tell which surface it is on. Host verbs (show/hide/exit/pickers)
  * are answered locally by the shim; everything else is Core's.
  *
+ * On Linux/non-Windows `lain --desktop` routes here too (desktoprun.js): a
+ * native GTK/WebKit window (linuxapp.py) shows the page when it is available,
+ * else a Chromium-family binary opens it with --app=<url>, else xdg-open, else
+ * the printed URL. Failure to launch a window is never fatal; the URL is the fallback.
+ *
  * CLI-ONLY still wins: under LAIN_NO_DESKTOP / cliOnly this refuses like --desktop.
- * This is an explicit launch (`lain --browser`), never a side effect of a CLI command.
+ * This is an explicit launch (`lain --browser` / `lain --desktop`), never a side
+ * effect of a CLI command.
  */
 
 const fs = require('fs');
@@ -65,8 +71,58 @@ function cliOnlyRefused() {
   try { return require('./config').load().cliOnly === true; } catch { return false; }
 }
 
+/** A Chromium-family binary on PATH, for a standalone-looking app window on Linux. */
+const LINUX_APP_BROWSERS = ['google-chrome', 'chromium', 'chromium-browser', 'brave-browser', 'brave', 'microsoft-edge'];
+
+function findInPath(name) {
+  for (const dir of String(process.env.PATH || '').split(path.delimiter)) {
+    if (!dir) continue;
+    const file = path.join(dir, name);
+    try { if (fs.statSync(file).isFile()) return file; } catch { /* not in this directory */ }
+  }
+  return null;
+}
+
+function spawnDetached(cmd, args) {
+  try {
+    const { spawn } = require('child_process');
+    const ch = spawn(cmd, args, { detached: true, stdio: 'ignore', windowsHide: true });
+    // A missing or refused launcher must never throw onto the caller: the URL is printed anyway.
+    ch.on('error', () => { /* the caller still has the URL */ });
+    ch.unref();
+    return true;
+  } catch { return false; }
+}
+
+/** Open `url` in the platform's presentation. On Linux the order is: the native GTK/WebKit
+ *  application window (linuxapp.js), a Chromium `--app` window, then the default browser.
+ *  Returns the child when closing that child should close LAIN; never throws. */
+function openInBrowser(url) {
+  if (process.platform === 'win32') { spawnDetached('rundll32', ['url.dll,FileProtocolHandler', url]); return { ok: true, how: 'rundll32' }; }
+  if (process.platform === 'darwin') { spawnDetached('open', [url]); return { ok: true, how: 'open' }; }
+  // A REAL APPLICATION WINDOW FIRST: no address bar, no tabs. A browser tab is the fallback.
+  try {
+    const native = require('./linuxapp').open(url, { title: 'LAIN' });
+    if (native) return { ok: true, how: 'webkit-app', child: native };
+  } catch { /* fall through to Chromium, then the browser */ }
+  for (const name of LINUX_APP_BROWSERS) {
+    const bin = findInPath(name);
+    if (!bin) continue;
+    try {
+      const { spawn } = require('child_process');
+      const ch = spawn(bin, [`--app=${url}`], { detached: true, stdio: 'ignore', windowsHide: true });
+      ch.on('error', () => { spawnDetached('xdg-open', [url]); });
+      return { ok: true, how: `${name} --app`, child: ch };
+    } catch { /* try the next launcher */ }
+  }
+  spawnDetached('xdg-open', [url]);
+  return { ok: true, how: 'xdg-open' };
+}
+
 /** Serve the Harness page for `app` on loopback. Returns {ok, port, url, close()} — or {ok:false, why}. */
-async function start(app, { openBrowser = true } = {}) {
+async function start(app, { openBrowser = true, open = null, mode = null, section = null } = {}) {
+  if (mode) app._surfaceMode = mode;
+  if (section) app._surfaceSection = section;
   const desktop = require('./desktop');
   const dir = path.join(require('./config').configDir(), 'browser-assets');
   let assets;
@@ -122,18 +178,12 @@ async function start(app, { openBrowser = true } = {}) {
     server.listen(0, '127.0.0.1', () => resolve(server.address().port));
   });
   const url = `http://127.0.0.1:${port}/`;
+  let child = null;
   if (openBrowser && process.env.LAIN_BROWSER_NO_OPEN !== '1') {
-    try {
-      const { spawn } = require('child_process');
-      const cmd = process.platform === 'win32' ? ['rundll32', ['url.dll,FileProtocolHandler', url]]
-        : process.platform === 'darwin' ? ['open', [url]] : ['xdg-open', [url]];
-      const ch = spawn(cmd[0], cmd[1], { detached: true, stdio: 'ignore', windowsHide: true });
-      ch.on('error', () => { /* reported by the caller through the URL */ });
-      ch.unref();
-    } catch { /* the URL still works when printed */ }
+    try { const o = openInBrowser(url); child = (o && o.child) || null; } catch { /* the URL still works when printed */ }
   }
   const close = () => new Promise((resolve) => server.close(() => resolve()));
-  return { ok: true, port, url, close };
+  return { ok: true, port, url, close, child, open, mode, section };
 }
 
 /** `lain --browser` — the IDE page in the default browser, on any OS. Refused in CLI-only mode. */
@@ -146,26 +196,36 @@ async function main(opts = {}) {
   const { App } = require('./app');
   const app = new App({ cwd: opts.cwd, interactive: false });
   app._surfaceName = 'browser';
+  if (opts.mode) app._surfaceMode = opts.mode;
   try {
     const held = await require('./corelock').announce(app, { surface: 'browser' });
     if (!held.ok) out(`(LAIN could not claim the single-instance lock: ${held.why})\n`);
   } catch { /* the window comes first */ }
   await app.prepare();
   try { require('./update/cli').watch(app); } catch { /* updates are optional */ }
-  const started = await start(app, {});
+  const started = await start(app, { openBrowser: opts.openBrowser !== false, open: opts.open || null, mode: opts.mode || null, section: opts.section || null });
   if (!started.ok) {
-    process.stderr.write(`lain: the browser surface did not start: ${started.why}\n`);
+    process.stderr.write(`lain: the IDE surface did not start: ${started.why}\n`);
     return 1;
   }
-  out(`LAIN browser surface: ${started.url}\nClose this terminal (or Ctrl+C) to stop it. The page closes itself on Exit LAIN.\n`);
+  out(`LAIN surface: ${started.url}\nClose the window (or this terminal, or Ctrl+C) to stop it. Exit LAIN in the page also closes it.\n`);
+  // "OPEN WITH LAIN" / "OPEN FOLDER IN LAIN": after the IDE surface starts, open the requested path.
+  if (opts.open) {
+    const r = await require('./openpath').open(app, opts.open).catch((e) => ({ ok: false, why: e.message }));
+    if (!r.ok) process.stderr.write(`lain: could not open ${opts.open}: ${r.why}\n`);
+  }
   await new Promise((resolve) => {
     const bye = () => resolve();
     process.once('SIGINT', bye);
     process.once('SIGTERM', bye);
+    // A native/Chromium app window closing means the surface is closed. A browser tab does
+    // not hand us a close event, so only a child we spawned is watched.
+    if (started.child && typeof started.child.once === 'function') started.child.once('exit', bye);
   });
+  try { if (started.child && started.child.exitCode === null) started.child.kill(); } catch { /* already gone */ }
   await started.close().catch(() => {});
   await require('./teardown').shutdown(app, { why: 'browser surface closed' });
   return app.exitCode || 0;
 }
 
-module.exports = { start, main, SHIM };
+module.exports = { start, main, openInBrowser, SHIM };

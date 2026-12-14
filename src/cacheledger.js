@@ -53,6 +53,70 @@ function settle(session, plan, receipt, pc = {}) {
   return row;
 }
 
+/**
+ * ONE ROW → the cache facts it actually states, or that it states none.
+ *
+ * `reported` is the whole distinction: a receipt that carries no cache fields
+ * says nothing about caching, which is not the same as a provider reporting a
+ * cache read of zero. Hit/miss exists only for a request that reported.
+ */
+function requestCache(row) {
+  const a = (row && row.actual) || null;
+  const reported = Boolean(a && a.reported);
+  const read = reported ? Number(a.cached) || 0 : null;
+  const write = reported && a.cacheWrite != null ? Number(a.cacheWrite) : null;
+  return {
+    at: row && row.at != null ? row.at : null,
+    model: (row && row.model) || '',
+    route: (row && row.route) || '',
+    warmth: (row && row.warmth) || null,
+    epoch: row && row.epoch != null ? row.epoch : null,
+    band: (row && row.band) || null,
+    reported,
+    hit: reported ? read > 0 : null,
+    read,
+    write,
+    uncached: reported ? Number(a.uncached) || 0 : null,
+    total: a && a.total != null ? Number(a.total) : null,
+    ratio: reported && a.ratio != null ? Number(a.ratio) : null,
+    output: a && a.output != null ? Number(a.output) : null,
+  };
+}
+
+/**
+ * THE CACHE ACCOUNT, over every request on the ledger.
+ *
+ * Totals are summed ONLY over requests that reported cache. The unreported
+ * count stays beside them, because a session where half the routes were silent
+ * cannot be described by a sum that quietly treats silence as zero. `write` is
+ * null when no reported request stated one, and `writeReported` says how many
+ * did — a route that reports cache reads but has no cache-write concept must
+ * not appear to have written zero.
+ */
+function accounting(rows) {
+  const all = Array.isArray(rows) ? rows : [];
+  const requests = all.map(requestCache);
+  const reported = requests.filter((r) => r.reported);
+  const total = reported.length ? reported.reduce((a, r) => a + (r.total || 0), 0) : null;
+  const read = reported.length ? reported.reduce((a, r) => a + (r.read || 0), 0) : null;
+  const uncached = reported.length ? reported.reduce((a, r) => a + (r.uncached || 0), 0) : null;
+  const writes = reported.filter((r) => r.write != null);
+  return {
+    requests: requests.length,
+    reported: reported.length,
+    unreported: requests.length - reported.length,
+    total,
+    read,
+    uncached,
+    write: writes.length ? writes.reduce((a, r) => a + r.write, 0) : null,
+    writeReported: writes.length,
+    hits: reported.length ? reported.filter((r) => r.hit).length : null,
+    misses: reported.length ? reported.filter((r) => !r.hit).length : null,
+    hitRate: reported.length && total > 0 ? read / total : null,
+    rows: requests,
+  };
+}
+
 function pct(sorted, p) {
   if (!sorted.length) return null;
   const i = Math.min(sorted.length - 1, Math.max(0, Math.ceil(p * sorted.length) - 1));
@@ -85,4 +149,4 @@ function summary(rows) {
 
 function rows(session) { const l = session && session._cacheLedger; return l ? l.rows.slice() : []; }
 
-module.exports = { normalize, ratio, band, settle, summary, rows, ledgerOf, TARGET, CEILING };
+module.exports = { normalize, ratio, band, settle, summary, accounting, requestCache, rows, ledgerOf, TARGET, CEILING };

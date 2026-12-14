@@ -19,9 +19,14 @@ async function main(opts = {}) {
     }
   } catch { /* unreadable config: the platform check below still applies */ }
 
+  // NON-WINDOWS (Linux): the native host is Windows-only, but the same Harness/IDE page is served by the
+  // browser surface (browsersurface.js) over loopback HTTP. `--desktop` routes here: a native GTK/WebKit
+  // window (linuxapp.py) when available, else a Chromium --app window, else xdg-open, else the printed URL. `--open` is applied
+  // there through openpath.open; `--mode dashboard/preview` opens the full IDE on this platform (no direct route).
   if (process.platform !== 'win32') {
-    process.stderr.write('lain: LAIN Desktop is Windows-only for now — run `lain` and use /app browser\n');
-    return 2;
+    return require('./browsersurface').main({
+      cwd: opts.cwd, quiet: opts.quiet, open: opts.open || null, mode: opts.mode || null, section: opts.section || null,
+    });
   }
 
   // ---- WHICH WINDOW (packaging pass §D, §E, §M) ------------------------

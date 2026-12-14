@@ -35,6 +35,8 @@ const TOOLS = {
   ...require('./lainself').tools,
   // Addressable evidence: an earlier deterministic result, by id (evidencerefs.js).
   ...require('./recall').tools,
+  // Addressable prior tool results: by tool-call id, after elision/truncation (session.js retainedResults).
+  ...require('./retrieve').tools,
 };
 
 /** THE ACTIVE VOCABULARY — still ONE list, computed in one place. */

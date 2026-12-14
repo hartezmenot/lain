@@ -262,6 +262,10 @@ async function read(app) {
   })();
   const out = {
     at: Date.now(),
+    // THE CATALOG GENERATION, as one cheap stat (modelcatalog.generation): `/model refresh` in the
+    // terminal changes it while this window is polling, and the page reloads MODEL instead of
+    // showing yesterday's routes. The reverse direction is appcatalog.js's catalog generation.
+    modelsGeneration: (() => { try { return require('../modelcatalog').generation(); } catch { return 'none'; } })(),
     // WHAT IS RUNNING — the product and its version, for the window's brand line.
     product: PRODUCT,
     // WHICH SESSION IS OPEN IN THE TERMINAL.
