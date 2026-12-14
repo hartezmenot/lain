@@ -12,10 +12,11 @@
  *      Working-tree state is the definition of volatile: one write to disk
  *      changes it. If it ever reached the stable half, a session that touched
  *      any file would re-price its entire conversation on the next request —
- *      exactly the defect promptparts.js exists to prevent, recreated by the
- *      feature meant to add information. The assertion is on the seam where the
- *      split actually happens (promptparts.of), not on prompt.build, because
- *      the git section joins `live` AFTER the split, in promptparts.
+ *      exactly the defect the stable/live split exists to prevent, recreated by
+ *      the feature meant to add information. The assertion is on the seam where
+ *      the split actually happens (simpleprompt.of), not on the renderer alone:
+ *      the git section joins `live` in simpleprompt.of, after the stable half is
+ *      cached, and turn.js sends that live tail as a user message.
  *
  *   2. SILENCE IS THE CORRECT ANSWER FOR MORE CASES THAN NOISE IS.
  *      A clean tree, a project with no .git, a review that failed, a
@@ -37,9 +38,10 @@
  * behaviours there are storage, silence-on-failure and the ledger read, all
  * of which happen before or instead of a successful git call.
  *
- * THE SEAM TEST (promptparts) also avoids git entirely: it checks WHERE a
- * non-empty section lands, by planting a review on the app and asserting the
- * two halves, not by measuring a tree.
+ * THE SEAM TESTS check WHERE a non-empty section lands. The first measures one
+ * real, tiny temporary repository end to end; the submit test stubs the
+ * measurement and the provider, because the subject there is ordering — one
+ * measurement per turn, completed before the first request — not git itself.
  *
  * semantic.test.js already covers gitsense.review against real repositories;
  * that is not duplicated here.
@@ -281,4 +283,93 @@ module.exports = async function () {
   });
 
   // ---- THE SEAM: WHERE THE SECTION LANDS ON THE WIRE -----------------------
+
+  await test('GIT-PROMPT: the prompt wires the section into the live tail and the stable half does not move', async () => {
+    const { App } = require('../../src/app');
+    const sp = require('../../src/simpleprompt');
+    const dir = tmpdir('gitsnap-wire-');
+    const git = (...args) => require('child_process').spawnSync('git', args, { cwd: dir, encoding: 'utf8' });
+    if (!git('init', '-q').ok) return;   // no git on this machine; the renderer tests above still ran
+    git('config', 'user.email', 'test@example.invalid');
+    git('config', 'user.name', 'LAIN Test');
+    fs.writeFileSync(path.join(dir, 'base.js'), 'const a = 1;\n');
+    git('add', '-A');
+    if (git('commit', '-qm', 'base').status !== 0) return;
+
+    const app = new App({ out: { write() {}, on() {}, columns: 100, rows: 30, isTTY: false }, interactive: false, cwd: dir });
+    const before = sp.of(app, { session: app.session });
+    fs.writeFileSync(path.join(dir, 'base.js'), 'const a = 2;\n');
+    await gitsnapshot.prefetch(app, []);
+    const after = sp.of(app, { session: app.session });
+
+    assert.strictEqual(after.stable, before.stable, 'the cached prefix is byte-identical');
+    assert.ok(!after.stable.includes('Working tree'), 'the heading never reaches the stable half');
+    assert.match(after.live, /^# Working tree \(git\)$/m, 'the section has a heading the budgeter can name');
+    assert.match(after.live, /base\.js  \+1 -1/, 'and carries this tree\'s measurement');
+  });
+
+  await test('GIT-PROMPT: a clean tree or a non-repository adds no section at all', async () => {
+    const { App } = require('../../src/app');
+    const sp = require('../../src/simpleprompt');
+    const clean = tmpdir('gitsnap-clean-');
+    const git = (...args) => require('child_process').spawnSync('git', args, { cwd: clean, encoding: 'utf8' });
+    if (git('init', '-q').ok) {
+      git('config', 'user.email', 'test@example.invalid');
+      git('config', 'user.name', 'LAIN Test');
+      fs.writeFileSync(path.join(clean, 'a.js'), 'const a = 1;\n');
+      git('add', '-A');
+      if (git('commit', '-qm', 'base').status === 0) {
+        const app = new App({ out: { write() {}, on() {}, columns: 100, rows: 30, isTTY: false }, interactive: false, cwd: clean });
+        await gitsnapshot.prefetch(app, []);
+        assert.strictEqual(sp.of(app, { session: app.session }).live, '', 'a clean tree says nothing');
+      }
+    }
+    const plain = tmpdir('gitsnap-plain-');
+    const app = new App({ out: { write() {}, on() {}, columns: 100, rows: 30, isTTY: false }, interactive: false, cwd: plain });
+    await gitsnapshot.prefetch(app, []);
+    assert.strictEqual(sp.of(app, { session: app.session }).live, '', 'a non-repository says nothing');
+  });
+
+  await test('GIT-PROMPT: submit measures once per turn and the first request sees that turn\'s tree', async () => {
+    const { App } = require('../../src/app');
+    const provider = require('../../src/provider');
+    const sp = require('../../src/simpleprompt');
+    const real = { prefetch: gitsnapshot.prefetch, resolve: provider.resolve, hint: provider.credentialHint, chat: provider.chat };
+    const dir = tmpdir('gitsnap-submit-');
+    let measured = 0;
+    let calls = 0;
+    const wires = [];
+    // A STUBBED MEASURE: the ordering is the subject here, not git itself. The
+    // delay makes the await visible — a prompt built before it would carry the
+    // previous turn's file (or none).
+    gitsnapshot.prefetch = async (app) => {
+      calls += 1;
+      const n = calls;
+      await new Promise((r) => setTimeout(r, 10));
+      app._gitSnapshot = review([mod(`turn-${n}.js`, n, 0)]);
+      measured += 1;
+      return app._gitSnapshot;
+    };
+    provider.resolve = () => ({ protocol: 'chat', provider: 'test', connectionId: 'test', model: 'm', lainEffort: null });
+    provider.credentialHint = () => null;
+    provider.chat = async function* (pc, wire) { wires.push(wire); yield { type: 'text', chunk: 'ok' }; };
+    try {
+      const app = new App({ out: { write() {}, on() {}, columns: 100, rows: 30, isTTY: false }, interactive: false, cwd: dir });
+      await app.submit('first');
+      await app.submit('second');
+      assert.strictEqual(calls, 2, 'one measurement per turn');
+      assert.strictEqual(measured, 2, 'both measurements completed before the request');
+      const liveOf = (wire) => String((wire.find((m) => m._live) || {}).content || '');
+      assert.match(liveOf(wires[0]), /turn-1\.js/, 'turn one sees turn one');
+      assert.match(liveOf(wires[1]), /turn-2\.js/, 'turn two sees the current measurement');
+      assert.ok(!/turn-1\.js/.test(liveOf(wires[1])), 'and not the previous turn\'s');
+      const sys = (wire) => String((wire.find((m) => m.role === 'system') || {}).content || '');
+      assert.strictEqual(sys(wires[1]), sys(wires[0]), 'the stable prefix is byte-identical across turns');
+      assert.ok(!/Working tree|turn-[12]\.js/.test(sys(wires[1])), 'the git text never enters the system prompt');
+      assert.strictEqual(sp.of(app, { session: app.session }).stable, sys(wires[1]), 'simpleprompt agrees with the wire');
+    } finally {
+      Object.assign(gitsnapshot, { prefetch: real.prefetch });
+      Object.assign(provider, { resolve: real.resolve, credentialHint: real.hint, chat: real.chat });
+    }
+  });
 };

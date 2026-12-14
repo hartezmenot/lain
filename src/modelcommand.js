@@ -55,6 +55,35 @@ async function refreshModels(app, { family = null, C = null, write = null } = {}
   return r;
 }
 
+/** THE SAME MANAGEMENT FACTS IN THE TERMINAL, when there is no IDE to open. Everything here is the
+ *  same Core state the dashboard reads and writes; it is a projection, not a second store. */
+function manageInTerminal(app, C = null) {
+  const w = (s) => app.render.write(s);
+  const paint = C || { bold: (s) => s, dim: (s) => s, green: (s) => s, yellow: (s) => s };
+  const si = require('./sessionintel');
+  const laneName = (() => { try { return si.currentLane(app.session); } catch { return 'coding'; } })();
+  const lane = si.lane(app, app.session, laneName);
+  w('\n' + paint.bold('  Models & accounts (terminal)') + paint.dim('  — no IDE needed; this is the same Core store') + '\n');
+  w(`  current ${laneName === 'chat' ? 'Chat' : 'Coding'}: ${paint.bold(lane.modelLabel || 'no model chosen')}${lane.familyLabel ? paint.dim(` · ${lane.familyLabel}`) : ''}${lane.accountLabel ? paint.dim(` · ${lane.accountLabel}`) : ''}\n`);
+  let fams = [];
+  try { fams = require('./fabric/index').families(app).filter((f) => f.accounts.length || f.setup.length); } catch { fams = []; }
+  if (!fams.length) w(paint.dim('  No provider has a connected account yet. /account add <provider> starts a sign-in; /api add <provider> adds an API key.\n'));
+  for (const f of fams) {
+    const limited = f.accounts.filter((a) => a.usable && !a.limited).length;
+    w(`  ${f.label.padEnd(14)} ${String(f.accounts.length).padStart(2)} account(s), ${limited} usable · ${f.models.length} model(s) · ${f.policyLabel || 'policy'}\n`);
+    for (const a of f.accounts.slice(0, 6)) w(paint.dim(`      ${a.name}  ${a.limited ? 'limited' : a.stateLabel || a.state || 'ready'}${a.why ? ` — ${a.why}` : ''}\n`));
+    if (f.accounts.length > 6) w(paint.dim(`      (+${f.accounts.length - 6} more — /account list)\n`));
+    if (f.setup.length) w(paint.yellow(`      ${f.setup.length} not usable yet — /account list for why\n`));
+  }
+  w(paint.dim('  /model [name|all]      browse and switch the model for this lane\n'
+    + '  /model refresh [family]  re-read what every connected provider serves (shared with the IDE)\n'
+    + '  /effort                 show or set the model\'s effort\n'
+    + '  /account [list|refresh|add|...]  accounts, policy and sign-ins\n'
+    + '  /api [status|add <provider>]     API sources; a key is entered masked here in CLI-only mode\n'
+    + '  /provider status|refresh         reachability and catalog per route\n'
+    + '  /model default <name>   what NEW sessions start with\n'));
+}
+
 /** `lain model refresh` — no session, no window: the Core refresh, printed, and the exit code. */
 async function refreshCli({ cwd = process.cwd() } = {}) {
   const { App } = require('./app');
@@ -76,8 +105,10 @@ async function pickCommand(app, { args = [], rest = '' } = {}, { C, config, refr
     const laneName = (() => { try { return require('./sessionviews').current(app.session) === 'chat' ? 'chat' : 'coding'; } catch { return 'coding'; } })();
     const words0 = rest.trim().split(/\s+/).filter(Boolean);
     // `/model manage` — THE MODEL DASHBOARD (Phase 8.3): accounts, APIs and keys are managed there, never here.
+    // CLI-ONLY has no dashboard to open, so the SAME management facts are printed natively instead of failing.
     if (words0[0] === 'manage') {
       const dl = require('./fabric/dashlaunch');
+      if (dl.cliOnly(app)) { manageInTerminal(app, C); return; }
       const r = await dl.open(app, words0[1] || 'models');
       app.render.write(C.dim(`  ${dl.said(r, 'Models')}\n`));
       return;
@@ -384,4 +415,4 @@ async function pickSource(app, preset = null) {
   return 'web';
 }
 
-module.exports = { pickCommand, pickSource, externalSources, refreshModels, refreshCli, autoVerifyLocal, localUnverified };
+module.exports = { pickCommand, pickSource, externalSources, refreshModels, refreshCli, manageInTerminal, autoVerifyLocal, localUnverified };

@@ -7,7 +7,9 @@
  */
 
 const assert = require('assert');
+const fs = require('fs');
 const http = require('http');
+const path = require('path');
 const { test, tmpdir } = require('../helpers');
 
 function req(port, { method = 'GET', path: p = '/', body = null } = {}) {
@@ -60,6 +62,70 @@ module.exports = async function () {
         assert.strictEqual(await bs.main({ quiet: true }), 2);
         assert.match(said, /CLI-only/);
       } finally { process.stderr.write = oldWrite; }
+    });
+
+    await test('DESKTOP: non-win32 --desktop delegates to the browser surface with open/mode/section', async () => {
+      const desktoprun = require('../../src/desktoprun');
+      const platformDesc = Object.getOwnPropertyDescriptor(process, 'platform');
+      const originalMain = bs.main;
+      let got = null;
+      bs.main = async (o) => { got = o; return 0; };
+      delete process.env.LAIN_NO_DESKTOP;
+      Object.defineProperty(process, 'platform', { value: 'linux', configurable: true });
+      try {
+        const code = await desktoprun.main({ cwd: tmpdir('desktop-cwd-'), open: '/tmp/some-project', mode: 'dashboard', section: 'models', quiet: true });
+        assert.strictEqual(code, 0);
+        assert.ok(got, 'desktoprun.main delegated to browsersurface.main');
+        assert.strictEqual(got.open, '/tmp/some-project', '--open is forwarded');
+        assert.strictEqual(got.mode, 'dashboard', 'dashboard mode opens the full browser IDE');
+        assert.strictEqual(got.section, 'models');
+        assert.strictEqual(typeof got.cwd, 'string');
+      } finally {
+        Object.defineProperty(process, 'platform', platformDesc);
+        bs.main = originalMain;
+      }
+    });
+
+    await test('DESKTOP: CLI-only still refuses --desktop with exit 2 before delegating', async () => {
+      const desktoprun = require('../../src/desktoprun');
+      const originalMain = bs.main;
+      let called = false;
+      bs.main = async () => { called = true; return 0; };
+      const savedNoDesk = process.env.LAIN_NO_DESKTOP;
+      process.env.LAIN_NO_DESKTOP = '1';
+      const oldWrite = process.stderr.write;
+      let said = '';
+      process.stderr.write = (s) => { said += String(s); return true; };
+      try {
+        assert.strictEqual(await desktoprun.main({ quiet: true }), 2);
+        assert.match(said, /CLI-only/);
+        assert.strictEqual(called, false, 'browsersurface.main is not reached in CLI-only mode');
+      } finally {
+        process.stderr.write = oldWrite;
+        bs.main = originalMain;
+        if (savedNoDesk === undefined) delete process.env.LAIN_NO_DESKTOP; else process.env.LAIN_NO_DESKTOP = savedNoDesk;
+      }
+    });
+
+    await test('DESKTOP: cliOnly in config also refuses --desktop with exit 2', async () => {
+      const desktoprun = require('../../src/desktoprun');
+      const originalMain = bs.main;
+      let called = false;
+      bs.main = async () => { called = true; return 0; };
+      const cfg = path.join(process.env.LAIN_CONFIG_DIR, 'config.json');
+      fs.writeFileSync(cfg, JSON.stringify({ cliOnly: true }));
+      const oldWrite = process.stderr.write;
+      let said = '';
+      process.stderr.write = (s) => { said += String(s); return true; };
+      try {
+        assert.strictEqual(await desktoprun.main({ quiet: true }), 2);
+        assert.match(said, /CLI-only/);
+        assert.strictEqual(called, false, 'browsersurface.main is not reached when cliOnly is set');
+      } finally {
+        process.stderr.write = oldWrite;
+        bs.main = originalMain;
+        try { fs.unlinkSync(cfg); } catch { /* absent */ }
+      }
     });
   } finally {
     if (saved.cfg === undefined) delete process.env.LAIN_CONFIG_DIR; else process.env.LAIN_CONFIG_DIR = saved.cfg;

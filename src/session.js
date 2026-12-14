@@ -22,6 +22,91 @@ const RESIDUE_UNITS = 25;
 const RESIDUE_CHARS = 700;
 /** How much of a long assistant message survives — the opening is the finding. */
 const ASSISTANT_KEEP = 400;
+/** How many elided/truncated tool results one session retains, and the total characters they may hold. */
+const RETAINED_RESULTS_MAX = 32;
+const RETAINED_RESULT_CHARS = 500000;
+const RETAINED_ARGS_CHARS = 1000;
+
+/** Accept a bare tool-call id, or the `tool:<id>` / `call:<id>` spelling. */
+function normalizeResultId(raw) {
+  return String(raw == null ? '' : raw).trim().replace(/^(?:tool|call):/i, '').trim();
+}
+
+function argumentText(args) {
+  if (typeof args === 'string') return args;
+  if (args == null) return '';
+  try { return JSON.stringify(args); } catch { return String(args); }
+}
+
+function retainedOf(session) {
+  if (!session) return [];
+  if (!Array.isArray(session.retainedResults)) session.retainedResults = [];
+  return session.retainedResults;
+}
+
+/**
+ * KEEP THE ORIGINAL BODY BEFORE ELISION. Bounded: newest RETAINED_RESULTS_MAX
+ * entries and at most RETAINED_RESULT_CHARS chars total. An id is stored once:
+ * a later stub/truncated body never overwrites the fuller original.
+ */
+function rememberToolResult(session, { id, tool, arguments: args, content, origChars } = {}) {
+  if (!session) return null;
+  const want = normalizeResultId(id);
+  if (!want) return null;
+  const list = retainedOf(session);
+  const body = String(content == null ? '' : content);
+  const total = Math.max(body.length, Number(origChars) || 0);
+  const kept = body.length > RETAINED_RESULT_CHARS ? body.slice(0, RETAINED_RESULT_CHARS) : body;
+  const prev = list.find((e) => e && e.id === want);
+  if (prev && String(prev.content || '').length >= kept.length) return prev;
+  if (prev) list.splice(list.indexOf(prev), 1);
+  const entry = {
+    id: want,
+    tool: String(tool || 'tool'),
+    arguments: argumentText(args).slice(0, RETAINED_ARGS_CHARS),
+    content: kept,
+    chars: total,
+    keptChars: kept.length,
+    at: Date.now(),
+  };
+  list.push(entry);
+  while (list.length > RETAINED_RESULTS_MAX) list.shift();
+  let held = list.reduce((n, e) => n + String((e && e.content) || '').length, 0);
+  while (list.length > 1 && held > RETAINED_RESULT_CHARS) {
+    const gone = list.shift();
+    held -= String((gone && gone.content) || '').length;
+  }
+  return entry;
+}
+
+function retainedResult(session, id) {
+  const want = normalizeResultId(id);
+  if (!want) return null;
+  return retainedOf(session).find((e) => e && e.id === want) || null;
+}
+
+/** Newest first, for the recoverable "available ids" list on a miss. */
+function recentRetainedResults(session, limit = 8) {
+  const list = retainedOf(session);
+  const n = Math.max(1, Math.floor(Number(limit) || 8));
+  return list.slice(Math.max(0, list.length - n)).reverse();
+}
+
+function restoreRetainedResults(session, rows) {
+  if (!session) return;
+  session.retainedResults = [];
+  if (!Array.isArray(rows)) return;
+  for (const row of rows) {
+    if (!row || typeof row !== 'object' || !row.id) continue;
+    rememberToolResult(session, {
+      id: row.id,
+      tool: row.tool,
+      arguments: row.arguments,
+      content: row.content,
+      origChars: row.chars,
+    });
+  }
+}
 
 /** How many characters of CONVERSATION fit, given the resolved provider. */
 function budgetChars(pc) {
@@ -36,11 +121,15 @@ function budgetChars(pc) {
 }
 
 /** WHAT A STUB TELLS THE MODEL TO DO NEXT. */
-function rerunAdvice(name) {
+function rerunAdvice(name, id) {
+  const callId = String(id || '');
+  const retrieve = callId
+    ? ` Or read the saved original with retrieve_result {"id":${JSON.stringify(callId)}} (optional offset/limit).`
+    : ' Or read the saved original with retrieve_result using this call\'s id (optional offset/limit).';
   if (String(name) === 'read_file' || String(name) === 'read_symbol') {
-    return ' Re-run the call for only the part you need — a range (offset/limit, 40–120 lines) or read_symbol for one definition; repeating the whole read is elided again.';
+    return ' Re-run the call for only the part you need — a range (offset/limit, 40–120 lines) or read_symbol for one definition; repeating the whole read is elided again.' + retrieve;
   }
-  return ' Re-run the call if you need the rest.';
+  return ' Re-run the call if you need the rest.' + retrieve;
 }
 
 function newId() {
@@ -58,6 +147,8 @@ class Session {
     this.cwd = cwd;
     /** The conversation, including the tool protocol. See turn.js. */
     this.messages = [];
+    /** Original bodies of elided/truncated tool results, keyed by tool-call id. Bounded; persisted with the session. */
+    this.retainedResults = [];
     this.usage = { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheCreationTokens: 0, requests: 0 };
     this.turns = [];
     /** The active task, or null. ONE place — see task.js. */
@@ -158,10 +249,18 @@ class Session {
     }
 
     // Which tool produced each result — the stub is useless without it, and the
-    // tool message itself only carries an id.
+    // tool message itself only carries an id. Snapshot the arguments BEFORE
+    // msgfold.elideArguments mutates them, so the retained entry names the call.
     const toolFor = new Map();
     for (const m of this.messages) {
-      for (const tc of (m && m.tool_calls) || []) toolFor.set(String(tc.id), tc);
+      for (const tc of (m && m.tool_calls) || []) {
+        if (!tc) continue;
+        toolFor.set(String(tc.id), {
+          id: tc.id,
+          name: tc.name,
+          arguments: argumentText(tc.arguments),
+        });
+      }
     }
 
     const last = this.messages.length - 1;
@@ -182,10 +281,13 @@ class Session {
         const args = tc ? String(tc.arguments || '').slice(0, 120) : '';
         const head = (body.split('\n').find((l) => l.trim()) || '').slice(0, 140);
         const orig = m.origChars || body.length;
+        const id = m.tool_call_id || (tc && tc.id);
+        // PRESERVE THE ORIGINAL BEFORE REPLACING IT WITH A STUB.
+        rememberToolResult(this, { id, tool: name, arguments: tc && tc.arguments, content: body, origChars: orig });
         m.content =
           `[elided to fit the context window] ${name}${args ? ' ' + args : ''} returned ${orig} chars.`
           + (head ? ` First line: ${head}` : '')
-          + rerunAdvice(name)
+          + rerunAdvice(name, id)
           + this._semanticResidue(tc);
         m.elided = 'stub';
         m.origChars = orig;
@@ -211,11 +313,17 @@ class Session {
         if (body.length <= TOOL_STUB_MIN) continue;
         const tc = toolFor.get(String(m.tool_call_id));
         const name = (tc && tc.name) || 'tool';
+        const id = m.tool_call_id || (tc && tc.id);
+        const prior = m.origChars || body.length;
+        // PRESERVE THE ORIGINAL BEFORE TRUNCATING OR STUBBING IT.
+        rememberToolResult(this, { id, tool: name, arguments: tc && tc.arguments, content: body, origChars: prior });
 
         // The LAST result is the one the model is working from right now, so it is TRUNCATED rather than stubbed: the head of a file or a search is usually the…
         if (i >= last - 1) {
           const note = (n) => `\n[…${n} more chars — this result is larger than the context window. `
-            + `Read a range, or narrow the search, to see the rest.]`;
+            + `Read a range, or narrow the search, to see the rest.`
+            + (id ? ` Or call retrieve_result {"id":${JSON.stringify(String(id))}} with offset/limit to read the saved original.` : '')
+            + `]`;
           // The note itself occupies the window, so it comes out of the room
           // before the slice — otherwise the trim lands exactly one note over.
           const room = Math.max(TOOL_STUB_MIN, budgetChars - (this.contextChars() - body.length) - note(body.length).length);
@@ -231,7 +339,7 @@ class Session {
           // NAME THE CALL, OR THE ADVICE IS UNFOLLOWABLE
           const args2 = tc ? String(tc.arguments || '').slice(0, 120) : '';
           m.content = `[elided to fit the context window] ${name}${args2 ? ' ' + args2 : ''}`
-            + ` returned ${m.origChars} chars.` + rerunAdvice(name)
+            + ` returned ${m.origChars} chars.` + rerunAdvice(name, id)
             + this._semanticResidue(tc);
           m.elided = 'stub';
           this._forgetElided(tc);
@@ -277,7 +385,23 @@ class Session {
     if (cut <= 1) return 0;
     const gone = this.messages.slice(1, cut);
     if (!gone.length) return 0;
-    for (const m of gone) for (const tc of (m && m.tool_calls) || []) this._forgetElided(tc);
+    // A folded tool result leaves the request too — retain its body before it is gone.
+    const callMeta = new Map();
+    for (const m of this.messages) for (const tc of (m && m.tool_calls) || []) if (tc) callMeta.set(String(tc.id), tc);
+    for (const m of gone) {
+      for (const tc of (m && m.tool_calls) || []) this._forgetElided(tc);
+      if (m && m.role === 'tool' && m.elided !== 'stub') {
+        const tc = callMeta.get(String(m.tool_call_id));
+        const body = String(m.content || '');
+        rememberToolResult(this, {
+          id: m.tool_call_id || (tc && tc.id),
+          tool: (tc && tc.name) || m.name || 'tool',
+          arguments: tc && tc.arguments,
+          content: body,
+          origChars: m.origChars || body.length,
+        });
+      }
+    }
     // ONE SUMMARY, WHICH SUPERSEDES THE PREVIOUS ONE
     const folded = msgfold.foldSummary(gone);
     const summary = {
@@ -316,6 +440,9 @@ class Session {
       execMode: this.execMode || null, focus: Boolean(this.focus), fast: Boolean(this.fast), profile: this.profile || null,
       decisions: Array.isArray(this.decisions) ? this.decisions.slice(-20) : [],
       bgResults: Array.isArray(this._bgResults) ? this._bgResults.slice(-20) : [],
+      ...(Array.isArray(this.retainedResults) && this.retainedResults.length
+        ? { retainedResults: this.retainedResults.slice(-RETAINED_RESULTS_MAX).map((e) => ({ id: e.id, tool: e.tool, arguments: e.arguments, content: e.content, chars: e.chars, keptChars: e.keptChars, at: e.at })) }
+        : {}),
       taskClassVerdict: this.taskClassVerdict || null,
       ...require('./readonly').toJSON(this),
       actors: this.actors,
@@ -377,6 +504,7 @@ class Session {
     const s = new Session({ id: data.id, cwd: data.cwd });
     s.createdAt = data.createdAt || s.createdAt;
     s.messages = Array.isArray(data.messages) ? data.messages : [];
+    restoreRetainedResults(s, data.retainedResults);
     // MERGED, NOT REPLACED.
     if (data.usage && typeof data.usage === 'object') s.usage = { ...s.usage, ...data.usage };
     s.turns = Array.isArray(data.turns) ? data.turns : [];
@@ -466,4 +594,7 @@ class Session {
 }
 
 
-module.exports = { Session, newId, budgetChars, CHARS_PER_TOKEN, KEEP_RECENT, TOOL_STUB_MIN, ASSISTANT_KEEP };
+module.exports = {
+  Session, newId, budgetChars, CHARS_PER_TOKEN, KEEP_RECENT, TOOL_STUB_MIN, ASSISTANT_KEEP,
+  normalizeResultId, rememberToolResult, retainedResult, recentRetainedResults, RETAINED_RESULTS_MAX, RETAINED_RESULT_CHARS,
+};
