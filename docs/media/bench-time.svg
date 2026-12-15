@@ -6,17 +6,17 @@
     .bar { transition: opacity .15s ease; }
     .bar:hover { opacity: .75; }
   </style>
-  <text x="196" y="148" text-anchor="end" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16" fill="#1f2328">01 pi</text>
-  <rect class="bar" x="210" y="118" width="116.2" height="34" rx="6" fill="#6e5494"><title>pi: 18s</title></rect>
-  <text x="338.2" y="142" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16" font-weight="700" fill="#1f2328">18s</text>
-  <text x="196" y="206" text-anchor="end" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16" fill="#1f2328">02 lain</text>
-  <rect class="bar" x="210" y="176" width="178.0" height="34" rx="6" fill="#b1651f"><title>lain: 27s</title></rect>
-  <text x="400.0" y="200" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16" font-weight="700" fill="#1f2328">27s</text>
+  <text x="196" y="148" text-anchor="end" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16" fill="#1f2328">01 lain</text>
+  <rect class="bar" x="210" y="118" width="68.6" height="34" rx="6" fill="#1f7a6d"><title>lain: 10s</title></rect>
+  <text x="290.6" y="142" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16" font-weight="700" fill="#1f2328">10s</text>
+  <text x="196" y="206" text-anchor="end" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16" fill="#1f2328">02 pi</text>
+  <rect class="bar" x="210" y="176" width="116.2" height="34" rx="6" fill="#6e5494"><title>pi: 18s</title></rect>
+  <text x="338.2" y="200" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16" font-weight="700" fill="#1f2328">18s</text>
   <text x="196" y="264" text-anchor="end" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16" fill="#1f2328">03 codex</text>
   <rect class="bar" x="210" y="234" width="202.6" height="34" rx="6" fill="#8a3324"><title>codex: 31s</title></rect>
   <text x="424.6" y="258" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16" font-weight="700" fill="#1f2328">31s</text>
   <text x="196" y="322" text-anchor="end" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16" fill="#1f2328">04 opencode</text>
-  <rect class="bar" x="210" y="292" width="225.7" height="34" rx="6" fill="#1f7a6d"><title>opencode: 34s</title></rect>
+  <rect class="bar" x="210" y="292" width="225.7" height="34" rx="6" fill="#b1651f"><title>opencode: 34s</title></rect>
   <text x="447.7" y="316" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16" font-weight="700" fill="#1f2328">34s</text>
   <text x="196" y="380" text-anchor="end" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16" fill="#1f2328">05 claude</text>
   <rect class="bar" x="210" y="350" width="620.0" height="34" rx="6" fill="#2b5aa6"><title>claude: 94s</title></rect>

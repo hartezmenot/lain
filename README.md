@@ -86,14 +86,14 @@ about 16 pages per task; Claude Code about 175 pages.*
 [Full test details](docs/BENCHMARKS-CLI.md)
 
 - All five CLIs pass all six tasks on this local model — the separation is cost and time, not pass rate.
-- pi is cheapest and fastest (6,303 tokens/task, 18s/task). LAIN is second on both (19,190 tokens/task, 27s/task).
+- pi is cheapest (6,303 tokens/task); LAIN is second-cheapest and now fastest (15,384 tokens/task, 10s/task — re-run after its lean-lane changes; see the benchmark doc for caveats).
 - The big difference is the *start*: each tool sends its own instructions
   with every message. Small instructions = fast start. Big instructions = slow start.
 
 | CLI | Pass rate | Avg tokens/task | Avg time/task |
 |---|---:|---:|---:|
 | pi | 100% (6/6) | 6,303 | 18s |
-| LAIN | 100% (6/6) | 19,190 | 27s |
+| LAIN | 100% (6/6) | 15,384 | 10s |
 | Codex | 100% (6/6) | 33,293 | 31s |
 | OpenCode | 100% (6/6) | 34,173 | 34s |
 | Claude Code | 100% (6/6) | 70,069 | 94s |

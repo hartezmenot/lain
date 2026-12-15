@@ -13,9 +13,9 @@
   <circle cx="97" cy="92" r="7" fill="#6e5494" stroke="#ffffff" stroke-width="1.5"/>
   <text x="112" y="97" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="15" fill="#1f2328">pi</text>
   <circle cx="267" cy="92" r="7" fill="#1f7a6d" stroke="#ffffff" stroke-width="1.5"/>
-  <text x="282" y="97" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="15" fill="#1f2328">opencode</text>
+  <text x="282" y="97" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="15" fill="#1f2328">lain</text>
   <circle cx="437" cy="92" r="7" fill="#b1651f" stroke="#ffffff" stroke-width="1.5"/>
-  <text x="452" y="97" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="15" fill="#1f2328">lain</text>
+  <text x="452" y="97" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="15" fill="#1f2328">opencode</text>
   <circle cx="607" cy="92" r="7" fill="#2b5aa6" stroke="#ffffff" stroke-width="1.5"/>
   <text x="622" y="97" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="15" fill="#1f2328">claude</text>
   <circle cx="777" cy="92" r="7" fill="#8a3324" stroke="#ffffff" stroke-width="1.5"/>
@@ -43,14 +43,14 @@
   <line x1="875.2" y1="132" x2="875.2" y2="470" stroke="#eef1f4" stroke-width="1"/>
   <text x="875.2" y="494" text-anchor="middle" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="13" fill="#59636e">100s</text>
   <g class="pt">
+  <circle cx="171.8" cy="132.0" r="10" fill="#1f7a6d" stroke="#ffffff" stroke-width="2"/>
+  <text class="lab" x="187.8" y="114.0" text-anchor="start" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="15" fill="#1f2328">lain</text>
+  <text class="tip" x="200.0" y="198.0" text-anchor="middle" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#1f7a6d">lain: 100% pass · 10s/task · 15,384 tok/task</text>
+  </g>
+  <g class="pt">
   <circle cx="228.5" cy="132.0" r="10" fill="#6e5494" stroke="#ffffff" stroke-width="2"/>
   <text class="lab" x="212.5" y="114.0" text-anchor="end" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="15" fill="#1f2328">pi</text>
   <text class="tip" x="228.5" y="198.0" text-anchor="middle" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#6e5494">pi: 100% pass · 18s/task · 6,303 tok/task</text>
-  </g>
-  <g class="pt">
-  <circle cx="302.2" cy="132.0" r="10" fill="#b1651f" stroke="#ffffff" stroke-width="2"/>
-  <text class="lab" x="318.2" y="114.0" text-anchor="start" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="15" fill="#1f2328">lain</text>
-  <text class="tip" x="302.2" y="198.0" text-anchor="middle" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#b1651f">lain: 100% pass · 27s/task · 19,190 tok/task</text>
   </g>
   <g class="pt">
   <circle cx="331.6" cy="132.0" r="10" fill="#8a3324" stroke="#ffffff" stroke-width="2"/>
@@ -58,9 +58,9 @@
   <text class="tip" x="331.6" y="198.0" text-anchor="middle" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#8a3324">codex: 100% pass · 31s/task · 33,293 tok/task</text>
   </g>
   <g class="pt">
-  <circle cx="359.1" cy="132.0" r="10" fill="#1f7a6d" stroke="#ffffff" stroke-width="2"/>
+  <circle cx="359.1" cy="132.0" r="10" fill="#b1651f" stroke="#ffffff" stroke-width="2"/>
   <text class="lab" x="375.1" y="168.0" text-anchor="start" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="15" fill="#1f2328">opencode</text>
-  <text class="tip" x="359.1" y="198.0" text-anchor="middle" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#1f7a6d">opencode: 100% pass · 34s/task · 34,173 tok/task</text>
+  <text class="tip" x="359.1" y="198.0" text-anchor="middle" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#b1651f">opencode: 100% pass · 34s/task · 34,173 tok/task</text>
   </g>
   <g class="pt">
   <circle cx="829.1" cy="132.0" r="10" fill="#2b5aa6" stroke="#ffffff" stroke-width="2"/>

@@ -10,13 +10,13 @@
   <rect class="bar" x="210" y="118" width="620.0" height="34" rx="6" fill="#6e5494"><title>pi: 100% · 6/6</title></rect>
   <text x="842.0" y="142" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16" font-weight="700" fill="#1f2328">100% · 6/6</text>
   <text x="196" y="206" text-anchor="end" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16" fill="#1f2328">02 lain</text>
-  <rect class="bar" x="210" y="176" width="620.0" height="34" rx="6" fill="#b1651f"><title>lain: 100% · 6/6</title></rect>
+  <rect class="bar" x="210" y="176" width="620.0" height="34" rx="6" fill="#1f7a6d"><title>lain: 100% · 6/6</title></rect>
   <text x="842.0" y="200" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16" font-weight="700" fill="#1f2328">100% · 6/6</text>
   <text x="196" y="264" text-anchor="end" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16" fill="#1f2328">03 codex</text>
   <rect class="bar" x="210" y="234" width="620.0" height="34" rx="6" fill="#8a3324"><title>codex: 100% · 6/6</title></rect>
   <text x="842.0" y="258" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16" font-weight="700" fill="#1f2328">100% · 6/6</text>
   <text x="196" y="322" text-anchor="end" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16" fill="#1f2328">04 opencode</text>
-  <rect class="bar" x="210" y="292" width="620.0" height="34" rx="6" fill="#1f7a6d"><title>opencode: 100% · 6/6</title></rect>
+  <rect class="bar" x="210" y="292" width="620.0" height="34" rx="6" fill="#b1651f"><title>opencode: 100% · 6/6</title></rect>
   <text x="842.0" y="316" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16" font-weight="700" fill="#1f2328">100% · 6/6</text>
   <text x="196" y="380" text-anchor="end" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16" fill="#1f2328">05 claude</text>
   <rect class="bar" x="210" y="350" width="620.0" height="34" rx="6" fill="#2b5aa6"><title>claude: 100% · 6/6</title></rect>

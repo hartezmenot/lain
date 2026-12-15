@@ -60,7 +60,7 @@ function fit(session, pc, { systemPrompt = '', live = '', cfg = {}, surface = 'C
   // question ride the live tail — framed as generated context by buildWire, after history, so the
   // cached prefix never moves. Bounded there; cachebudget below may still reduce the tail.
   try {
-    const retrieved = require('./contextretrieve').recall(session);
+    const retrieved = require('./contextretrieve').recall(session, pc);
     if (retrieved) live = live ? `${retrieved}\n\n${live}` : retrieved;
   } catch { /* retrieval is optional context, never a fit failure */ }
 
