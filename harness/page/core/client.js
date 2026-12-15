@@ -756,6 +756,8 @@ function client() {
     boot: boot,
     api: function () { return api.apply(null, arguments); },
     hostCall: hostCall,
+    // A FALLBACK for pages whose own openExternal module has not booted yet: the host/shims answer it.
+    openExternal: function (url) { return hostCall('openExternal', { url: String(url || '') }); },
     state: function () { return S; },
     ui: function () { return ui; },
     poll: poll, render: render, notice: notice, el: el, $: $,

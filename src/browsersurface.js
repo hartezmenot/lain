@@ -45,6 +45,14 @@ const SHIM = `<script>
         var body = { host: verb, ok: true };
         if (/folder|pick|dialog/i.test(verb)) body = { host: verb, ok: false, why: 'no folder picker in the browser surface' };
         if (verb === 'exit') setTimeout(function () { try { window.close(); } catch (e) { /* the tab stays ours to close */ } }, 50);
+        if (verb === 'openExternal') {
+          // THE SHIM HAS NO NATIVE HOST, so the surface server opens the OS browser on its behalf.
+          fetch('/open-external', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ url: String(msg.url || '') }) })
+            .then(function (r) { return r.json(); })
+            .then(function (b) { dispatch({ id: id, body: { host: verb, ok: Boolean(b && b.ok), why: b && b.why } }); })
+            .catch(function (e) { dispatch({ id: id, body: { host: verb, ok: false, why: String((e && e.message) || e) } }); });
+          return;
+        }
         dispatch({ id: id, body: body });
         return;
       }
@@ -119,6 +127,20 @@ function openInBrowser(url) {
   return { ok: true, how: 'xdg-open' };
 }
 
+/** Open an http(s) address in the person's DEFAULT browser — never in the app window. */
+function openExternalUrl(url) {
+  let u = null;
+  try { u = new URL(String(url || '')); } catch { u = null; }
+  if (!u || !/^https?:$/.test(u.protocol)) return { ok: false, why: 'only http(s) addresses are opened' };
+  const href = u.href;
+  try {
+    if (process.platform === 'win32') spawnDetached('rundll32', ['url.dll,FileProtocolHandler', href]);
+    else if (process.platform === 'darwin') spawnDetached('open', [href]);
+    else spawnDetached('xdg-open', [href]);
+    return { ok: true };
+  } catch (e) { return { ok: false, why: String((e && e.message) || e) }; }
+}
+
 /** Serve the Harness page for `app` on loopback. Returns {ok, port, url, close()} — or {ok:false, why}. */
 async function start(app, { openBrowser = true, open = null, mode = null, section = null } = {}) {
   if (mode) app._surfaceMode = mode;
@@ -156,6 +178,20 @@ async function start(app, { openBrowser = true, open = null, mode = null, sectio
         } catch (e) {
           return send({ id, code: 500, body: { ok: false, why: (e && e.message) || String(e) } });
         }
+      });
+      return;
+    }
+    // THE SHIM'S HOST VERB `openExternal`: a real browser, from the surface that has no native host.
+    if (url.pathname === '/open-external') {
+      if (req.method !== 'POST') { res.writeHead(405, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ ok: false, why: 'POST only' })); }
+      let n = 0; const chunks = [];
+      req.on('data', (c) => { n += c.length; if (n > 8192) req.destroy(); else chunks.push(c); });
+      req.on('end', () => {
+        let body = {};
+        try { body = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}'); } catch { body = {}; }
+        const r = openExternalUrl(body && body.url);
+        res.writeHead(200, { 'content-type': 'application/json' });
+        res.end(JSON.stringify(r));
       });
       return;
     }
@@ -228,4 +264,4 @@ async function main(opts = {}) {
   return app.exitCode || 0;
 }
 
-module.exports = { start, main, openInBrowser, SHIM };
+module.exports = { start, main, openInBrowser, openExternalUrl, SHIM };
