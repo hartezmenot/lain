@@ -1,0 +1,90 @@
+{
+  "model": "qwen4-35b-a3b-heretic-ud-q2_k_xl",
+  "generatedAt": "2026-12-15T20:51:36.466Z",
+  "results": [
+    {
+      "cli": "lain",
+      "task": "chat",
+      "pass": true,
+      "why": "",
+      "seconds": 2.29,
+      "promptTokens": 4275,
+      "completionTokens": 8,
+      "cachedTokens": 4096,
+      "tokensMeasured": true,
+      "exitCode": 0,
+      "timedOut": false,
+      "dir": "/tmp/opencode/bench-q2-lean/run-lain-chat-KOlw0B"
+    },
+    {
+      "cli": "lain",
+      "task": "code",
+      "pass": true,
+      "why": "node run: 55",
+      "seconds": 10.98,
+      "promptTokens": 13380,
+      "completionTokens": 282,
+      "cachedTokens": 12947,
+      "tokensMeasured": true,
+      "exitCode": 0,
+      "timedOut": false,
+      "dir": "/tmp/opencode/bench-q2-lean/run-lain-code-TXIjTZ"
+    },
+    {
+      "cli": "lain",
+      "task": "wc",
+      "pass": true,
+      "why": "",
+      "seconds": 4.16,
+      "promptTokens": 8648,
+      "completionTokens": 47,
+      "cachedTokens": 8382,
+      "tokensMeasured": true,
+      "exitCode": 0,
+      "timedOut": false,
+      "dir": "/tmp/opencode/bench-q2-lean/run-lain-wc-CGLBsO"
+    },
+    {
+      "cli": "lain",
+      "task": "bugfix",
+      "pass": true,
+      "why": "",
+      "seconds": 14.01,
+      "promptTokens": 18276,
+      "completionTokens": 365,
+      "cachedTokens": 17646,
+      "tokensMeasured": true,
+      "exitCode": 0,
+      "timedOut": false,
+      "dir": "/tmp/opencode/bench-q2-lean/run-lain-bugfix-4rVJMM"
+    },
+    {
+      "cli": "lain",
+      "task": "feature",
+      "pass": true,
+      "why": "",
+      "seconds": 13.53,
+      "promptTokens": 23251,
+      "completionTokens": 358,
+      "cachedTokens": 22664,
+      "tokensMeasured": true,
+      "exitCode": 0,
+      "timedOut": false,
+      "dir": "/tmp/opencode/bench-q2-lean/run-lain-feature-TYptOG"
+    },
+    {
+      "cli": "lain",
+      "task": "refactor",
+      "pass": true,
+      "why": "",
+      "seconds": 17.54,
+      "promptTokens": 23004,
+      "completionTokens": 408,
+      "cachedTokens": 22186,
+      "tokensMeasured": true,
+      "exitCode": 0,
+      "timedOut": false,
+      "dir": "/tmp/opencode/bench-q2-lean/run-lain-refactor-2BdzHb"
+    }
+  ]
+}
