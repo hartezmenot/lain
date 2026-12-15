@@ -524,6 +524,12 @@ they happen to be defined in.
 /bg                                        what is running, and how it went
 /bg stop 17                                end one
 /ps                                        the processes and services that work IS
+
+/agent auto                                subagents: automatic (up to 3 at once, default)
+/agent max                                 raise the concurrent cap to 16
+/agent 4                                   an exact cap: up to 4 subagents at once
+/agent off                                 no subagents; the Agent tool refuses with a reason
+/agents                                    the subagent policy, types and this session's agents
 ```
 
 `/bg` is LOGICAL work — what you asked for. `/ps` is the PHYSICAL projection —
