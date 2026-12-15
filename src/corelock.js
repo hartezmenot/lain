@@ -19,13 +19,14 @@ let announced = null;
 
 function lockFile() { return path.join(config.configDir(), 'core.json'); }
 
-/** The control pipe's name. */
+/** The control pipe's name (Windows named pipe; a unix socket beside the lock file elsewhere). */
 function controlPipe({ legacy = false } = {}) {
   let dir = path.resolve(config.configDir());
   // THE NOEMA ERA (2026-09-29 … 10-02) listened as noema-core-<hash of ~/.noema>: the default home before it moved.
   if (legacy) { const h = require('./home'); if (dir.toLowerCase() === path.resolve(h.canonical()).toLowerCase()) dir = path.resolve(h.legacyHomes()[0]); }
   const key = require('crypto').createHash('sha256').update(dir.toLowerCase()).digest('hex').slice(0, 16);
-  return `\\\\.\\pipe\\${legacy ? 'noema' : 'lain'}-core-${key}`;
+  if (process.platform === 'win32') return `\\\\.\\pipe\\${legacy ? 'noema' : 'lain'}-core-${key}`;
+  return path.join(dir, `${legacy ? 'noema' : 'lain'}-core-${key}.sock`);
 }
 
 /** Is this process id one we could plausibly still be? Cheap, and advisory. */
@@ -65,7 +66,6 @@ async function ask(verb, opts = {}) {
 
 function askOn(pipe, verb, { timeout = VERB_MS, path: target = null } = {}) {
   return new Promise((resolve) => {
-    if (process.platform !== 'win32') { resolve({ connected: false, reply: null }); return; }
     let done = false;
     let connected = false;
     const finish = (v) => { if (!done) { done = true; resolve({ connected, reply: v }); } };
@@ -102,7 +102,6 @@ async function discover() {
 function announce(app, { surface = 'cli' } = {}) {
   return new Promise((resolve) => {
     if (announced) { resolve({ ok: true, already: true, pipe: announced.pipe }); return; }
-    if (process.platform !== 'win32') { resolve({ ok: false, why: 'the control pipe is a Windows named pipe' }); return; }
     const pipe = controlPipe();
     server = net.createServer((socket) => {
       socket.setNoDelay(true);
@@ -122,9 +121,10 @@ function announce(app, { surface = 'cli' } = {}) {
         reply(await handle(app, String((msg && msg.verb) || ''), { surface, path: msg && typeof msg.path === 'string' ? msg.path.slice(0, 1024) : null }));
       });
     });
-    server.on('error', (e) => { server = null; resolve({ ok: false, why: e.message }); });
-    server.listen(pipe, () => {
+    if (process.platform !== 'win32') { try { fs.mkdirSync(path.dirname(pipe), { recursive: true }); } catch { /* listen will report it */ } }
+    const onListening = () => {
       announced = { pipe, since: Date.now(), surface };
+      if (process.platform !== 'win32') { try { fs.chmodSync(pipe, 0o600); } catch { /* owner-only is best-effort */ } }
       try {
         fs.mkdirSync(config.configDir(), { recursive: true });
         fs.writeFileSync(lockFile(), JSON.stringify({
@@ -132,7 +132,31 @@ function announce(app, { surface = 'cli' } = {}) {
         }, null, 2), 'utf8');
       } catch { /* the pipe is the real lock; the file is a hint */ }
       resolve({ ok: true, pipe });
+    };
+    let retried = false;
+    server.on('error', (e) => {
+      // A crashed holder leaves its socket file behind; bind fails EADDRINUSE even though
+      // nothing listens. Probe once: unreachable means stale — unlink and bind again.
+      if (!retried && process.platform !== 'win32' && e.code === 'EADDRINUSE') {
+        retried = true;
+        const probe = net.connect(pipe);
+        let settled = false;
+        const done = (alive) => {
+          if (settled) return; settled = true;
+          try { probe.destroy(); } catch { /* gone */ }
+          if (alive) { server = null; resolve({ ok: false, why: e.message }); return; }
+          try { fs.unlinkSync(pipe); } catch { /* gone */ }
+          server.listen(pipe, onListening);
+        };
+        const timer = setTimeout(() => done(false), 600);
+        if (timer.unref) timer.unref();
+        probe.on('connect', () => { clearTimeout(timer); done(true); });
+        probe.on('error', () => { clearTimeout(timer); done(false); });
+        return;
+      }
+      server = null; resolve({ ok: false, why: e.message });
     });
+    server.listen(pipe, onListening);
     if (server.unref) server.unref();
   });
 }
@@ -206,6 +230,7 @@ async function handle(app, verb, { surface, path: target = null }) {
 /** Stop being the lock holder. Safe to call twice. */
 function release() {
   if (server) { try { server.close(); } catch { /* already down */ } server = null; }
+  if (announced && process.platform !== 'win32') { try { fs.unlinkSync(announced.pipe); } catch { /* gone */ } }
   if (announced) {
     const lock = read();
     if (lock && lock.pid === process.pid) { try { fs.unlinkSync(lockFile()); } catch { /* gone */ } }

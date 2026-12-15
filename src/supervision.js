@@ -219,7 +219,7 @@ function checkpoint(app, record) {
     w.strategy.pausedForReview = null;
     // A CONTINUATION SUPERSEDES the last checkpoint's open question — the task is moving again.
     for (const o of wb.openOffers(s)) if (o.kind === 'PHASE_REVIEW') wb.settleOffer(s, o.id, 'SUPERSEDED');
-    return { phase, next: decision.prompt || require('./runstrategy').nextPhasePrompt(s), cause: decision.cause || 'phase-continue', delayMs: decision.delayMs || 0, compact: Boolean(decision.compact) };
+    return { phase, next: decision.prompt || require('./runstrategy').nextPhasePrompt(s), cause: decision.cause || 'phase-continue', delayMs: decision.delayMs || 0 };
   }
   // A HOST THAT CLOSED MID-TURN is recorded by the lease release on its way out (sessionlease.js), not here.
   return { phase };

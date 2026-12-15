@@ -55,7 +55,9 @@ module.exports = async function () {
       assert.match(String(s.messages[0].content), /ask 4/, 'the kept tail starts at a user message');
       assert.ok(!s.messages.some((m) => m.role === 'tool' && !s.messages.some((x) => (x.tool_calls || []).some((c) => c.id === m.tool_call_id))), 'no orphaned tool result');
       assert.match(cmp.line(r), /^Compacted · \d+k → \d+k$/);
-      assert.ok(cmp.due({ contextChars: () => 4 * 110000 }, { ctx: 128000 }, { executionProfile: 'ECO' }) && !cmp.due({ contextChars: () => 4 * 90000 }, { ctx: 128000 }, { executionProfile: 'NORMAL' }), 'ECO compacts earlier');
+      // due() measures at CHARS_PER_TOKEN (3.6) against the usable window (ctx - out - reserve):
+      // ECO fires at 0.6 x 119,904 = 71,942 est. tokens, NORMAL at 0.8 x = 95,923.
+      assert.ok(cmp.due({ contextChars: () => Math.round(3.6 * 85000) }, { ctx: 128000 }, { executionProfile: 'ECO' }) && !cmp.due({ contextChars: () => Math.round(3.6 * 85000) }, { ctx: 128000 }, { executionProfile: 'NORMAL' }), 'ECO compacts earlier');
     });
   });
 
