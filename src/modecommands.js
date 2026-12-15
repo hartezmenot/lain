@@ -117,13 +117,13 @@ function register({ define, C }) {
       app.render.write(C.dim(`  ${p}${p === 'ECO' ? ' (token economy)' : ''} · ${execmode.label(app.session)}\n`));
     },
   });
-  profileCmd('/fast', 'FAST', 'FAST (toggle): lowest native effort unless you chose one; up to 4 read-only calls at once');
+  profileCmd('/fast', 'FAST', 'FAST (toggle): parallel-agents rhythm (fan out per file, smoke-all, final fix); lowest native effort unless you chose one; up to 4 read-only calls at once');
   profileCmd('/normal', 'NORMAL', 'NORMAL (default): the model\'s default effort; up to 2 read-only calls at once');
-  profileCmd('/eco', 'ECO', 'ECO (toggle): lowest native effort unless you chose one; 2 read-only calls at once; tighter tool output; compacts earlier');
+  profileCmd('/eco', 'ECO', 'ECO (toggle): batch rhythm (read only what is needed, write all, supervisor smoke-tests all); lowest native effort unless you chose one; 2 read-only calls at once; tighter tool output; compacts earlier');
   // THE RUN STRATEGY (runstrategy.js) — separate from the profile and from effort.
   define('/strategy', {
-    surface: true, args: '[normal|phased|long|batch] [confirm]',
-    desc: 'Run strategy: Normal, Phased (review each phase), Long Context Phasing (continue phase after phase) or Batch (read only what is needed, plan the write set, write all, supervisor smoke-tests all)',
+    surface: true, args: '[normal|phased|long|batch|parallel] [confirm]',
+    desc: 'Run strategy: Normal, Phased (review each phase), Long Context Phasing (continue phase after phase), Batch (read only what is needed, plan the write set, write all, supervisor smoke-tests all) or Parallel (fan out one agent per file, smoke-all, final fix). ECO implies Batch and FAST implies Parallel unless you choose here',
     run(app, { args }) {
       const rs = require('./runstrategy');
       if (!args[0]) { const s = rs.get(app.session); app.render.write(C.dim(`  ${rs.LABEL[s.kind]}${s.kind !== 'NORMAL' ? ` · review ${s.review.toLowerCase().replace(/_/g, ' ')}` : ''}\n`)); return; }

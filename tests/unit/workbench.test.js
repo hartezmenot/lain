@@ -255,6 +255,49 @@ module.exports = async function () {
     } finally { tools.execute = realExecute; }
   });
 
+  await test('PROFILE RHYTHM: ECO derives Batch, FAST derives Parallel, an explicit strategy always wins', async () => {
+    const app = mk();
+    const sp = require('../../src/simpleprompt');
+    assert.strictEqual(rs.strategyForProfile('ECO'), 'BATCH');
+    assert.strictEqual(rs.strategyForProfile('FAST'), 'PARALLEL');
+    assert.strictEqual(rs.strategyForProfile('NORMAL'), 'NORMAL');
+    assert.strictEqual(rs.ensureDerived(app.session, 'ECO'), 'BATCH');
+    assert.strictEqual(rs.ensureDerived(app.session, 'FAST'), 'PARALLEL');
+    assert.strictEqual(rs.ensureDerived(app.session, 'NORMAL'), 'NORMAL');
+    // Explicit choice sticks against derivation.
+    rs.set(app.session, 'NORMAL');
+    assert.strictEqual(rs.get(app.session).explicit, true);
+    assert.strictEqual(rs.ensureDerived(app.session, 'ECO'), 'NORMAL', 'explicit Normal survives an ECO profile');
+    // The parallel section rides the live tail only under PARALLEL.
+    rs.set(app.session, 'PARALLEL');
+    assert.match(sp.parallelSection(app.session), /FAN OUT/);
+    assert.match(sp.parallelSection(app.session), /SKELETON/);
+    assert.match(sp.live(app.session, app), /Parallel strategy/);
+    rs.set(app.session, 'NORMAL');
+    assert.strictEqual(sp.parallelSection(app.session), '');
+  });
+
+  await test('PARALLEL SMOKE: a failed fan-out smoke flips to Normal for the final fix pass', async () => {
+    const app = mk();
+    app.session.cwd = tmpdir('wb-parallel-');
+    const testing = require('../../src/testing');
+    const tools = require('../../src/tools');
+    const realExecute = tools.execute;
+    try {
+      tools.execute = async () => ({ output: 'FAIL fanout', meta: { testState: testing.STATE.TESTS_FAILED, command: 'npm test' } });
+      rs.set(app.session, 'PARALLEL');
+      const submitted = [];
+      app.submit = async (text, opts) => { submitted.push({ text, opts }); return { fixTurn: true }; };
+      app.wantExit = false;
+      const rec = { turnId: 'tp', stopReason: 'end', mutations: [{ path: 'a.js' }], usage: { inputTokens: 10, outputTokens: 5, requests: 1 }, errors: [] };
+      await require('../../src/submitclose').after(app, rec, 'fan out please');
+      assert.strictEqual(rs.get(app.session).kind, 'NORMAL', 'flipped back for final fixing');
+      assert.strictEqual(submitted.length, 1);
+      assert.strictEqual(submitted[0].opts.from, 'batch-fix');
+      assert.match(submitted[0].text, /SMALL steps/);
+    } finally { tools.execute = realExecute; }
+  });
+
   await test('PERSISTENCE: strategy, steers, findings and phases survive save and resume', async () => {
     const app = mk();
     rs.set(app.session, 'PHASED', 'EVERY_3');
