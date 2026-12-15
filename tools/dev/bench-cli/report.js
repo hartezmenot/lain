@@ -82,7 +82,7 @@ for (const cli of clis) {
 if (table.some((r) => !r.measured)) console.log('\nNote: at least one run has no server-log token lines (tokensMeasured=false) — its token figures are 0 and must not be compared.');
 
 if (svgOut) {
-  const W = 980, H = 560, L = 90, R = 40, T = 118, B = 90;
+  const W = 980, H = 560, L = 90, R = 40, T = 132, B = 90;
   const maxTok = Math.max(...table.map((r) => r.avgTokens), 1) * 1.15;
   const minTok = Math.min(...table.map((r) => r.avgTokens).filter((v) => v > 0), maxTok) * 0.8;
   const x = (v) => L + ((Math.log(Math.max(v, 1)) - Math.log(minTok)) / (Math.log(maxTok) - Math.log(minTok))) * (W - L - R);
@@ -90,16 +90,27 @@ if (svgOut) {
   const y = (v) => H - B - (v * (H - T - B));
   const colors = ['#6e5494', '#1f7a6d', '#b1651f', '#2b5aa6', '#8a3324'];
   const sorted = [...table].sort((a, b) => a.avgTokens - b.avgTokens);
-  // No per-point text labels: the colour legend identifies each CLI, and adjacent
-  // points (codex/opencode here) would collide at any label width. Hover (CSS-only
-  // in SVG: GitHub strips scripts, keeps declarative style) reveals the numbers.
+  // Point labels carry the headline numbers (name · pass % · tok/task), placed by
+  // sorted position so neighbours never collide: the two cheapest above-right, the
+  // middle pair split below (left-anchored-end / right-anchored-start), the dearest
+  // above-left. Hover (CSS-only in SVG: GitHub strips scripts, keeps declarative
+  // style) enlarges the point and reveals the full per-pass numbers as a tooltip.
+  const place = [
+    { dx: 16, dy: -18, anchor: 'start' },
+    { dx: 16, dy: -18, anchor: 'start' },
+    { dx: -16, dy: 36, anchor: 'end' },
+    { dx: 16, dy: 36, anchor: 'start' },
+    { dx: -16, dy: -18, anchor: 'end' },
+  ];
   const pts = sorted.map((r, i) => {
     const cx = x(r.avgTokens), cy = y(r.rate);
+    const label = `${r.cli} ${Math.round(r.rate * 100)}% · ${fmtTok(r.avgTokens)}`;
+    const pl = place[Math.min(i, place.length - 1)] || { dx: 16, dy: -18, anchor: 'start' };
     const tip = `${r.cli}: ${Math.round(r.rate * 100)}% pass · ${fmtTok(r.avgTokens)} tok/task · ${fmtTok(r.tokensPerPass)} tok/pass · ${fmtT(r.secondsPerPass)}/pass`;
     const tx = Math.max(200, Math.min(W - 200, cx));
-    const ty = r.rate > 0.9 ? cy + 44 : cy - 30;
+    const ty = r.rate > 0.9 ? cy + 66 : cy - 30;
     const color = colors[table.indexOf(r) % colors.length];
-    return `  <g class="pt">\n  <circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="10" fill="${color}" stroke="#ffffff" stroke-width="2"/>\n  <text class="tip" x="${tx.toFixed(1)}" y="${ty.toFixed(1)}" text-anchor="middle" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="${color}">${tip}</text>\n  </g>`;
+    return `  <g class="pt">\n  <circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="10" fill="${color}" stroke="#ffffff" stroke-width="2"/>\n  <text class="lab" x="${(cx + pl.dx).toFixed(1)}" y="${(cy + pl.dy).toFixed(1)}" text-anchor="${pl.anchor}" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="15" fill="#1f2328">${label}</text>\n  <text class="tip" x="${tx.toFixed(1)}" y="${ty.toFixed(1)}" text-anchor="middle" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="${color}">${tip}</text>\n  </g>`;
   }).join('\n');
   const legend = table.map((r, i) => {
     const lx = L + i * 170;
