@@ -172,18 +172,33 @@ function register({ define, C }) {
       if (t.unref) t.unref();
     },
   });
-  // SUBAGENTS — one small setting, not a panel: AUTO (recommended) or OFF, and
-  // how many may run at once. The counter itself lives in the run state.
+  // SUBAGENTS — how many helper agents may run at once. The counter itself
+  // lives in the run state; the policy is one config value shared by CLI and IDE.
+  define('/agent', {
+    surface: true,
+    args: '[off|auto|max|<n>]',
+    desc: 'Subagents: off, auto (up to 3 at once), max (up to 16) or a number 1–16',
+    run(app, { args }) {
+      const ap = require('./agentpolicy');
+      const w = (s) => app.render.write(s);
+      if (!args[0]) { w(C.dim(`  Subagents: ${ap.describe(app)}\n  ${ap.USAGE}\n`)); return; }
+      const r = ap.set(app, args[0]);
+      if (!r.ok) { w(C.yellow(`  ${r.why}\n`) + C.dim(`  ${ap.USAGE}\n`)); return; }
+      w(C.green(`  Subagents: ${ap.describe(app)}\n`) + C.dim(`  ${ap.USAGE}\n`));
+    },
+  });
+  // `/agents` — the types available and every subagent of this session.
   define('/agents', {
-    surface: true, args: '',
+    surface: true, args: '[off|auto|max|<n>]',
     desc: 'Agents: the types available, the agents of this session, and where each transcript is',
     run(app, { args }) {
+      const ap = require('./agentpolicy');
+      if (args[0]) return require('./commands').REGISTRY.get('/agent').run(app, { args, rest: args.join(' ') });
       // THE AGENTS OF THIS SESSION (agentrun.js): what runs now, what ran, and where each transcript is.
       const all = (app.jobs ? app.jobs.all() : []).filter((j) => j.kind === 'subagent').map((j) => j.summary());
       const types = Object.keys(require('./agenttypes').all(app.session.cwd));
-      app.render.write(C.dim(`  AGENTS · types: ${types.join(', ')} · ${all.filter((j) => j.state === 'RUNNING').length} running\n`));
+      app.render.write(C.dim(`  AGENTS · policy: ${ap.describe(app)} · types: ${types.join(', ')} · ${all.filter((j) => j.state === 'RUNNING').length} running\n`));
       for (const j of all.slice(-12)) app.render.write(C.dim(`  ${j.id} ${j.word.padEnd(9)} ${j.agentType || ''} · ${j.agentLabel || j.request}${j.childSession ? `  · transcript: /resume ${j.childSession}` : ''}\n`));
-      void args;
     },
   });
   // DIAGNOSTIC ONLY (workers.js): the narrow workers, whether any model is

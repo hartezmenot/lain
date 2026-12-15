@@ -42,6 +42,8 @@ async function run(input = {}, ctx = {}) {
   const parent = ctx.session || (app && app.session);
   if (!app || !parent) return { output: 'Agent needs a LAIN session', isError: true };
   if (parent._agentType) return { output: 'an agent cannot start another agent — do the work here, or report back', isError: true, denied: true };
+  const gate = require('./agentpolicy').gate(app);
+  if (!gate.ok) return { output: gate.output, isError: true, denied: true, meta: { code: gate.code } };
   const types = require('./agenttypes').all(parent.cwd);
   const want = String(input.type || 'general').toLowerCase();
   const spec = types[want];
