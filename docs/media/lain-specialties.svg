@@ -1,85 +1,73 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 712" width="1200" height="712" role="img" aria-label="What makes LAIN different">
-  <rect x="0" y="0" width="1200" height="760" fill="#ffffff"/>
-  <text x="36" y="52" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="34" font-weight="700" fill="#1f2328">What makes LAIN different</text>
-  <text x="36" y="82" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16" fill="#59636e">An evidence-driven coding agent for your terminal and your IDE.</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 640" width="1200" height="640" role="img" aria-label="How LAIN works: task, code, real tests, evidence saved, memory updated — with a fix-and-recheck loop when a test fails">
+  <rect x="0" y="0" width="1200" height="640" fill="#ffffff"/>
+  <text x="36" y="52" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="34" font-weight="700" fill="#1f2328">How LAIN works</text>
+  <text x="36" y="82" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16" fill="#59636e">An evidence-driven coding agent for your terminal and your IDE. Follow the dot.</text>
 
-  <!-- card 1: evidence -->
-  <g>
-    <rect x="32" y="110" width="368" height="215" rx="16" fill="#f6f8fa" stroke="#d0d7de"/>
-    <circle cx="72" cy="152" r="26" fill="#6e5494"/>
-    <path d="M62 152 l7 8 l14 -16" fill="none" stroke="#ffffff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
-    <text x="114" y="146" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="21" font-weight="700" fill="#1f2328">Evidence, not promises</text>
-    <text x="114" y="172" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="14" fill="#59636e">tested, every step</text>
-    <text x="56" y="214" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16" fill="#424a53">A task passes only when a real</text>
-    <text x="56" y="240" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16" fill="#424a53">test passes. Every change is kept</text>
-    <text x="56" y="266" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16" fill="#424a53">as proof you can inspect later.</text>
+  <!-- flow boxes -->
+  <g font-family="DejaVu Sans, Helvetica, sans-serif">
+    <rect x="24" y="120" width="216" height="130" rx="16" fill="#f6f8fa" stroke="#d0d7de"/>
+    <text x="132" y="158" text-anchor="middle" font-size="19" font-weight="700" fill="#1f2328">1 · You give a task</text>
+    <text x="132" y="188" text-anchor="middle" font-size="15" fill="#424a53">Chat or Coding Agent</text>
+    <text x="132" y="212" text-anchor="middle" font-size="15" fill="#424a53">terminal or IDE</text>
+
+    <rect x="258" y="120" width="216" height="130" rx="16" fill="#f6f8fa" stroke="#d0d7de"/>
+    <text x="366" y="158" text-anchor="middle" font-size="19" font-weight="700" fill="#1f2328">2 · Agent writes code</text>
+    <text x="366" y="188" text-anchor="middle" font-size="15" fill="#424a53">tools, edits, shell</text>
+    <text x="366" y="212" text-anchor="middle" font-size="15" fill="#424a53">changes saved as proof</text>
+
+    <rect x="492" y="120" width="216" height="130" rx="16" fill="#eef6ff" stroke="#2b5aa6" stroke-width="2"/>
+    <text x="600" y="158" text-anchor="middle" font-size="19" font-weight="700" fill="#1f2328">3 · Real tests run</text>
+    <text x="600" y="188" text-anchor="middle" font-size="15" fill="#424a53">passes only if its test</text>
+    <text x="600" y="212" text-anchor="middle" font-size="15" fill="#424a53">passes, unchanged</text>
+
+    <rect x="726" y="120" width="216" height="130" rx="16" fill="#f6f8fa" stroke="#d0d7de"/>
+    <text x="834" y="158" text-anchor="middle" font-size="19" font-weight="700" fill="#1f2328">4 · Evidence saved</text>
+    <text x="834" y="188" text-anchor="middle" font-size="15" fill="#424a53">mutations + receipts</text>
+    <text x="834" y="212" text-anchor="middle" font-size="15" fill="#424a53">kept for inspection</text>
+
+    <rect x="960" y="120" width="216" height="130" rx="16" fill="#f6f8fa" stroke="#d0d7de"/>
+    <text x="1068" y="158" text-anchor="middle" font-size="19" font-weight="700" fill="#1f2328">5 · Memory updated</text>
+    <text x="1068" y="188" text-anchor="middle" font-size="15" fill="#424a53">resume anytime</text>
+    <text x="1068" y="212" text-anchor="middle" font-size="15" fill="#424a53">even after closing LAIN</text>
   </g>
 
-  <!-- card 2: remembers -->
-  <g>
-    <rect x="416" y="110" width="368" height="215" rx="16" fill="#f6f8fa" stroke="#d0d7de"/>
-    <circle cx="456" cy="152" r="26" fill="#1f7a6d"/>
-    <path d="M456 138 a14 14 0 1 1 -10 24" fill="none" stroke="#ffffff" stroke-width="4" stroke-linecap="round"/>
-    <path d="M440 148 l4 14 l12 -6 z" fill="#ffffff"/>
-    <text x="498" y="146" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="21" font-weight="700" fill="#1f2328">Remembers your work</text>
-    <text x="498" y="172" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="14" fill="#59636e">sessions live in ~/.lain</text>
-    <text x="440" y="214" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16" fill="#424a53">Sessions and decisions are saved.</text>
-    <text x="440" y="240" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16" fill="#424a53">Close LAIN, come back later — the</text>
-    <text x="440" y="266" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16" fill="#424a53">work is still there to continue.</text>
+  <!-- travelling dot -->
+  <circle cx="132" cy="268" r="9" fill="#6e5494" stroke="#ffffff" stroke-width="3">
+    <animateMotion dur="8s" repeatCount="indefinite" path="M132,268 H1068"/>
+    <animate attributeName="opacity" values="1;1;0;0;1" keyTimes="0;0.93;0.97;0.99;1" dur="8s" repeatCount="indefinite"/>
+  </circle>
+
+  <!-- sweep highlight -->
+  <rect x="24" y="120" width="44" height="130" rx="16" fill="#6e5494" opacity="0.06">
+    <animate attributeName="x" values="24;928;928;24" keyTimes="0;0.92;0.96;1" dur="8s" repeatCount="indefinite"/>
+    <animate attributeName="opacity" values="0.06;0.06;0;0;0.06" keyTimes="0;0.92;0.96;0.99;1" dur="8s" repeatCount="indefinite"/>
+  </rect>
+
+  <!-- fail loop -->
+  <path d="M600,250 V300 H366 V254" fill="none" stroke="#b3261e" stroke-width="2.5" stroke-dasharray="7 6">
+    <animate attributeName="stroke-dashoffset" values="0;-26" dur="1s" repeatCount="indefinite"/>
+  </path>
+  <path d="M358,266 L366,254 L374,266" fill="none" stroke="#b3261e" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="483" y="326" text-anchor="middle" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="15" fill="#b3261e">test fails? fix and re-check — never just declare success</text>
+
+  <text x="600" y="352" text-anchor="middle" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16" fill="#424a53">Why this is different from tools that only generate text:</text>
+
+  <!-- specialty pills -->
+  <g font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="15" font-weight="700" text-anchor="middle">
+    <rect x="24" y="380" width="176" height="58" rx="29" fill="#6e5494"/>
+    <text x="112" y="416" fill="#ffffff">Evidence, tested</text>
+    <rect x="212" y="380" width="176" height="58" rx="29" fill="#1f7a6d"/>
+    <text x="300" y="416" fill="#ffffff">Remembers work</text>
+    <rect x="400" y="380" width="176" height="58" rx="29" fill="#2b5aa6"/>
+    <text x="488" y="416" fill="#ffffff">One LAIN only</text>
+    <rect x="588" y="380" width="176" height="58" rx="29" fill="#b1651f"/>
+    <text x="676" y="416" fill="#ffffff">Every model, one list</text>
+    <rect x="776" y="380" width="176" height="58" rx="29" fill="#1f7a6d"/>
+    <text x="864" y="416" font-size="13" fill="#ffffff">Long context, kept usable</text>
+    <rect x="964" y="380" width="212" height="58" rx="29" fill="#6e5494"/>
+    <text x="1070" y="416" fill="#ffffff">Equal on both systems</text>
   </g>
 
-  <!-- card 3: one LAIN -->
-  <g>
-    <rect x="800" y="110" width="368" height="215" rx="16" fill="#f6f8fa" stroke="#d0d7de"/>
-    <circle cx="840" cy="152" r="26" fill="#2b5aa6"/>
-    <rect x="828" y="152" width="24" height="18" rx="3" fill="none" stroke="#ffffff" stroke-width="4"/>
-    <path d="M834 152 v-6 a6 6 0 0 1 12 0 v6" fill="none" stroke="#ffffff" stroke-width="4"/>
-    <circle cx="840" cy="161" r="3" fill="#ffffff"/>
-    <text x="882" y="146" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="21" font-weight="700" fill="#1f2328">One LAIN, not two</text>
-    <text x="882" y="172" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="14" fill="#59636e">one Core per account</text>
-    <text x="824" y="214" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16" fill="#424a53">A second launch finds the first</text>
-    <text x="824" y="240" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16" fill="#424a53">and opens there — never a duplicate</text>
-    <text x="824" y="266" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16" fill="#424a53">Core fighting over your project.</text>
-  </g>
-
-  <!-- card 4: every model -->
-  <g>
-    <rect x="32" y="341" width="368" height="215" rx="16" fill="#f6f8fa" stroke="#d0d7de"/>
-    <circle cx="72" cy="383" r="26" fill="#b1651f"/>
-    <path d="M72 368 l16 7 l-16 7 l-16 -7 z M56 383 l16 7 l16 -7 M56 394 l16 7 l16 -7" fill="none" stroke="#ffffff" stroke-width="3.5" stroke-linejoin="round"/>
-    <text x="114" y="377" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="21" font-weight="700" fill="#1f2328">Every model, one list</text>
-    <text x="114" y="403" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="14" fill="#59636e">cloud accounts + local models</text>
-    <text x="56" y="445" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16" fill="#424a53">Codex, Claude, Antigravity,</text>
-    <text x="56" y="471" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16" fill="#424a53">OpenCode and local models (Strata)</text>
-    <text x="56" y="497" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16" fill="#424a53">in one list. Keys stay secret.</text>
-  </g>
-
-  <!-- card 5: long context -->
-  <g>
-    <rect x="416" y="341" width="368" height="215" rx="16" fill="#f6f8fa" stroke="#d0d7de"/>
-    <circle cx="456" cy="383" r="26" fill="#1f7a6d"/>
-    <path d="M438 374 h14 M446 368 l7 6 l-7 6 M474 392 h-14 M466 386 l-7 6 l7 6" fill="none" stroke="#ffffff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
-    <text x="498" y="377" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="21" font-weight="700" fill="#1f2328">Long context, kept usable</text>
-    <text x="498" y="403" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="14" fill="#59636e">compaction + elision + retrieval</text>
-    <text x="440" y="445" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16" fill="#424a53">Long chats are summarised and</text>
-    <text x="440" y="471" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16" fill="#424a53">bulky tool results stubbed — the</text>
-    <text x="440" y="497" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16" fill="#424a53">originals stay retrievable by id.</text>
-  </g>
-
-  <!-- card 6: both operating systems -->
-  <g>
-    <rect x="800" y="341" width="368" height="215" rx="16" fill="#f6f8fa" stroke="#d0d7de"/>
-    <circle cx="840" cy="383" r="26" fill="#6e5494"/>
-    <rect x="822" y="370" width="36" height="26" rx="3" fill="none" stroke="#ffffff" stroke-width="4"/>
-    <path d="M822 380 h36 M840 380 v16" stroke="#ffffff" stroke-width="4"/>
-    <text x="882" y="377" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="21" font-weight="700" fill="#1f2328">Equal on both systems</text>
-    <text x="882" y="403" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="14" fill="#59636e">Windows and Linux, one feature set</text>
-    <text x="824" y="445" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16" fill="#424a53">Native IDE on Windows and Linux.</text>
-    <text x="824" y="471" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16" fill="#424a53">Split downloads per platform.</text>
-    <text x="824" y="497" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16" fill="#424a53">Computer control asks permission.</text>
-  </g>
-
-  <text x="36" y="620" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="15" fill="#59636e">Same core on both systems — only the platform artifacts differ.</text>
-  <text x="36" y="648" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="15" fill="#59636e">Platform packages: lain-&lt;version&gt;-linux-x64.tar.gz · lain-&lt;version&gt;-win-x64.zip (npm run pack:all)</text>
-  <text x="36" y="676" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="15" fill="#59636e">Windows setup (.exe) is built by distribution/release.js on Windows; the zip here is the same app tree.</text>
+  <text x="600" y="492" text-anchor="middle" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="15" fill="#59636e">Same core on Windows and Linux — only the platform artifacts differ.</text>
+  <text x="600" y="520" text-anchor="middle" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="15" fill="#59636e">Platform packages: lain-&lt;version&gt;-linux-x64.tar.gz · lain-&lt;version&gt;-win-x64.zip (npm run pack:all)</text>
 </svg>
