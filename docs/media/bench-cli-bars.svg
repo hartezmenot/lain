@@ -1,0 +1,121 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="980" height="560" viewBox="0 0 980 560" font-family="DejaVu Sans, sans-serif">
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text x="490" y="34" font-size="21" font-weight="bold" text-anchor="middle" fill="#1a1a2e">Same Strata Qwen4-35B-A3B, five CLIs — wall time per task</text>
+<text x="490" y="58" font-size="13" text-anchor="middle" fill="#555">PolyStrata server on RX 5500 XT 8 GB (gfx1012) · Heretic UD-Q2_K_XL · 32K context · lower is better</text>
+<style>
+  .bar { transition: opacity .15s ease; transform-box: fill-box; transform-origin: bottom center; transition: transform .15s ease, opacity .15s ease; }
+  .bar:hover { transform: scaleY(1.04); opacity: .82; }
+</style>
+<line x1="70" y1="440.0" x2="950" y2="440.0" stroke="#e3e3ee" stroke-width="1"/>
+<text x="62" y="444.0" font-size="11" text-anchor="end" fill="#888">0s</text>
+<line x1="70" y1="352.5" x2="950" y2="352.5" stroke="#e3e3ee" stroke-width="1"/>
+<text x="62" y="356.5" font-size="11" text-anchor="end" fill="#888">30s</text>
+<line x1="70" y1="265.0" x2="950" y2="265.0" stroke="#e3e3ee" stroke-width="1"/>
+<text x="62" y="269.0" font-size="11" text-anchor="end" fill="#888">60s</text>
+<line x1="70" y1="177.5" x2="950" y2="177.5" stroke="#e3e3ee" stroke-width="1"/>
+<text x="62" y="181.5" font-size="11" text-anchor="end" fill="#888">90s</text>
+<line x1="70" y1="90.0" x2="950" y2="90.0" stroke="#e3e3ee" stroke-width="1"/>
+<text x="62" y="94.0" font-size="11" text-anchor="end" fill="#888">120s</text>
+<line x1="70" y1="440" x2="950" y2="440" stroke="#999" stroke-width="1.5"/>
+<rect class="bar" x="88.0" y="401.9" width="21" height="38.1" fill="#6e5494" rx="3"><title>pi · chat — pass · 13.06s · 2,926 tok</title></rect>
+<text x="98.5" y="396.9" font-size="11" text-anchor="middle" fill="#333">13s</text>
+<text x="98.5" y="456" font-size="13" text-anchor="middle" fill="#1e8449">✓</text>
+<rect class="bar" x="112.0" y="392.5" width="21" height="47.5" fill="#6e5494" rx="3"><title>pi · code — pass · 16.28s · 4,903 tok</title></rect>
+<text x="122.5" y="387.5" font-size="11" text-anchor="middle" fill="#333">16s</text>
+<text x="122.5" y="456" font-size="13" text-anchor="middle" fill="#1e8449">✓</text>
+<rect class="bar" x="136.0" y="404.9" width="21" height="35.1" fill="#6e5494" rx="3"><title>pi · wc — pass · 12.02s · 2,913 tok</title></rect>
+<text x="146.5" y="399.9" font-size="11" text-anchor="middle" fill="#333">12s</text>
+<text x="146.5" y="456" font-size="13" text-anchor="middle" fill="#1e8449">✓</text>
+<rect class="bar" x="160.0" y="373.9" width="21" height="66.1" fill="#6e5494" rx="3"><title>pi · bugfix — pass · 22.68s · 7,494 tok</title></rect>
+<text x="170.5" y="368.9" font-size="11" text-anchor="middle" fill="#333">23s</text>
+<text x="170.5" y="456" font-size="13" text-anchor="middle" fill="#1e8449">✓</text>
+<rect class="bar" x="184.0" y="377.7" width="21" height="62.3" fill="#6e5494" rx="3"><title>pi · feature — pass · 21.37s · 9,155 tok</title></rect>
+<text x="194.5" y="372.7" font-size="11" text-anchor="middle" fill="#333">21s</text>
+<text x="194.5" y="456" font-size="13" text-anchor="middle" fill="#1e8449">✓</text>
+<rect class="bar" x="208.0" y="380.3" width="21" height="59.7" fill="#6e5494" rx="3"><title>pi · refactor — pass · 20.46s · 10,429 tok</title></rect>
+<text x="218.5" y="375.3" font-size="11" text-anchor="middle" fill="#333">20s</text>
+<text x="218.5" y="456" font-size="13" text-anchor="middle" fill="#1e8449">✓</text>
+<text x="158.0" y="478" font-size="14" font-weight="bold" text-anchor="middle" fill="#1a1a2e">pi</text>
+<text x="158.0" y="496" font-size="10.5" text-anchor="middle" fill="#666">6/6 · 106s · 6,303 tok/task</text>
+<rect class="bar" x="264.0" y="268.1" width="21" height="171.9" fill="#1f7a6d" rx="3"><title>opencode · chat — pass · 58.92s · 8,660 tok</title></rect>
+<text x="274.5" y="263.1" font-size="11" text-anchor="middle" fill="#333">59s</text>
+<text x="274.5" y="456" font-size="13" text-anchor="middle" fill="#1e8449">✓</text>
+<rect class="bar" x="288.0" y="365.1" width="21" height="74.9" fill="#1f7a6d" rx="3"><title>opencode · code — pass · 25.69s · 25,837 tok</title></rect>
+<text x="298.5" y="360.1" font-size="11" text-anchor="middle" fill="#333">26s</text>
+<text x="298.5" y="456" font-size="13" text-anchor="middle" fill="#1e8449">✓</text>
+<rect class="bar" x="312.0" y="384.6" width="21" height="55.4" fill="#1f7a6d" rx="3"><title>opencode · wc — pass · 19s · 16,948 tok</title></rect>
+<text x="322.5" y="379.6" font-size="11" text-anchor="middle" fill="#333">19s</text>
+<text x="322.5" y="456" font-size="13" text-anchor="middle" fill="#1e8449">✓</text>
+<rect class="bar" x="336.0" y="360.9" width="21" height="79.1" fill="#1f7a6d" rx="3"><title>opencode · bugfix — pass · 27.13s · 43,541 tok</title></rect>
+<text x="346.5" y="355.9" font-size="11" text-anchor="middle" fill="#333">27s</text>
+<text x="346.5" y="456" font-size="13" text-anchor="middle" fill="#1e8449">✓</text>
+<rect class="bar" x="360.0" y="345.0" width="21" height="95.0" fill="#1f7a6d" rx="3"><title>opencode · feature — pass · 32.58s · 44,882 tok</title></rect>
+<text x="370.5" y="340.0" font-size="11" text-anchor="middle" fill="#333">33s</text>
+<text x="370.5" y="456" font-size="13" text-anchor="middle" fill="#1e8449">✓</text>
+<rect class="bar" x="384.0" y="316.6" width="21" height="123.4" fill="#1f7a6d" rx="3"><title>opencode · refactor — pass · 42.3s · 65,171 tok</title></rect>
+<text x="394.5" y="311.6" font-size="11" text-anchor="middle" fill="#333">42s</text>
+<text x="394.5" y="456" font-size="13" text-anchor="middle" fill="#1e8449">✓</text>
+<text x="334.0" y="478" font-size="14" font-weight="bold" text-anchor="middle" fill="#1a1a2e">opencode</text>
+<text x="334.0" y="496" font-size="10.5" text-anchor="middle" fill="#666">6/6 · 206s · 34,173 tok/task</text>
+<rect class="bar" x="440.0" y="351.2" width="21" height="88.8" fill="#b1651f" rx="3"><title>lain · chat — pass · 30.44s · 4,305 tok</title></rect>
+<text x="450.5" y="346.2" font-size="11" text-anchor="middle" fill="#333">30s</text>
+<text x="450.5" y="456" font-size="13" text-anchor="middle" fill="#1e8449">✓</text>
+<rect class="bar" x="464.0" y="413.4" width="21" height="26.6" fill="#b1651f" rx="3"><title>lain · code — pass · 9.12s · 13,752 tok</title></rect>
+<text x="474.5" y="408.4" font-size="11" text-anchor="middle" fill="#333">9s</text>
+<text x="474.5" y="456" font-size="13" text-anchor="middle" fill="#1e8449">✓</text>
+<rect class="bar" x="488.0" y="424.5" width="21" height="15.5" fill="#b1651f" rx="3"><title>lain · wc — pass · 5.31s · 8,836 tok</title></rect>
+<text x="498.5" y="419.5" font-size="11" text-anchor="middle" fill="#333">5s</text>
+<text x="498.5" y="456" font-size="13" text-anchor="middle" fill="#1e8449">✓</text>
+<rect class="bar" x="512.0" y="380.9" width="21" height="59.1" fill="#b1651f" rx="3"><title>lain · bugfix — pass · 20.28s · 18,905 tok</title></rect>
+<text x="522.5" y="375.9" font-size="11" text-anchor="middle" fill="#333">20s</text>
+<text x="522.5" y="456" font-size="13" text-anchor="middle" fill="#1e8449">✓</text>
+<rect class="bar" x="536.0" y="381.1" width="21" height="58.9" fill="#b1651f" rx="3"><title>lain · feature — pass · 20.2s · 19,075 tok</title></rect>
+<text x="546.5" y="376.1" font-size="11" text-anchor="middle" fill="#333">20s</text>
+<text x="546.5" y="456" font-size="13" text-anchor="middle" fill="#1e8449">✓</text>
+<rect class="bar" x="560.0" y="215.9" width="21" height="224.1" fill="#b1651f" rx="3"><title>lain · refactor — pass · 76.82s · 50,269 tok</title></rect>
+<text x="570.5" y="210.9" font-size="11" text-anchor="middle" fill="#333">77s</text>
+<text x="570.5" y="456" font-size="13" text-anchor="middle" fill="#1e8449">✓</text>
+<text x="510.0" y="478" font-size="14" font-weight="bold" text-anchor="middle" fill="#1a1a2e">lain</text>
+<text x="510.0" y="496" font-size="10.5" text-anchor="middle" fill="#666">6/6 · 162s · 19,190 tok/task</text>
+<rect class="bar" x="616.0" y="140.3" width="21" height="299.7" fill="#2b5aa6" rx="3"><title>claude · chat — pass · 102.75s · 15,106 tok</title></rect>
+<text x="626.5" y="135.3" font-size="11" text-anchor="middle" fill="#333">103s</text>
+<text x="626.5" y="456" font-size="13" text-anchor="middle" fill="#1e8449">✓</text>
+<rect class="bar" x="640.0" y="182.6" width="21" height="257.4" fill="#2b5aa6" rx="3"><title>claude · code — pass · 88.25s · 53,021 tok</title></rect>
+<text x="650.5" y="177.6" font-size="11" text-anchor="middle" fill="#333">88s</text>
+<text x="650.5" y="456" font-size="13" text-anchor="middle" fill="#1e8449">✓</text>
+<rect class="bar" x="664.0" y="226.5" width="21" height="213.5" fill="#2b5aa6" rx="3"><title>claude · wc — pass · 73.21s · 36,246 tok</title></rect>
+<text x="674.5" y="221.5" font-size="11" text-anchor="middle" fill="#333">73s</text>
+<text x="674.5" y="456" font-size="13" text-anchor="middle" fill="#1e8449">✓</text>
+<rect class="bar" x="688.0" y="152.3" width="21" height="287.7" fill="#2b5aa6" rx="3"><title>claude · bugfix — pass · 98.63s · 111,066 tok</title></rect>
+<text x="698.5" y="147.3" font-size="11" text-anchor="middle" fill="#333">99s</text>
+<text x="698.5" y="456" font-size="13" text-anchor="middle" fill="#1e8449">✓</text>
+<rect class="bar" x="712.0" y="128.8" width="21" height="311.2" fill="#2b5aa6" rx="3"><title>claude · feature — pass · 106.7s · 131,412 tok</title></rect>
+<text x="722.5" y="123.8" font-size="11" text-anchor="middle" fill="#333">107s</text>
+<text x="722.5" y="456" font-size="13" text-anchor="middle" fill="#1e8449">✓</text>
+<rect class="bar" x="736.0" y="162.1" width="21" height="277.9" fill="#2b5aa6" rx="3"><title>claude · refactor — pass · 95.28s · 73,564 tok</title></rect>
+<text x="746.5" y="157.1" font-size="11" text-anchor="middle" fill="#333">95s</text>
+<text x="746.5" y="456" font-size="13" text-anchor="middle" fill="#1e8449">✓</text>
+<text x="686.0" y="478" font-size="14" font-weight="bold" text-anchor="middle" fill="#1a1a2e">claude</text>
+<text x="686.0" y="496" font-size="10.5" text-anchor="middle" fill="#666">6/6 · 565s · 70,069 tok/task</text>
+<rect class="bar" x="792.0" y="252.7" width="21" height="187.3" fill="#8a3324" rx="3"><title>codex · chat — pass · 64.23s · 9,370 tok</title></rect>
+<text x="802.5" y="247.7" font-size="11" text-anchor="middle" fill="#333">64s</text>
+<text x="802.5" y="456" font-size="13" text-anchor="middle" fill="#1e8449">✓</text>
+<rect class="bar" x="816.0" y="386.8" width="21" height="53.2" fill="#8a3324" rx="3"><title>codex · code — pass · 18.23s · 19,304 tok</title></rect>
+<text x="826.5" y="381.8" font-size="11" text-anchor="middle" fill="#333">18s</text>
+<text x="826.5" y="456" font-size="13" text-anchor="middle" fill="#1e8449">✓</text>
+<rect class="bar" x="840.0" y="402.9" width="21" height="37.1" fill="#8a3324" rx="3"><title>codex · wc — pass · 12.71s · 18,881 tok</title></rect>
+<text x="850.5" y="397.9" font-size="11" text-anchor="middle" fill="#333">13s</text>
+<text x="850.5" y="456" font-size="13" text-anchor="middle" fill="#1e8449">✓</text>
+<rect class="bar" x="864.0" y="347.0" width="21" height="93.0" fill="#8a3324" rx="3"><title>codex · bugfix — pass · 31.9s · 51,162 tok</title></rect>
+<text x="874.5" y="342.0" font-size="11" text-anchor="middle" fill="#333">32s</text>
+<text x="874.5" y="456" font-size="13" text-anchor="middle" fill="#1e8449">✓</text>
+<rect class="bar" x="888.0" y="354.8" width="21" height="85.2" fill="#8a3324" rx="3"><title>codex · feature — pass · 29.21s · 40,280 tok</title></rect>
+<text x="898.5" y="349.8" font-size="11" text-anchor="middle" fill="#333">29s</text>
+<text x="898.5" y="456" font-size="13" text-anchor="middle" fill="#1e8449">✓</text>
+<rect class="bar" x="912.0" y="357.4" width="21" height="82.6" fill="#8a3324" rx="3"><title>codex · refactor — pass · 28.32s · 60,762 tok</title></rect>
+<text x="922.5" y="352.4" font-size="11" text-anchor="middle" fill="#333">28s</text>
+<text x="922.5" y="456" font-size="13" text-anchor="middle" fill="#1e8449">✓</text>
+<text x="862.0" y="478" font-size="14" font-weight="bold" text-anchor="middle" fill="#1a1a2e">codex</text>
+<text x="862.0" y="496" font-size="10.5" text-anchor="middle" fill="#666">6/6 · 185s · 33,293 tok/task</text>
+<text x="490" y="528" font-size="12" text-anchor="middle" fill="#59636e">Each group, left to right: chat · code · wc · bugfix · feature · refactor. Hover a bar for its exact numbers.</text>
+</svg>
