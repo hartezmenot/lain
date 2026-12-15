@@ -57,14 +57,17 @@ module.exports = async function () {
     assert.ok(!/WAITING|Waiting/.test(drawn), drawn);
   });
 
-  await test('ACTIVITY BOX: its ground is the same content width as the user message', () => {
+  await test('ACTIVITY BOX: its ground and text are the same content width as the user message', () => {
     const now = Date.now();
     const live = progress.begin(now - 6000);
-    progress.reasoning(live, 'checking the container namespaces and the candidate netd.'.length, now - 5000);
+    const thought = 'checking the container namespaces and the candidate netd. also a long line that must use the width.';
+    progress.thought(live, thought);
+    progress.reasoning(live, thought.length, now - 5000);
     const state = { busy: true, phase: { phase: 'WAITING_MODEL', live }, phaseSince: now - 6000, recent: [] };
     const rows = box.draw(state, 120, 2, now).map(plain);
     assert.strictEqual(rows.length, 2);
     for (const row of rows) assert.strictEqual(require('../../src/ui/text').width(row), 120, 'the thinking ground is the content width, not a narrower column');
+    assert.ok(rows[0].includes(thought), 'the thinking text is wrapped to the box width, not capped at 68 columns');
   });
 
   await test('TOKENS: reasoning is an ESTIMATE while streaming and the provider\'s COUNT in the receipt', () => {
