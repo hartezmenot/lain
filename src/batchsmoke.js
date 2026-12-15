@@ -42,8 +42,8 @@ function fixPrompt(smoke) {
   const files = (smoke.changed || []).slice(0, 12).join(', ');
   const out = String(smoke.output || '').slice(0, OUT_CAP);
   return [
-    `The batch smoke run ${smoke.command ? `(${smoke.command}) ` : ''}FAILED (${smoke.state}) after the write-all phase. Files changed: ${files}.`,
-    'Fix in SMALL steps now (strategy is back to Normal): small read of the failing area, small fix, then run the specific failing tests. Do not redo the batch.',
+    `The smoke run ${smoke.command ? `(${smoke.command}) ` : ''}FAILED (${smoke.state}) after the write phase. Files changed: ${files}.`,
+    'Final fix pass in SMALL steps now (strategy is back to Normal): small read of the failing area, small fix, then run the specific failing tests. Do not redo the whole write phase.',
     '',
     '--- smoke output ---',
     out,

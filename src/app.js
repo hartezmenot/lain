@@ -138,6 +138,9 @@ class App {
     // task must not inherit the previous task's checklist — shown by the UI and
     // injected into this very prompt's live tail. LAIN-asserted continuations keep it.
     if (!sameTask) { try { require('./simple').freshTaskReset(this.session, text); } catch { /* the turn stands */ } }
+    // PROFILE → RHYTHM (runstrategy.ensureDerived): ECO works batch-style, FAST fans
+    // out parallel agents, NORMAL plain — unless the person chose a strategy explicitly.
+    try { require('./runstrategy').ensureDerived(this.session, require('./profile').of(this.session, this.cfg)); } catch { /* the committed strategy stands */ }
     if (this.ui.enabled && (!verdict.sameTask || !this.ui.startedAt)) this.ui.startedAt = Date.now();   // elapsed is the task's
     require('./ui/alert').cancelPendingWait(this); this.abort = new AbortController(); require('./admissiontrace').note(this, 'submit:begin', { from });  // order matters: ui/alert.js
     require('./turnauthority').begin(this);   // the runtime learns which process owns this turn
