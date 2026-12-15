@@ -13,8 +13,10 @@ const meta = require('./projectmeta');
 const DIR = meta.CANON;
 const INDEX = 'index.json';
 
-/** Bumped when the shape changes, so an old index is rebuilt rather than misread. */
-const VERSION = 1;
+/** Bumped when the shape changes, so an old index is rebuilt rather than misread.
+ *  v2 (2026-12-16): entries carry `fp`, the content fingerprint of the exact bytes
+ *  the scan describes — reuse is proven by hash, not by size+mtime. */
+const VERSION = 2;
 
 /** Files past this are recorded by identity only — parsing them is not worth it. */
 const MAX_FILE_BYTES = 2_000_000;
@@ -81,6 +83,9 @@ function scanOne(abs, rel, stamp) {
   if (entry.lang !== 'js' || stamp.size > MAX_FILE_BYTES) return entry;
   let model;
   try { model = codemodel.scanFile(abs); } catch { return entry; }
+  // The fingerprint of the bytes just scanned — recorded even when the scanner
+  // refuses, so reuse decisions compare content, not timestamps (see reusable()).
+  if (model && model.fingerprint) entry.fp = model.fingerprint;
   // A FILE THIS INDEX CALLED SCANNABLE AND THE SCANNER REFUSES IS A CONTRADICTION, and it is recorded on the entry rather than silently becoming an empty…
   if (!model || !model.supported || !model.source) {
     entry.unscanned = (model && model.why) || 'the scanner returned nothing';
@@ -98,6 +103,22 @@ function scanOne(abs, rel, stamp) {
     .map((i) => (typeof i === 'string' ? i : (i && i.spec) || ''))
     .filter(Boolean);
   return entry;
+}
+
+/** Can the previous entry be reused as-is? For a scanned JS file the proof is
+ *  content: hash the bytes now and compare stamps — catches an edit that preserved
+ *  size AND mtime (`cp -p`, a same-size checkout), which size+mtime silently
+ *  missed, and reuses after a mere `touch`, which size+mtime needlessly rescanned.
+ *  Identity-only entries (other languages, oversize) keep the stamp check. */
+function reusable(prev, abs, stamp) {
+  if (!prev) return false;
+  if (prev.fp) {
+    try {
+      const now = require('./readreceipts').contentFingerprint(abs);
+      return Boolean(now && now.fp === prev.fp);
+    } catch { return false; }
+  }
+  return prev.size === stamp.size && prev.mtime === stamp.mtime;
 }
 
 /** BRING THE INDEX UP TO DATE WITH THE DISK. */
@@ -124,7 +145,7 @@ function refresh(root, { budgetMs = BUDGET_MS, index = null, persist = true } = 
       const prev = before[rel];
       if (!stamp) { if (prev) delete files[rel]; continue; }
       scanned += 1;
-      if (prev && prev.size === stamp.size && prev.mtime === stamp.mtime) { reused += 1; continue; }
+      if (reusable(prev, abs, stamp)) { reused += 1; continue; }
       files[rel] = scanOne(abs, rel, stamp);
       if (prev) changed += 1; else added += 1;
     }
@@ -137,7 +158,7 @@ function refresh(root, { budgetMs = BUDGET_MS, index = null, persist = true } = 
     if (!stamp) continue;
     scanned += 1;
     const prev = before[f.rel];
-    if (prev && prev.size === stamp.size && prev.mtime === stamp.mtime) {
+    if (reusable(prev, f.abs, stamp)) {
       // THE WHOLE POINT
       files[f.rel] = prev;
       reused += 1;

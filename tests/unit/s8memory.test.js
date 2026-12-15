@@ -61,6 +61,33 @@ module.exports = async function () {
     });
   });
 
+  await test('COMPACTION EVIDENCE SYNC: summarising away a read preserves the original and narrows its re-read', async () => {
+    await withMock([{ text: '## Goal\nsync\n## Decisions\nnone\n## Files changed\nbig.js\n## Open items\ntests\n## Next step\nrun tests' }], async () => {
+      const { App } = require('../../src/app');
+      const cwd = tmpdir('s8-evsync-');
+      const bigFile = path.join(cwd, 'big.js');
+      fs.writeFileSync(bigFile, Array.from({ length: 400 }, (_, i) => `function f${i}(){ return ${i}; }`).join('\n'));
+      const app = new App({ out, interactive: false, cwd });
+      const s = app.session;
+      const filler = 'y'.repeat(15000);
+      s.messages = [
+        { role: 'user', content: 'read big.js then do lots of work' },
+        { role: 'assistant', content: '', tool_calls: [{ id: 'r1', name: 'read_file', arguments: { path: 'big.js' } }] },
+        { role: 'tool', tool_call_id: 'r1', content: fs.readFileSync(bigFile, 'utf8') },
+      ];
+      for (let i = 0; i < 6; i++) {
+        s.messages.push({ role: 'user', content: `ask ${i} ${filler}` });
+        s.messages.push({ role: 'assistant', content: `answer ${i}` });
+      }
+      const cfg = require('../../src/sessionviews').turnCfg(app, s);
+      const r = await require('../../src/compactor').maybe(s, cfg, { force: true });
+      assert.ok(r && r.after < r.before, 'summarise-compaction applied');
+      assert.ok((s.retainedResults || []).some((e) => e.id === 'r1'), 'the dropped read_file original is preserved for retrieve_result');
+      const guard = require('../../src/readcoverage').guard(s, { name: 'read_file', input: { path: 'big.js' } }, { cwd, app });
+      assert.ok(guard, 'a whole-file re-read after summarising is narrowed, not repeated whole');
+    });
+  });
+
   await test('SELECTION: an IDE selection rides on the message as {file, range, text}', () => {
     const simple = require('../../src/simple');
     const s = { _ideTurn: true, _ide: { at: Date.now(), file: 'src/a.js', selection: { text: 'function a() {}', startLine: 3, endLine: 3 } } };

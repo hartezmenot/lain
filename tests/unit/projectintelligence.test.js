@@ -255,7 +255,7 @@ module.exports = async function () {
       assert.strictEqual(healed.persisted, true, `${how}: the rebuild reaches disk`);
       assert.strictEqual(projectindex.definitionsOf(healed.index, 'addMovie').length, 1,
         `${how}: the intelligence is whole again`);
-      assert.strictEqual(projectindex.load(root).version, 1, `${how}: and readable afterwards`);
+      assert.strictEqual(projectindex.load(root).version, projectindex.VERSION, `${how}: and readable afterwards`);
     }
   });
 
