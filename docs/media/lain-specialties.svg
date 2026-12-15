@@ -1,73 +1,99 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 640" width="1200" height="640" role="img" aria-label="How LAIN works: task, code, real tests, evidence saved, memory updated — with a fix-and-recheck loop when a test fails">
-  <rect x="0" y="0" width="1200" height="640" fill="#ffffff"/>
-  <text x="36" y="52" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="34" font-weight="700" fill="#1f2328">How LAIN works</text>
-  <text x="36" y="82" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16" fill="#59636e">An evidence-driven coding agent for your terminal and your IDE. Follow the dot.</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 610" width="1200" height="610" role="img" aria-label="How LAIN works: a user prompt enters the agent loop, which branches to tools, tests and memory in the background, looping until tests pass">
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#57606a"/>
+    </marker>
+    <marker id="arrR" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#b3261e"/>
+    </marker>
+  </defs>
+  <rect x="0" y="0" width="1200" height="680" fill="#ffffff"/>
+  <text x="36" y="52" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="34" font-weight="700" fill="#1f2328">How LAIN works in the background</text>
+  <text x="36" y="82" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16" fill="#59636e">Follow the dot: your prompt enters the agent loop; tools, tests, evidence and memory branch off it — looping until verified.</text>
+  <g transform="translate(0,-70)">
 
-  <!-- flow boxes -->
-  <g font-family="DejaVu Sans, Helvetica, sans-serif">
-    <rect x="24" y="120" width="216" height="130" rx="16" fill="#f6f8fa" stroke="#d0d7de"/>
-    <text x="132" y="158" text-anchor="middle" font-size="19" font-weight="700" fill="#1f2328">1 · You give a task</text>
-    <text x="132" y="188" text-anchor="middle" font-size="15" fill="#424a53">Chat or Coding Agent</text>
-    <text x="132" y="212" text-anchor="middle" font-size="15" fill="#424a53">terminal or IDE</text>
-
-    <rect x="258" y="120" width="216" height="130" rx="16" fill="#f6f8fa" stroke="#d0d7de"/>
-    <text x="366" y="158" text-anchor="middle" font-size="19" font-weight="700" fill="#1f2328">2 · Agent writes code</text>
-    <text x="366" y="188" text-anchor="middle" font-size="15" fill="#424a53">tools, edits, shell</text>
-    <text x="366" y="212" text-anchor="middle" font-size="15" fill="#424a53">changes saved as proof</text>
-
-    <rect x="492" y="120" width="216" height="130" rx="16" fill="#eef6ff" stroke="#2b5aa6" stroke-width="2"/>
-    <text x="600" y="158" text-anchor="middle" font-size="19" font-weight="700" fill="#1f2328">3 · Real tests run</text>
-    <text x="600" y="188" text-anchor="middle" font-size="15" fill="#424a53">passes only if its test</text>
-    <text x="600" y="212" text-anchor="middle" font-size="15" fill="#424a53">passes, unchanged</text>
-
-    <rect x="726" y="120" width="216" height="130" rx="16" fill="#f6f8fa" stroke="#d0d7de"/>
-    <text x="834" y="158" text-anchor="middle" font-size="19" font-weight="700" fill="#1f2328">4 · Evidence saved</text>
-    <text x="834" y="188" text-anchor="middle" font-size="15" fill="#424a53">mutations + receipts</text>
-    <text x="834" y="212" text-anchor="middle" font-size="15" fill="#424a53">kept for inspection</text>
-
-    <rect x="960" y="120" width="216" height="130" rx="16" fill="#f6f8fa" stroke="#d0d7de"/>
-    <text x="1068" y="158" text-anchor="middle" font-size="19" font-weight="700" fill="#1f2328">5 · Memory updated</text>
-    <text x="1068" y="188" text-anchor="middle" font-size="15" fill="#424a53">resume anytime</text>
-    <text x="1068" y="212" text-anchor="middle" font-size="15" fill="#424a53">even after closing LAIN</text>
+  <!-- connectors: down = calls (marching dashes), up = results -->
+  <g fill="none" stroke-width="2.5">
+    <path d="M208,330 H478" stroke="#57606a" marker-end="url(#arr)"/>
+    <path d="M540,382 L304,460" stroke="#57606a" stroke-dasharray="7 6" marker-end="url(#arr)">
+      <animate attributeName="stroke-dashoffset" values="0;-26" dur="1s" repeatCount="indefinite"/>
+    </path>
+    <path d="M330,462 L568,384" stroke="#57606a" stroke-dasharray="7 6" marker-end="url(#arr)">
+      <animate attributeName="stroke-dashoffset" values="0;-26" dur="1s" repeatCount="indefinite"/>
+    </path>
+    <path d="M600,382 V460" stroke="#b3261e" stroke-dasharray="7 6" marker-end="url(#arrR)">
+      <animate attributeName="stroke-dashoffset" values="0;-26" dur="1s" repeatCount="indefinite"/>
+    </path>
+    <path d="M634,460 V388" stroke="#57606a" stroke-dasharray="7 6" marker-end="url(#arr)">
+      <animate attributeName="stroke-dashoffset" values="0;-26" dur="1s" repeatCount="indefinite"/>
+    </path>
+    <path d="M660,382 L896,460" stroke="#57606a" stroke-dasharray="7 6" marker-end="url(#arr)">
+      <animate attributeName="stroke-dashoffset" values="0;-26" dur="1s" repeatCount="indefinite"/>
+    </path>
+    <path d="M872,460 L632,384" stroke="#57606a" stroke-dasharray="7 6" marker-end="url(#arr)">
+      <animate attributeName="stroke-dashoffset" values="0;-26" dur="1s" repeatCount="indefinite"/>
+    </path>
+  </g>
+  <g font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="13" fill="#59636e">
+    <text x="343" y="318" text-anchor="middle">prompt</text>
+    <text x="412" y="408" text-anchor="middle">calls tools</text>
+    <text x="462" y="434" text-anchor="middle">results</text>
+    <text x="594" y="428" text-anchor="end">run tests</text>
+    <text x="644" y="428">pass / fail</text>
+    <text x="788" y="408" text-anchor="middle">store + recall</text>
+    <text x="738" y="434" text-anchor="middle">context</text>
   </g>
 
-  <!-- travelling dot -->
-  <circle cx="132" cy="268" r="9" fill="#6e5494" stroke="#ffffff" stroke-width="3">
-    <animateMotion dur="8s" repeatCount="indefinite" path="M132,268 H1068"/>
-    <animate attributeName="opacity" values="1;1;0;0;1" keyTimes="0;0.93;0.97;0.99;1" dur="8s" repeatCount="indefinite"/>
+  <!-- boxes -->
+  <g font-family="DejaVu Sans, Helvetica, Arial, sans-serif">
+    <g>
+      <rect x="24" y="286" width="184" height="88" rx="14" fill="#f6f8fa" stroke="#d0d7de"/>
+      <text x="116" y="322" text-anchor="middle" font-size="20" font-weight="700" fill="#1f2328">You</text>
+      <text x="116" y="350" text-anchor="middle" font-size="15" fill="#424a53">task prompt</text>
+      <animate attributeName="opacity" values="0.55;1;0.55" keyTimes="0;0.5;1" dur="2s" begin="0s" repeatCount="indefinite"/>
+    </g>
+    <g>
+      <rect x="484" y="278" width="232" height="104" rx="16" fill="#eef6ff" stroke="#2b5aa6" stroke-width="2"/>
+      <text x="600" y="318" text-anchor="middle" font-size="21" font-weight="700" fill="#1f2328">LAIN Agent loop</text>
+      <text x="600" y="346" text-anchor="middle" font-size="15" fill="#424a53">thinks · calls tools · observes</text>
+      <text x="600" y="370" text-anchor="middle" font-size="15" fill="#424a53">until tests pass <tspan fill="#1e8449" font-weight="700">✓</tspan></text>
+      <animate attributeName="opacity" values="0.55;1;0.55" keyTimes="0;0.5;1" dur="2s" begin="2s" repeatCount="indefinite"/>
+    </g>
+    <g>
+      <rect x="60" y="466" width="300" height="104" rx="16" fill="#f6f8fa" stroke="#d0d7de"/>
+      <text x="210" y="502" text-anchor="middle" font-size="20" font-weight="700" fill="#1f2328">Tools act</text>
+      <text x="210" y="530" text-anchor="middle" font-size="15" fill="#424a53">read · edit · bash · web</text>
+      <text x="210" y="554" text-anchor="middle" font-size="15" fill="#424a53">results return to the agent</text>
+      <animate attributeName="opacity" values="0.55;1;0.55" keyTimes="0;0.5;1" dur="2s" begin="4s" repeatCount="indefinite"/>
+    </g>
+    <g>
+      <rect x="450" y="466" width="300" height="104" rx="16" fill="#eef6ff" stroke="#2b5aa6" stroke-width="2"/>
+      <text x="600" y="502" text-anchor="middle" font-size="20" font-weight="700" fill="#1f2328">Tests verify</text>
+      <text x="600" y="530" text-anchor="middle" font-size="15" fill="#424a53">real tests must pass, unchanged</text>
+      <text x="600" y="554" text-anchor="middle" font-size="15" fill="#b3261e">fail → fix and re-check</text>
+      <animate attributeName="opacity" values="0.55;1;0.55" keyTimes="0;0.5;1" dur="2s" begin="6s" repeatCount="indefinite"/>
+    </g>
+    <g>
+      <rect x="840" y="466" width="300" height="104" rx="16" fill="#f6f8fa" stroke="#d0d7de"/>
+      <text x="990" y="502" text-anchor="middle" font-size="20" font-weight="700" fill="#1f2328">Memory &amp; context</text>
+      <text x="990" y="530" text-anchor="middle" font-size="15" fill="#424a53">sessions · project memory</text>
+      <text x="990" y="554" text-anchor="middle" font-size="15" fill="#424a53">compaction + retrieval by id</text>
+      <animate attributeName="opacity" values="0.55;1;0.55" keyTimes="0;0.5;1" dur="2s" begin="8s" repeatCount="indefinite"/>
+    </g>
+  </g>
+
+  <!-- travelling dots: one full lap = user -> agent -> tools -> agent -> tests -> agent -> memory -> agent -> user -->
+  <circle cx="116" cy="330" r="9" fill="#6e5494" stroke="#ffffff" stroke-width="3">
+    <animateMotion dur="10s" repeatCount="indefinite" path="M116,330 L600,330 L210,518 L600,330 L600,518 L600,330 L990,518 L600,330 L116,330"/>
+    <animate attributeName="opacity" values="1;1;0;0;1" keyTimes="0;0.95;0.98;0.99;1" dur="10s" repeatCount="indefinite"/>
+  </circle>
+  <circle cx="600" cy="330" r="9" fill="#1f7a6d" stroke="#ffffff" stroke-width="3">
+    <animateMotion dur="10s" begin="-5s" repeatCount="indefinite" path="M116,330 L600,330 L210,518 L600,330 L600,518 L600,330 L990,518 L600,330 L116,330"/>
+    <animate attributeName="opacity" values="1;1;0;0;1" keyTimes="0;0.95;0.98;0.99;1" dur="10s" begin="-5s" repeatCount="indefinite"/>
   </circle>
 
-  <!-- sweep highlight -->
-  <rect x="24" y="120" width="44" height="130" rx="16" fill="#6e5494" opacity="0.06">
-    <animate attributeName="x" values="24;928;928;24" keyTimes="0;0.92;0.96;1" dur="8s" repeatCount="indefinite"/>
-    <animate attributeName="opacity" values="0.06;0.06;0;0;0.06" keyTimes="0;0.92;0.96;0.99;1" dur="8s" repeatCount="indefinite"/>
-  </rect>
-
-  <!-- fail loop -->
-  <path d="M600,250 V300 H366 V254" fill="none" stroke="#b3261e" stroke-width="2.5" stroke-dasharray="7 6">
-    <animate attributeName="stroke-dashoffset" values="0;-26" dur="1s" repeatCount="indefinite"/>
-  </path>
-  <path d="M358,266 L366,254 L374,266" fill="none" stroke="#b3261e" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
-  <text x="483" y="326" text-anchor="middle" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="15" fill="#b3261e">test fails? fix and re-check — never just declare success</text>
-
-  <text x="600" y="352" text-anchor="middle" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16" fill="#424a53">Why this is different from tools that only generate text:</text>
-
-  <!-- specialty pills -->
-  <g font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="15" font-weight="700" text-anchor="middle">
-    <rect x="24" y="380" width="176" height="58" rx="29" fill="#6e5494"/>
-    <text x="112" y="416" fill="#ffffff">Evidence, tested</text>
-    <rect x="212" y="380" width="176" height="58" rx="29" fill="#1f7a6d"/>
-    <text x="300" y="416" fill="#ffffff">Remembers work</text>
-    <rect x="400" y="380" width="176" height="58" rx="29" fill="#2b5aa6"/>
-    <text x="488" y="416" fill="#ffffff">One LAIN only</text>
-    <rect x="588" y="380" width="176" height="58" rx="29" fill="#b1651f"/>
-    <text x="676" y="416" fill="#ffffff">Every model, one list</text>
-    <rect x="776" y="380" width="176" height="58" rx="29" fill="#1f7a6d"/>
-    <text x="864" y="416" font-size="13" fill="#ffffff">Long context, kept usable</text>
-    <rect x="964" y="380" width="212" height="58" rx="29" fill="#6e5494"/>
-    <text x="1070" y="416" fill="#ffffff">Equal on both systems</text>
+  <!-- supervisor bar -->
+  <rect x="24" y="600" width="1152" height="48" rx="12" fill="#f6f8fa" stroke="#d0d7de"/>
+  <text x="600" y="631" text-anchor="middle" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="15" fill="#424a53">Supervisor keeps background work alive · sessions saved in ~/.lain — close LAIN and resume anytime</text>
   </g>
-
-  <text x="600" y="492" text-anchor="middle" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="15" fill="#59636e">Same core on Windows and Linux — only the platform artifacts differ.</text>
-  <text x="600" y="520" text-anchor="middle" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="15" fill="#59636e">Platform packages: lain-&lt;version&gt;-linux-x64.tar.gz · lain-&lt;version&gt;-win-x64.zip (npm run pack:all)</text>
 </svg>
