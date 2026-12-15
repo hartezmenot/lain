@@ -56,6 +56,29 @@ module.exports = async function () {
     assert.match(mc, /signal\.aborted/, 'refresh checks the signal between steps');
   });
 
+  await test('EXIT ABORT: a cancelled verification stores nothing, and partial counts as unverified', async () => {
+    // The live trap: Ctrl+C during the Agent test (now correctly cancellable) saved
+    // a 'partial' record; partial both failed the verified check AND suppressed the
+    // retest on the next pick — the model wedged unpickable on the old selection.
+    const la = require('../../src/localagent');
+    const src = read('localagent.js');
+    assert.match(src, /signal\.aborted\) return \{ ok: false, cancelled: true/, 'a cancelled run returns before storing');
+    const mc = require('../../src/modelcommand');
+    const rc = require('../../src/runtimeconnections');
+    const realCurrent = la.current; const realRowFor = rc.rowFor;
+    try {
+      rc.rowFor = () => ({ locality: 'local' });
+      la.current = () => ({ result: 'partial' });
+      assert.strictEqual(mc.localUnverified({}, 'strata/x'), true, 'partial re-runs the test on pick instead of refusing forever');
+      la.current = () => ({ result: 'verified' });
+      assert.strictEqual(mc.localUnverified({}, 'strata/x'), false, 'verified picks straight through');
+      la.current = () => null;
+      assert.strictEqual(mc.localUnverified({}, 'strata/x'), true, 'never-tested is unverified');
+      rc.rowFor = () => ({ locality: 'runtime' });
+      assert.strictEqual(mc.localUnverified({}, 'opencode/x'), false, 'non-local rows are not gated here');
+    } finally { la.current = realCurrent; rc.rowFor = realRowFor; }
+  });
+
   await test('EXIT ABORT: teardown steps are time-capped so exit always proceeds', async () => {
     const td = require('../../src/teardown');
     assert.strictEqual(typeof td.STEP_TIMEOUT_MS, 'number');

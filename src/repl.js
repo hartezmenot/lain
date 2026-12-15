@@ -163,7 +163,11 @@ async function start(app) {
   });
   input.on('interrupt', () => {
     // WORKING means a request or tool is genuinely in flight — an already aborted controller that is still unwinding does not count, so a second Ctrl+C…
-    const working = Boolean(app.abort && !app.abort.signal.aborted);
+    // A COMMAND IN FLIGHT counts too (the exitabort fix): during /model refresh there
+    // is no turn abort to cancel, and the first Ctrl+C must cancel the COMMAND —
+    // arming exit instead read as "Ctrl+C does nothing" for the whole sweep.
+    const working = Boolean(app._cmdAbort && !app._cmdAbort.signal.aborted)
+      || Boolean(app.abort && !app.abort.signal.aborted);
     const d = onInterrupt({ working, armedAt: app._exitArmedAt }, Date.now());
     if (d.action === 'cancel') {
       // SHOWN BEFORE THE UNWIND, not after it.
@@ -175,7 +179,7 @@ async function start(app) {
         app.ui.setInterrupting(true);
       }
       if (app._cmdAbort) app._cmdAbort.abort();
-      app.abort.abort();
+      if (app.abort) app.abort.abort();
       // THE LIVE ROW ALREADY SAYS THIS, AND KEEPS SAYING IT
       require('./ui/operation').say(app, 'Interrupted', 'warn');
       app.disarmExit();
