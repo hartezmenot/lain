@@ -16,9 +16,17 @@ Quota limits surface as honest tool errors, verbatim.
 
 Each run is `opencode run -m <model> --format json --archived …`, answers parsed
 from the JSON event stream. A call is capped at 110 s (LAIN's MCP client allows
-120 s) and output at 60k chars. Default model: `opencode/big-pickle`
+120 s) and output at 60k chars. Default model: `opencode-go/muse-ember-1.1-free`
 (override with the `model` argument or `OPENCODE_FREE_MODEL` env).
 Set `OPENCODE_BIN` if `opencode` is not on PATH for the spawned server.
+
+**Which free family?** Measured on a Go-active workspace (2026-12-16): the Zen
+free models (`opencode/*-free`, `big-pickle`) refuse with
+`FreeLimitGoActiveError` ("switch to an OpenCode Go model"), while the Go free
+models (`opencode-go/muse-ember-1.1-free`, `opencode-go/subq-savant-1.4-free`)
+answer on their own allowance — even with the paid Go monthly allowance
+exhausted. Hence the Go-free default. On a workspace without Go, set
+`OPENCODE_FREE_MODEL=opencode/big-pickle` (or pass `model` per call).
 
 ## Register it in LAIN
 
