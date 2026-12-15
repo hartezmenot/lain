@@ -123,6 +123,11 @@ async function run(app, modelId, { signal = null, cwd = process.cwd() } = {}) {
   } catch (e) {
     note('error', false, e.message);
   }
+  // A CANCELLED RUN STORES NOTHING: the probes that never ran would otherwise be
+  // saved as a 'partial' record — which then both fails the verified check AND
+  // suppresses the retest on the next pick, wedging the model unpickable forever
+  // (reported live: Ctrl+C during verification → permanently "stuck" on the old model).
+  if (signal && signal.aborted) return { ok: false, cancelled: true, probes, result: 'cancelled' };
   const pass = (id) => probes.some((p) => p.id === id && p.pass);
   const all = ['instruction', 'tool request', 'tool result', 'cancel', 'context'].every(pass);
   const result = all ? 'verified' : (pass('instruction') && pass('tool result') ? 'partial' : 'unsupported');
