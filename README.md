@@ -52,7 +52,28 @@ re-sends its instructions with every message.*
 chat, code, wc, bugfix, feature, refactor. A tick under a bar means that task
 passed. Shorter is faster.*
 
+![Pass rate versus average time per task](docs/media/bench-efficiency.svg)
+*The speed view of the same run: left is faster (fewer seconds per task), top is a
+higher pass rate. Hover a dot in the SVG for its exact numbers; the PNG is static.*
+
+![Cost per pass ranking](docs/media/bench-cost-pass.svg)
+*Fewest tokens per solved task first. Here it equals average cost per task,
+because every task passes.*
+
+![Average cost per task ranking](docs/media/bench-cost-task.svg)
+*Mean tokens per task, failed attempts included. In plain words: pi re-reads
+about 16 pages per task; Claude Code about 175 pages.*
+
+![Pass rate ranking](docs/media/bench-passrate.svg)
+*Quality: verifier passes ÷ scored tasks. All five tie at 100% (6/6) in this run.*
+
+![Time per pass ranking](docs/media/bench-time.svg)
+*Wall time per solved task, fastest first.*
+
 [Same charts as PNG](docs/media/bench-cli.png) · [Bars as PNG](docs/media/bench-cli-bars.png) ·
+[Efficiency as PNG](docs/media/bench-efficiency.png) · [Cost per pass as PNG](docs/media/bench-cost-pass.png) ·
+[Cost per task as PNG](docs/media/bench-cost-task.png) · [Pass rate as PNG](docs/media/bench-passrate.png) ·
+[Time per pass as PNG](docs/media/bench-time.png) ·
 [Full test details](docs/BENCHMARKS-CLI.md)
 
 - All five CLIs pass all six tasks on this local model — the separation is cost and time, not pass rate.

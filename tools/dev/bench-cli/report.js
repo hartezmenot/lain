@@ -150,4 +150,109 @@ ${pts}
 `;
   fs.writeFileSync(svgOut, svg);
   console.log(`\nchart -> ${svgOut}`);
+
+  // ---- Companion charts (FrontierHarness set): ranked bars + pass-vs-time scatter ----
+  const outPath = (name) => (svgOut.includes('bench-cli.svg') ? svgOut.replace('bench-cli.svg', name) : svgOut.replace(/\.svg$/, `-${name}`));
+  const colorOf = (r) => colors[table.indexOf(r) % colors.length];
+  function rankedBars(file, title, subtitle, sortedRows, valueOf, displayOf, note) {
+    const BW = 980, rowH = 58, top = 118, BH = top + sortedRows.length * rowH + 64;
+    const maxV = Math.max(...sortedRows.map(valueOf), 1);
+    const bx = 210, bw = 620;
+    const rowsSvg = sortedRows.map((r, i) => {
+      const y = top + i * rowH;
+      const w = Math.max(3, (valueOf(r) / maxV) * bw);
+      return `  <text x="${bx - 14}" y="${y + 30}" text-anchor="end" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16" fill="#1f2328">${String(i + 1).padStart(2, '0')} ${r.cli}</text>\n  <rect class="bar" x="${bx}" y="${y}" width="${w.toFixed(1)}" height="34" rx="6" fill="${colorOf(r)}"><title>${r.cli}: ${displayOf(r)}</title></rect>\n  <text x="${(bx + w + 12).toFixed(1)}" y="${y + 24}" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16" font-weight="700" fill="#1f2328">${displayOf(r)}</text>`;
+    }).join('\n');
+    const svg2 = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${BW} ${BH}" width="${BW}" height="${BH}" role="img" aria-label="${title}">
+  <rect x="0" y="0" width="${BW}" height="${BH}" fill="#ffffff"/>
+  <text x="36" y="40" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="26" font-weight="700" fill="#1f2328">${title}</text>
+  <text x="36" y="66" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="14" fill="#59636e">${subtitle}</text>
+  <style>
+    .bar { transition: opacity .15s ease; }
+    .bar:hover { opacity: .75; }
+  </style>
+${rowsSvg}
+  <text x="36" y="${BH - 18}" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="14" fill="#59636e">${note}</text>
+</svg>
+`;
+    fs.writeFileSync(outPath(file), svg2);
+    console.log(`chart -> ${outPath(file)}`);
+  }
+  rankedBars('bench-cost-pass.svg', 'Cost per pass',
+    'Fewest tokens per solved task first. Local model: cost is tokens, not dollars.',
+    byCostPass, (r) => r.tokensPerPass, (r) => (r.passes ? `${fmtTok(r.tokensPerPass)} tok` : '—'),
+    'In plain words: 1 token ≈ ¾ of a word; 70,069 tokens ≈ 175 pages (a novel) per pass.');
+  rankedBars('bench-cost-task.svg', 'Average cost per task',
+    'Mean tokens per task, failed attempts included. Same order as cost per pass here — every task passes.',
+    byCostTask, (r) => r.avgTokens, (r) => `${fmtTok(r.avgTokens)} tok`,
+    'In plain words: pi re-reads ≈16 pages per task; Claude Code ≈175 pages (a novel).');
+  rankedBars('bench-passrate.svg', 'Pass rate (quality)',
+    'Verifier passes ÷ scored tasks. Every CLI passes every task in this run, so the bars tie.',
+    byRate, (r) => r.rate * 100, (r) => `${Math.round(r.rate * 100)}% · ${r.passes}/${r.scored}`,
+    '6 tasks, 1 attempt each — coarse by design (FrontierHarness runs 4 attempts/task).');
+  rankedBars('bench-time.svg', 'Time per pass',
+    'Wall time per solved task, fastest first. Failed attempts would count in the total.',
+    bySpeed, (r) => r.secondsPerPass, (r) => fmtT(r.secondsPerPass),
+    'In plain words: pi finishes a task in ~18 seconds; Claude Code in ~94 seconds on this machine.');
+
+  // Efficiency scatter: pass rate vs average time per task (FrontierHarness /efficiency).
+  {
+    const EW = 980, EH = 560, EL = 90, ER = 40, ET = 132, EB = 90;
+    const maxS = Math.max(...table.map((r) => r.avgSeconds), 1) * 1.15;
+    const ex = (v) => EL + (v / maxS) * (EW - EL - ER);
+    const ey = (v) => EH - EB - v * (EH - ET - EB);
+    const esorted = [...table].sort((a, b) => a.avgSeconds - b.avgSeconds);
+    // Name-only labels here: four points cluster within ~130px on a linear time axis,
+    // so full-number labels collide at any placement. Hover carries the numbers.
+    const ePlace = {
+      pi: { dx: -16, dy: -18, anchor: 'end' },
+      lain: { dx: 16, dy: -18, anchor: 'start' },
+      codex: { dx: -16, dy: 36, anchor: 'end' },
+      opencode: { dx: 16, dy: 36, anchor: 'start' },
+      claude: { dx: -16, dy: -18, anchor: 'end' },
+    };
+    const epts = esorted.map((r, i) => {
+      const cx = ex(r.avgSeconds), cy = ey(r.rate);
+      const label = `${r.cli}`;
+      const pl = ePlace[r.cli] || place[Math.min(i, place.length - 1)];
+      const tip = `${r.cli}: ${Math.round(r.rate * 100)}% pass · ${fmtT(r.avgSeconds)}/task · ${fmtTok(r.avgTokens)} tok/task`;
+      const tx = Math.max(200, Math.min(EW - 200, cx));
+      const ty = r.rate > 0.9 ? cy + 66 : cy - 30;
+      return `  <g class="pt">\n  <circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="10" fill="${colorOf(r)}" stroke="#ffffff" stroke-width="2"/>\n  <text class="lab" x="${(cx + pl.dx).toFixed(1)}" y="${(cy + pl.dy).toFixed(1)}" text-anchor="${pl.anchor}" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="15" fill="#1f2328">${label}</text>\n  <text class="tip" x="${tx.toFixed(1)}" y="${ty.toFixed(1)}" text-anchor="middle" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="${colorOf(r)}">${tip}</text>\n  </g>`;
+    }).join('\n');
+    const elegend = table.map((r, i) => `  <circle cx="${EL + i * 170 + 7}" cy="92" r="7" fill="${colorOf(r)}" stroke="#ffffff" stroke-width="1.5"/>\n  <text x="${EL + i * 170 + 22}" y="97" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="15" fill="#1f2328">${r.cli}</text>`).join('\n');
+    const egrid = [0, 0.25, 0.5, 0.75, 1].map((f) => {
+      const gy = ey(f);
+      return `  <line x1="${EL}" y1="${gy.toFixed(1)}" x2="${EW - ER}" y2="${gy.toFixed(1)}" stroke="#d0d7de" stroke-width="1"/>\n  <text x="${EL - 12}" y="${(gy + 5).toFixed(1)}" text-anchor="end" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="14" fill="#59636e">${Math.round(f * 100)}%</text>`;
+    }).join('\n');
+    const eticks = [0, 25, 50, 75, 100].filter((v) => v <= maxS).map((v) => {
+      const txp = ex(v);
+      return `  <line x1="${txp.toFixed(1)}" y1="${ET}" x2="${txp.toFixed(1)}" y2="${EH - EB}" stroke="#eef1f4" stroke-width="1"/>\n  <text x="${txp.toFixed(1)}" y="${EH - EB + 24}" text-anchor="middle" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="13" fill="#59636e">${v}s</text>`;
+    }).join('\n');
+    const esvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${EW} ${EH}" width="${EW}" height="${EH}" role="img" aria-label="Pass rate versus average time per task">
+  <rect x="0" y="0" width="${EW}" height="${EH}" fill="#ffffff"/>
+  <text x="${EL}" y="38" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="24" font-weight="700" fill="#1f2328">Pass rate vs average time per task</text>
+  <text x="${EL}" y="62" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="14" fill="#59636e">Time is total wall time of scored attempts. Top-left is best. Hover a point for its numbers.</text>
+  <style>
+    .pt circle { transition: transform .15s ease; transform-box: fill-box; transform-origin: center; }
+    .pt:hover circle { transform: scale(1.45); }
+    .pt .lab { opacity: .78; transition: opacity .15s ease; }
+    .pt:hover .lab { opacity: 1; font-weight: 700; }
+    .pt .tip { opacity: 0; transition: opacity .15s ease; pointer-events: none; }
+    .pt:hover .tip { opacity: 1; }
+  </style>
+${elegend}
+${egrid}
+  <line x1="${EL}" y1="${ET}" x2="${EL}" y2="${EH - EB}" stroke="#57606a" stroke-width="1.5"/>
+  <line x1="${EL}" y1="${EH - EB}" x2="${EW - ER}" y2="${EH - EB}" stroke="#57606a" stroke-width="1.5"/>
+${eticks}
+${epts}
+  <text x="${(EL + EW - ER) / 2}" y="${EH - 28}" text-anchor="middle" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="15" fill="#1f2328">Average seconds per task</text>
+  <text x="26" y="${(ET + EH - EB) / 2}" text-anchor="middle" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="15" fill="#1f2328" transform="rotate(-90 26 ${(ET + EH - EB) / 2})">Pass rate</text>
+  <text x="${EL + 10}" y="${EH - EB - 14}" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="14" fill="#59636e">In plain words: pi finishes a task in ~18 seconds; Claude Code needs ~94 seconds.</text>
+</svg>
+`;
+    fs.writeFileSync(outPath('bench-efficiency.svg'), esvg);
+    console.log(`chart -> ${outPath('bench-efficiency.svg')}`);
+  }
 }

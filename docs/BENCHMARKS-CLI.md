@@ -103,6 +103,8 @@ the same shape as the FrontierHarness boards, at local scale and n=6 tasks, 1 at
 
 ### Cost per pass
 
+![Cost per pass ranking](media/bench-cost-pass.svg)
+
 | # | CLI | Tokens per pass |
 |---|---|---:|
 | 1 | pi | 6,303 |
@@ -112,6 +114,8 @@ the same shape as the FrontierHarness boards, at local scale and n=6 tasks, 1 at
 | 5 | claude | 70,069 |
 
 ### Average cost per task
+
+![Average cost per task ranking](media/bench-cost-task.svg)
 
 | # | CLI | Avg tokens/task | Cache hit |
 |---|---|---:|---:|
@@ -123,6 +127,8 @@ the same shape as the FrontierHarness boards, at local scale and n=6 tasks, 1 at
 
 ### Quality (pass rate)
 
+![Pass rate ranking](media/bench-passrate.svg)
+
 | # | CLI | Pass rate | Passed |
 |---|---|---:|---:|
 | 1 | pi | 100.0% | 6/6 |
@@ -132,6 +138,10 @@ the same shape as the FrontierHarness boards, at local scale and n=6 tasks, 1 at
 | 5 | claude | 100.0% | 6/6 |
 
 ### Speed
+
+![Pass rate versus average time per task (efficiency)](media/bench-efficiency.svg)
+
+![Time per pass ranking](media/bench-time.svg)
 
 | # | CLI | Time/pass | Avg time/task | Total |
 |---|---|---:|---:|---:|
