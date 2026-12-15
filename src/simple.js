@@ -19,6 +19,39 @@ function identify(app, text) {
   return { kind: first ? 'new' : 'continue', sameTask: !first, mode: null, modeReason: '', reason: 'simple', taskClass: null, aside: false };
 }
 
+/**
+ * FRESH-TASK PLAN RESET (reported live: a new prompt still showed — and was
+ * prompted with — the previous task's checklist until the model started the
+ * new plan and rewrote it).
+ *
+ * One task per session is the S1 shape, but a new instruction is a new task in
+ * the person's mind whether or not the session rotates. The old plan is
+ * ARCHIVED to planHistory (plancompose's pattern: superseded is not completed),
+ * never destroyed, and todos clear with it. Called only for human-originated
+ * submits (submit's sameTask unasserted); LAIN's own continuations keep the plan.
+ * Rotation when: the plan is finished (every step terminal — a completed
+ * checklist is never the next prompt's context), or task.classify (the ONE
+ * task-identity classifier, task.js) judges the prompt a NEW task — an explicit
+ * cancellation, or a long unrelated instruction superseding the active one.
+ * Short steers and restatements keep the plan, by the classifier's own doctrine.
+ */
+function freshTaskReset(session, text) {
+  if (!session) return null;
+  const plan = session.plan;
+  const steps = plan && Array.isArray(plan.steps) ? plan.steps : [];
+  const todos = Array.isArray(session.todos) ? session.todos : [];
+  if (!steps.length && !todos.length) return null;
+  const terminal = steps.length > 0 && steps.every((s) => ['done', 'failed', 'dropped'].includes(s.status));
+  let verdict = null;
+  try { verdict = require('./task').classify(text, { activeTask: session.task || null }); } catch { verdict = null; }
+  const superseded = Boolean(verdict && verdict.kind === require('./task').KIND.NEW);
+  if (!terminal && !superseded) return null;
+  if (plan) session.planHistory = (session.planHistory || []).concat(plan).slice(-5);
+  session.plan = null;
+  session.todos = [];
+  return { archived: steps.length || todos.length, reason: terminal ? 'complete' : 'new-task' };
+}
+
 /** The turn is over: the lifecycle only describes it, and the fact footer goes on the turn. */
 function settle(app, record = null) {
   const life = app.session && app.session.lifecycle;
@@ -52,4 +85,4 @@ function withSelection(app, text) {
   return `${text}\n\n<selection file="${c.file || ''}"${range}>\n${sel.text}\n</selection>`;
 }
 
-module.exports = { identify, settle, toolSetNote, withSelection };
+module.exports = { identify, settle, toolSetNote, withSelection, freshTaskReset };
