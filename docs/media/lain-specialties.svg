@@ -130,7 +130,7 @@
     <g>
       <rect x="600" y="450" width="270" height="130" rx="10" fill="#0d1117" stroke="#3fb950" stroke-width="1.5"/>
       <text x="620" y="486" font-size="17" font-weight="700" fill="#3fb950">AST + TESTS</text>
-      <text x="855" y="486" text-anchor="end" font-size="13" fill="#8b949e">codemodel · hashes</text>
+      <text x="855" y="486" text-anchor="end" font-size="13" fill="#8b949e">codemodel</text>
       <text x="620" y="518" font-size="14" fill="#c9d1d9">symbol scan · drift alarms</text>
       <circle cx="628" cy="548" r="6" fill="#3fb950"><animate attributeName="opacity" values="1;0.3;1" keyTimes="0;0.5;1" dur="1.8s" begin="0.6s" repeatCount="indefinite"/></circle>
       <text x="642" y="554" font-size="14" fill="#3fb950">drift checked</text>
