@@ -164,10 +164,6 @@
     <animateMotion dur="12s" begin="-6s" repeatCount="indefinite" path="M590,214 L590,396 L445,515 L590,396 L735,515 L590,396 L1025,515 L590,396 L590,634 L590,155"/>
     <animate attributeName="opacity" values="1;1;0;0;1" keyTimes="0;0.96;0.98;0.99;1" dur="12s" begin="-6s" repeatCount="indefinite"/>
   </circle>
-  <circle cx="870" cy="150" r="7" fill="#a371f7" stroke="#0b0e14" stroke-width="2">
-    <animateMotion dur="3s" repeatCount="indefinite" path="M870,150 L900,150 L900,180 L870,180 L870,150"/>
-  </circle>
-
   <!-- session log + cli line -->
   <g class="mono" font-size="13">
     <text x="36" y="700" fill="#8b949e">session log</text>
