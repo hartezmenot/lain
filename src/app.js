@@ -134,6 +134,10 @@ class App {
     // ONE WRITER PER SESSION, on EVERY path into a turn (typed, Harness, auto-resume, messaging): sessionlease.js.
     { const sh = require('./surfacehandoff'); if (!(await sh.claimWaiting(this))) { const why = sh.check(this).why || 'another surface holds this session'; try { this.render.notice('warn', why); } catch { /* no renderer */ } return { held: 'surface', why }; } }
     const verdict = require('./simple').identify(this, text);   // the message is the person's; nothing classifies it
+    // NEW-TASK PLAN RESET (simple.freshTaskReset): a human prompt that starts a new
+    // task must not inherit the previous task's checklist — shown by the UI and
+    // injected into this very prompt's live tail. LAIN-asserted continuations keep it.
+    if (!sameTask) { try { require('./simple').freshTaskReset(this.session, text); } catch { /* the turn stands */ } }
     if (this.ui.enabled && (!verdict.sameTask || !this.ui.startedAt)) this.ui.startedAt = Date.now();   // elapsed is the task's
     require('./ui/alert').cancelPendingWait(this); this.abort = new AbortController(); require('./admissiontrace').note(this, 'submit:begin', { from });  // order matters: ui/alert.js
     require('./turnauthority').begin(this);   // the runtime learns which process owns this turn
