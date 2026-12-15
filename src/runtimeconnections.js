@@ -61,7 +61,12 @@ function codexConnections() {
   try { recs = require('./accountinstances').records(); } catch { recs = []; }
   return recs.filter((r) => r.driver_id === 'codex' && r.signedIn !== false && Array.isArray(r.models) && r.models.length).map((r) => ({
     id: `runtime:codex:${r.id}`, provider: 'openai', runtime: 'codex', locality: 'runtime', instanceId: r.id,
-    models: r.models.map((m) => row(m.id, { label: m.label || m.id, roles: ['CHAT', 'BOT'], efforts: m.efforts || [], defaultEffort: m.defaultEffort || null })),
+    // AGENT only after the runtimeverify probe passes for this model (drivers/codexexec agent mode) — capabilities by execution, like Antigravity below.
+    models: r.models.map((m) => {
+      let verified = false;
+      try { const v = require('./runtimeverify').current('codex', m.id); verified = Boolean(v && v.agent && !v.stale); } catch { verified = false; }
+      return row(m.id, { label: m.label || m.id, roles: verified ? ['CHAT', 'BOT', 'AGENT'] : ['CHAT', 'BOT'], efforts: m.efforts || [], defaultEffort: m.defaultEffort || null });
+    }),
   }));
 }
 
