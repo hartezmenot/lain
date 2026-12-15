@@ -194,6 +194,7 @@ async function refresh(app, { family = null } = {}) {
       continue;
     }
     if (fam === 'claude') { try { await require('./runtimeadapters').report(app, 'claude-code', { refresh: true }); } catch (e) { notes.push(`Claude Code: ${e.message}`); } }
+    if (fam === 'opencode') { try { await require('./runtimeadapters').report(app, 'opencode', { refresh: true }); } catch (e) { notes.push(`OpenCode: ${e.message}`); } }
     const drivers = Object.entries(FAMILY_OF_DRIVER).filter(([, f]) => f === fam).map(([d]) => d);
     for (const v of ai.list(app).filter((x) => drivers.includes(x.driver_id))) {
       if (!enabled(v.id)) continue;

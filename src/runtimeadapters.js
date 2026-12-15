@@ -117,7 +117,10 @@ function servableModels(app, id) {
   // only after runtimeverify.js watched it do real work; a failed chat probe withdraws BOT/CHAT.
   const gated = id === 'opencode';
   const verified = tele.verified || {};
-  return (tele.models || []).map((m) => {
+  // LAIN'S OWN LOOPBACK PROVIDER, SEEN FROM INSIDE OPENCODE, IS NOT AN OPENCODE MODEL. Older telemetry
+  // cached it before this filter existed; drop it here so a stale cache cannot invent recursive models.
+  const models = (tele.models || []).filter((m) => !(id === 'opencode' && (m.provider === 'lain' || /^opencode\/lain\//i.test(String(m.id || '')))));
+  return models.map((m) => {
     const v = verified[m.id] && verified[m.id].version === (disc.version || null) ? verified[m.id] : null;
     return { ...m, verification: v, roles: (m.roles || []).filter((r) => {
       if (r === 'AGENT') return exec.agent.ok && (!gated || (v && v.agent === true));

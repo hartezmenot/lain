@@ -72,6 +72,7 @@ function parseModels(lines) {
   for (const raw of lines || []) {
     const line = stripAnsi(raw).trim();
     if (!/^[\w.-]+\/[\w./:@#-]+$/.test(line)) continue;
+    if (/^lain\//i.test(line)) continue;   // LAIN's own loopback provider seen from inside OpenCode
     if (seen.has(line)) continue;
     seen.add(line);
     let label = line;

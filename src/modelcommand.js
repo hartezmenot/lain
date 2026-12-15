@@ -125,8 +125,11 @@ async function pickCommand(app, { args = [], rest = '' } = {}, { C, config, refr
       app.render.write(r.ok ? C.dim(`  New sessions start with ${words0.slice(1).join(' ') || 'no model'} (${laneName}).\n`) : C.dim(`  ${r.why}\n`));
       return;
     }
-    const browseAll = words0[0] === 'all';
-    if (browseAll) { rest = words0.slice(1).join(' '); args = args.slice(1); }
+    // BARE `/model` IS THE WHOLE CATALOG. A provider-first slice made a terminal with a local
+    // default look as if Claude and OpenCode had no models at all; `/model <name>` still narrows
+    // by what is typed, and `/model all` remains an explicit spelling.
+    const browseAll = words0[0] === 'all' || !rest.trim();
+    if (browseAll) { rest = words0[0] === 'all' ? words0.slice(1).join(' ') : ''; args = args.slice(1); }
     const laneNow = intel.lane(app, app.session, laneName);
     // THE PROVIDER FAMILY'S MODELS (Phase 8.3) — every backing account's routes, never one account's slice.
     const famNow = !browseAll && laneNow.family ? require('./fabric/index').family(app, laneNow.family) : null;

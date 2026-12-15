@@ -25,8 +25,11 @@ function entitlement(id) {
   return { kind: 'configured', label: `configured in OpenCode (${prov})` };
 }
 
+/** A model served by LAIN's own loopback provider inside OpenCode is not an OpenCode model. */
+function lainLoop(id) { return /^lain\//i.test(String(id || '')); }
+
 function parseModels(lines) {
-  return lines.map((l) => l.trim()).filter((l) => /^[\w.-]+\/[\w./:#@-]+$/.test(l)).slice(0, 600).map((m) => row(m));
+  return lines.map((l) => l.trim()).filter((l) => /^[\w.-]+\/[\w./:#@-]+$/.test(l) && !lainLoop(l)).slice(0, 600).map((m) => row(m));
 }
 function row(m, extra = {}) {
   return { id: `${ID}/${m}`, upstream: m, label: `${extra.name && extra.name !== m.split('/').slice(1).join('/') ? `${extra.name} (${m})` : m} · OpenCode`, provider: m.split('/')[0], entitlement: entitlement(m), roles: ['CHAT', 'BOT', 'AGENT'], ...extra };
@@ -59,7 +62,10 @@ async function telemetry(app, { prev = null } = {}) {
   try {
     const s = await srv().ensure(bin);
     const dir = srv().scratchDir();
-    list = (await srv().models(s, dir)).map((m) => row(`${m.providerID}/${m.id}`, { name: m.name, tools: m.tools, vision: (m.input || []).includes('image') }));
+    list = (await srv().models(s, dir))
+      .map((m) => ({ raw: `${m.providerID}/${m.id}`, m }))
+      .filter((x) => !lainLoop(x.raw))
+      .map((x) => row(x.raw, { name: x.m.name, tools: x.m.tools, vision: (x.m.input || []).includes('image') }));
     const all = await srv().sessions(s, dir).catch(() => []);
     sessions = { count: all.length, recent: all.slice(0, 10) };
   } catch (e) { why = e.message; }
