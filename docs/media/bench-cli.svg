@@ -1,129 +1,65 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="980" height="560" viewBox="0 0 980 560" font-family="DejaVu Sans, sans-serif">
-<rect width="100%" height="100%" fill="#ffffff"/>
-<text x="490.0" y="34" font-size="21" font-weight="bold" text-anchor="middle" fill="#1a1a2e">Same Strata Qwen4-35B-A3B, five CLIs — wall time per task</text>
-<text x="490.0" y="58" font-size="13" text-anchor="middle" fill="#555">PolyStrata server on RX 5500 XT 8 GB (gfx1012) · UD-IQ2_XS · 32K context · lower is better</text>
-<line x1="70" y1="440" x2="950" y2="440" stroke="#e3e3ee" stroke-width="1"/>
-<text x="62" y="444" font-size="11" text-anchor="end" fill="#888">0s</text>
-<line x1="70" y1="352" x2="950" y2="352" stroke="#e3e3ee" stroke-width="1"/>
-<text x="62" y="356" font-size="11" text-anchor="end" fill="#888">30s</text>
-<line x1="70" y1="265" x2="950" y2="265" stroke="#e3e3ee" stroke-width="1"/>
-<text x="62" y="269" font-size="11" text-anchor="end" fill="#888">59s</text>
-<line x1="70" y1="178" x2="950" y2="178" stroke="#e3e3ee" stroke-width="1"/>
-<text x="62" y="182" font-size="11" text-anchor="end" fill="#888">89s</text>
-<line x1="70" y1="90" x2="950" y2="90" stroke="#e3e3ee" stroke-width="1"/>
-<text x="62" y="94" font-size="11" text-anchor="end" fill="#888">119s</text>
-<line x1="70" y1="440" x2="950" y2="440" stroke="#999" stroke-width="1.5"/>
-<rect x="88" y="398" width="21" height="42" fill="#4f8ff7" rx="3"/>
-<text x="98" y="393" font-size="11" text-anchor="middle" fill="#333">14s</text>
-<text x="98" y="456" font-size="13" text-anchor="middle" fill="#1e8449">✓</text>
-<rect x="112" y="387" width="21" height="53" fill="#4f8ff7" rx="3"/>
-<text x="122" y="382" font-size="11" text-anchor="middle" fill="#333">18s</text>
-<text x="122" y="456" font-size="13" text-anchor="middle" fill="#1e8449">✓</text>
-<rect x="136" y="365" width="21" height="75" fill="#4f8ff7" rx="3"/>
-<text x="146" y="360" font-size="11" text-anchor="middle" fill="#333">26s</text>
-<text x="146" y="456" font-size="13" text-anchor="middle" fill="#1e8449">✓</text>
-<rect x="160" y="282" width="21" height="158" fill="#4f8ff7" rx="3"/>
-<text x="170" y="277" font-size="11" text-anchor="middle" fill="#333">54s</text>
-<text x="170" y="456" font-size="13" text-anchor="middle" fill="#1e8449">✓</text>
-<rect x="184" y="316" width="21" height="124" fill="#4f8ff7" rx="3"/>
-<text x="194" y="311" font-size="11" text-anchor="middle" fill="#333">42s</text>
-<text x="194" y="456" font-size="13" text-anchor="middle" fill="#1e8449">✓</text>
-<rect x="208" y="321" width="21" height="119" fill="#4f8ff7" rx="3"/>
-<text x="218" y="316" font-size="11" text-anchor="middle" fill="#333">40s</text>
-<text x="218" y="456" font-size="13" text-anchor="middle" fill="#1e8449">✓</text>
-<text x="158" y="478" font-size="14" font-weight="bold" text-anchor="middle" fill="#1a1a2e">pi</text>
-<text x="158" y="496" font-size="10.5" text-anchor="middle" fill="#666">6/6 · 194s · 56 tok/s</text>
-<rect x="264" y="260" width="21" height="180" fill="#f7b731" rx="3"/>
-<text x="274" y="255" font-size="11" text-anchor="middle" fill="#333">61s</text>
-<text x="274" y="456" font-size="13" text-anchor="middle" fill="#1e8449">✓</text>
-<rect x="288" y="215" width="21" height="225" fill="#f7b731" rx="3"/>
-<text x="298" y="210" font-size="11" text-anchor="middle" fill="#333">76s</text>
-<text x="298" y="456" font-size="13" text-anchor="middle" fill="#1e8449">✓</text>
-<rect x="312" y="321" width="21" height="119" fill="#f7b731" rx="3"/>
-<text x="322" y="316" font-size="11" text-anchor="middle" fill="#333">40s</text>
-<text x="322" y="456" font-size="13" text-anchor="middle" fill="#1e8449">✓</text>
-<rect x="336" y="176" width="21" height="264" fill="#f7b731" rx="3"/>
-<text x="346" y="171" font-size="11" text-anchor="middle" fill="#333">90s</text>
-<text x="346" y="456" font-size="13" text-anchor="middle" fill="#1e8449">✓</text>
-<rect x="360" y="280" width="21" height="160" fill="#f7b731" rx="3"/>
-<text x="370" y="275" font-size="11" text-anchor="middle" fill="#333">54s</text>
-<text x="370" y="456" font-size="13" text-anchor="middle" fill="#1e8449">✓</text>
-<rect x="384" y="308" width="21" height="132" fill="#f7b731" rx="3"/>
-<text x="394" y="303" font-size="11" text-anchor="middle" fill="#333">45s</text>
-<text x="394" y="456" font-size="13" text-anchor="middle" fill="#1e8449">✓</text>
-<text x="334" y="478" font-size="14" font-weight="bold" text-anchor="middle" fill="#1a1a2e">OpenCode</text>
-<text x="334" y="496" font-size="10.5" text-anchor="middle" fill="#666">6/6 · 366s · 61 tok/s</text>
-<rect x="440" y="342" width="21" height="98" fill="#2ecc71" rx="3"/>
-<text x="450" y="337" font-size="11" text-anchor="middle" fill="#333">33s</text>
-<text x="450" y="456" font-size="13" text-anchor="middle" fill="#1e8449">✓</text>
-<rect x="464" y="363" width="21" height="77" fill="#2ecc71" rx="3"/>
-<text x="474" y="358" font-size="11" text-anchor="middle" fill="#333">26s</text>
-<text x="474" y="456" font-size="13" text-anchor="middle" fill="#1e8449">✓</text>
-<rect x="488" y="385" width="21" height="55" fill="#2ecc71" rx="3"/>
-<text x="498" y="380" font-size="11" text-anchor="middle" fill="#333">19s</text>
-<text x="498" y="456" font-size="13" text-anchor="middle" fill="#1e8449">✓</text>
-<rect x="512" y="368" width="21" height="72" fill="#2ecc71" rx="3"/>
-<text x="522" y="363" font-size="11" text-anchor="middle" fill="#333">24s</text>
-<text x="522" y="456" font-size="13" text-anchor="middle" fill="#1e8449">✓</text>
-<rect x="536" y="364" width="21" height="76" fill="#2ecc71" rx="3"/>
-<text x="546" y="359" font-size="11" text-anchor="middle" fill="#333">26s</text>
-<text x="546" y="456" font-size="13" text-anchor="middle" fill="#1e8449">✓</text>
-<rect x="560" y="347" width="21" height="93" fill="#2ecc71" rx="3"/>
-<text x="570" y="342" font-size="11" text-anchor="middle" fill="#333">32s</text>
-<text x="570" y="456" font-size="13" text-anchor="middle" fill="#1e8449">✓</text>
-<text x="510" y="478" font-size="14" font-weight="bold" text-anchor="middle" fill="#1a1a2e">LAIN (lain-cli)</text>
-<text x="510" y="496" font-size="10.5" text-anchor="middle" fill="#666">6/6 · 160s · 57 tok/s</text>
-<rect x="616" y="90" width="21" height="350" fill="#eb4d4b" rx="3"/>
-<text x="626" y="85" font-size="11" text-anchor="middle" fill="#333">119s</text>
-<text x="626" y="456" font-size="13" text-anchor="middle" fill="#1e8449">✓</text>
-<rect x="640" y="228" width="21" height="212" fill="#cccccc" opacity="0.55" rx="3"/>
-<text x="650" y="223" font-size="11" text-anchor="middle" fill="#333">72s</text>
-<text x="650" y="456" font-size="13" text-anchor="middle" fill="#c0392b">✗</text>
-<rect x="664" y="219" width="21" height="221" fill="#eb4d4b" rx="3"/>
-<text x="674" y="214" font-size="11" text-anchor="middle" fill="#333">75s</text>
-<text x="674" y="456" font-size="13" text-anchor="middle" fill="#1e8449">✓</text>
-<rect x="688" y="199" width="21" height="241" fill="#eb4d4b" rx="3"/>
-<text x="698" y="194" font-size="11" text-anchor="middle" fill="#333">82s</text>
-<text x="698" y="456" font-size="13" text-anchor="middle" fill="#1e8449">✓</text>
-<rect x="712" y="192" width="21" height="248" fill="#eb4d4b" rx="3"/>
-<text x="722" y="187" font-size="11" text-anchor="middle" fill="#333">84s</text>
-<text x="722" y="456" font-size="13" text-anchor="middle" fill="#1e8449">✓</text>
-<rect x="736" y="186" width="21" height="254" fill="#eb4d4b" rx="3"/>
-<text x="746" y="181" font-size="11" text-anchor="middle" fill="#333">86s</text>
-<text x="746" y="456" font-size="13" text-anchor="middle" fill="#1e8449">✓</text>
-<text x="686" y="478" font-size="14" font-weight="bold" text-anchor="middle" fill="#1a1a2e">Claude Code</text>
-<text x="686" y="496" font-size="10.5" text-anchor="middle" fill="#666">5/6 · 517s · 52 tok/s</text>
-<rect x="792" y="257" width="21" height="183" fill="#e67e22" rx="3"/>
-<text x="802" y="252" font-size="11" text-anchor="middle" fill="#333">62s</text>
-<text x="802" y="456" font-size="13" text-anchor="middle" fill="#1e8449">✓</text>
-<rect x="816" y="396" width="21" height="44" fill="#e67e22" rx="3"/>
-<text x="826" y="391" font-size="11" text-anchor="middle" fill="#333">15s</text>
-<text x="826" y="456" font-size="13" text-anchor="middle" fill="#1e8449">✓</text>
-<rect x="840" y="414" width="21" height="26" fill="#e67e22" rx="3"/>
-<text x="850" y="409" font-size="11" text-anchor="middle" fill="#333">9s</text>
-<text x="850" y="456" font-size="13" text-anchor="middle" fill="#1e8449">✓</text>
-<rect x="864" y="384" width="21" height="56" fill="#e67e22" rx="3"/>
-<text x="874" y="379" font-size="11" text-anchor="middle" fill="#333">19s</text>
-<text x="874" y="456" font-size="13" text-anchor="middle" fill="#1e8449">✓</text>
-<rect x="888" y="373" width="21" height="67" fill="#e67e22" rx="3"/>
-<text x="898" y="368" font-size="11" text-anchor="middle" fill="#333">23s</text>
-<text x="898" y="456" font-size="13" text-anchor="middle" fill="#1e8449">✓</text>
-<rect x="912" y="377" width="21" height="63" fill="#e67e22" rx="3"/>
-<text x="922" y="372" font-size="11" text-anchor="middle" fill="#333">21s</text>
-<text x="922" y="456" font-size="13" text-anchor="middle" fill="#1e8449">✓</text>
-<text x="862" y="478" font-size="14" font-weight="bold" text-anchor="middle" fill="#1a1a2e">Codex</text>
-<text x="862" y="496" font-size="10.5" text-anchor="middle" fill="#666">6/6 · 149s · 54 tok/s</text>
-<rect x="70" y="522" width="14" height="14" fill="#888" rx="2"/>
-<text x="90" y="534" font-size="12" fill="#333">chat</text>
-<rect x="208" y="522" width="14" height="14" fill="#888" rx="2"/>
-<text x="228" y="534" font-size="12" fill="#333">code</text>
-<rect x="346" y="522" width="14" height="14" fill="#888" rx="2"/>
-<text x="366" y="534" font-size="12" fill="#333">wc tool</text>
-<rect x="484" y="522" width="14" height="14" fill="#888" rx="2"/>
-<text x="504" y="534" font-size="12" fill="#333">bugfix</text>
-<rect x="622" y="522" width="14" height="14" fill="#888" rx="2"/>
-<text x="642" y="534" font-size="12" fill="#333">feature</text>
-<rect x="760" y="522" width="14" height="14" fill="#888" rx="2"/>
-<text x="780" y="534" font-size="12" fill="#333">refactor</text>
-<text x="950" y="552" font-size="11" text-anchor="end" fill="#888">grey = failed / timed out</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 560" width="980" height="560" role="img" aria-label="Pass rate versus average tokens per task">
+  <rect x="0" y="0" width="980" height="560" fill="#ffffff"/>
+  <text x="90" y="38" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="24" font-weight="700" fill="#1f2328">Pass rate vs average cost per task</text>
+  <text x="90" y="62" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="14" fill="#59636e">Local model: cost is tokens (prompt + completion), failed attempts included. Cost axis logarithmic. Top-left is best. Hover a point for its numbers.</text>
+  <style>
+    .pt circle { transition: transform .15s ease; transform-box: fill-box; transform-origin: center; }
+    .pt:hover circle { transform: scale(1.45); }
+    .pt .lab { opacity: .78; transition: opacity .15s ease; }
+    .pt:hover .lab { opacity: 1; font-weight: 700; }
+    .pt .tip { opacity: 0; transition: opacity .15s ease; pointer-events: none; }
+    .pt:hover .tip { opacity: 1; }
+  </style>
+  <circle cx="97" cy="92" r="7" fill="#6e5494" stroke="#ffffff" stroke-width="1.5"/>
+  <text x="112" y="97" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="15" fill="#1f2328">pi</text>
+  <circle cx="267" cy="92" r="7" fill="#1f7a6d" stroke="#ffffff" stroke-width="1.5"/>
+  <text x="282" y="97" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="15" fill="#1f2328">opencode</text>
+  <circle cx="437" cy="92" r="7" fill="#b1651f" stroke="#ffffff" stroke-width="1.5"/>
+  <text x="452" y="97" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="15" fill="#1f2328">lain</text>
+  <circle cx="607" cy="92" r="7" fill="#2b5aa6" stroke="#ffffff" stroke-width="1.5"/>
+  <text x="622" y="97" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="15" fill="#1f2328">claude</text>
+  <circle cx="777" cy="92" r="7" fill="#8a3324" stroke="#ffffff" stroke-width="1.5"/>
+  <text x="792" y="97" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="15" fill="#1f2328">codex</text>
+  <line x1="90" y1="470.0" x2="940" y2="470.0" stroke="#d0d7de" stroke-width="1"/>
+  <text x="78" y="475.0" text-anchor="end" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="14" fill="#59636e">0%</text>
+  <line x1="90" y1="382.0" x2="940" y2="382.0" stroke="#d0d7de" stroke-width="1"/>
+  <text x="78" y="387.0" text-anchor="end" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="14" fill="#59636e">25%</text>
+  <line x1="90" y1="294.0" x2="940" y2="294.0" stroke="#d0d7de" stroke-width="1"/>
+  <text x="78" y="299.0" text-anchor="end" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="14" fill="#59636e">50%</text>
+  <line x1="90" y1="206.0" x2="940" y2="206.0" stroke="#d0d7de" stroke-width="1"/>
+  <text x="78" y="211.0" text-anchor="end" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="14" fill="#59636e">75%</text>
+  <line x1="90" y1="118.0" x2="940" y2="118.0" stroke="#d0d7de" stroke-width="1"/>
+  <text x="78" y="123.0" text-anchor="end" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="14" fill="#59636e">100%</text>
+  <line x1="90" y1="118" x2="90" y2="470" stroke="#57606a" stroke-width="1.5"/>
+  <line x1="90" y1="470" x2="940" y2="470" stroke="#57606a" stroke-width="1.5"/>
+  <line x1="300.0" y1="118" x2="300.0" y2="470" stroke="#eef1f4" stroke-width="1"/>
+  <text x="300.0" y="494" text-anchor="middle" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="13" fill="#59636e">10k</text>
+  <line x1="512.6" y1="118" x2="512.6" y2="470" stroke="#eef1f4" stroke-width="1"/>
+  <text x="512.6" y="494" text-anchor="middle" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="13" fill="#59636e">20k</text>
+  <line x1="725.2" y1="118" x2="725.2" y2="470" stroke="#eef1f4" stroke-width="1"/>
+  <text x="725.2" y="494" text-anchor="middle" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="13" fill="#59636e">40k</text>
+  <line x1="937.8" y1="118" x2="937.8" y2="470" stroke="#eef1f4" stroke-width="1"/>
+  <text x="937.8" y="494" text-anchor="middle" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="13" fill="#59636e">80k</text>
+  <g class="pt">
+  <circle cx="158.4" cy="118.0" r="10" fill="#6e5494" stroke="#ffffff" stroke-width="2"/>
+  <text class="tip" x="200.0" y="162.0" text-anchor="middle" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#6e5494">pi: 100% pass · 6,303 tok/task · 6,303 tok/pass · 18s/pass</text>
+  </g>
+  <g class="pt">
+  <circle cx="499.9" cy="118.0" r="10" fill="#b1651f" stroke="#ffffff" stroke-width="2"/>
+  <text class="tip" x="499.9" y="162.0" text-anchor="middle" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#b1651f">lain: 100% pass · 19,190 tok/task · 19,190 tok/pass · 27s/pass</text>
+  </g>
+  <g class="pt">
+  <circle cx="668.9" cy="118.0" r="10" fill="#8a3324" stroke="#ffffff" stroke-width="2"/>
+  <text class="tip" x="668.9" y="162.0" text-anchor="middle" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#8a3324">codex: 100% pass · 33,293 tok/task · 33,293 tok/pass · 31s/pass</text>
+  </g>
+  <g class="pt">
+  <circle cx="676.9" cy="118.0" r="10" fill="#1f7a6d" stroke="#ffffff" stroke-width="2"/>
+  <text class="tip" x="676.9" y="162.0" text-anchor="middle" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#1f7a6d">opencode: 100% pass · 34,173 tok/task · 34,173 tok/pass · 34s/pass</text>
+  </g>
+  <g class="pt">
+  <circle cx="897.1" cy="118.0" r="10" fill="#2b5aa6" stroke="#ffffff" stroke-width="2"/>
+  <text class="tip" x="780.0" y="162.0" text-anchor="middle" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#2b5aa6">claude: 100% pass · 70,069 tok/task · 70,069 tok/pass · 94s/pass</text>
+  </g>
+  <text x="515" y="532" text-anchor="middle" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="15" fill="#1f2328">Average tokens per task</text>
+  <text x="26" y="294" text-anchor="middle" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="15" fill="#1f2328" transform="rotate(-90 26 294)">Pass rate</text>
 </svg>

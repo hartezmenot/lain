@@ -37,13 +37,13 @@ This is the same idea as the [AIMultiple A-CODE-CLI benchmark](https://aimultipl
 and the [TensorLake harness benchmark](https://tensorlake.ai/blog/best-ai-coding-agents-2026):
 same model, same tasks, only the tool changes.
 
-![Chart: time for each task, for each tool](docs/media/bench-cli.png)
+![Chart: pass rate versus average cost per task, hover a point in the SVG for its numbers](docs/media/bench-cli.svg)
 
-[Same chart as SVG (vector)](docs/media/bench-cli.svg) ·
+[Same chart as PNG](docs/media/bench-cli.png) ·
 [Full test details](docs/BENCHMARKS-CLI.md)
 
-- Fastest here: Codex (149s total). LAIN used the fewest tokens (13K per task).
-- All tools write code at about the same speed (50–60 tokens/sec). The model is the same.
+- All five CLIs pass all six tasks on this local model — the separation is cost and time, not pass rate.
+- pi is cheapest and fastest (6,303 tokens/task, 18s/task). LAIN is second on both (19,190 tokens/task, 27s/task).
 - The big difference is the *start*: each tool sends its own instructions
   with every message. Small instructions = fast start. Big instructions = slow start.
 
