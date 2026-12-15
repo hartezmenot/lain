@@ -48,6 +48,10 @@ module.exports = async function () {
         const m = JSON.parse(st.text);
         assert.strictEqual(m.id, 7, 'the bridge echoes the page message id');
         assert.ok(m.body && typeof m.body === 'object', 'and carries the route body, like the pipe reply');
+        // THE SHIM'S openExternal HOST VERB: a real browser, with the address checked first.
+        const ext = await req(s.port, { method: 'POST', path: '/open-external', body: JSON.stringify({ url: 'file:///etc/passwd' }) });
+        assert.strictEqual(ext.code, 200);
+        assert.strictEqual(JSON.parse(ext.text).ok, false, 'only http(s) is opened');
         const nf = await req(s.port, { path: '/nope.js' });
         assert.strictEqual(nf.code, 404);
       } finally { await s.close(); }
