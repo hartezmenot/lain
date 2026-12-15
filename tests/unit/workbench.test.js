@@ -193,6 +193,68 @@ module.exports = async function () {
     } finally { delete process.env.LAIN_PROVIDER; delete process.env.LAIN_MOCK_SCRIPT; }
   });
 
+  await test('BATCH: kind selectable, prompt section rides the live tail only under BATCH', async () => {
+    const app = mk();
+    const sp = require('../../src/simpleprompt');
+    assert.strictEqual(sp.batchSection(app.session), '', 'no section under Normal');
+    const r = rs.request(app, 'batch');
+    assert.ok(r.ok, JSON.stringify(r));
+    assert.strictEqual(rs.get(app.session).kind, 'BATCH');
+    assert.strictEqual(rs.LABEL.BATCH, 'Batch');
+    const sec = sp.batchSection(app.session);
+    assert.match(sec, /READ only what this change needs/);
+    assert.match(sec, /todo_write/);
+    assert.match(sec, /STOP after the writes/);
+    assert.match(sec, /supervisor smoke-runs/);
+    assert.ok(sp.live(app.session, app).includes('Batch strategy'), 'the section is in the live tail');
+    rs.set(app.session, 'NORMAL');
+    assert.strictEqual(sp.batchSection(app.session), '', 'section gone again under Normal');
+  });
+
+  await test('BATCH SMOKE: pass closes the turn; failure flips to Normal with a small-step fix prompt', async () => {
+    const app = mk();
+    app.session.cwd = tmpdir('wb-batch-');
+    const smoke = require('../../src/batchsmoke');
+    const testing = require('../../src/testing');
+    const record = (extra = {}) => ({ turnId: 'tb', stopReason: 'end', mutations: [{ path: 'a.js' }, { path: 'b.js' }], usage: { inputTokens: 10, outputTokens: 5, requests: 1 }, errors: [], ...extra });
+    const tools = require('../../src/tools');
+    const realExecute = tools.execute;
+    try {
+      // No mutations → nothing ran.
+      assert.strictEqual((await smoke.run(app, record({ mutations: [] }))).ran, false);
+      // Passing suite.
+      tools.execute = async () => ({ output: 'ok', meta: { testState: testing.STATE.TESTS_PASSED, command: 'npm test' } });
+      let out = await smoke.run(app, record());
+      assert.deepStrictEqual([out.ran, out.ok, out.changed.length], [true, true, 2]);
+      // Failing suite → fix prompt names small steps and carries the output.
+      tools.execute = async () => ({ output: 'FAIL detail here', meta: { testState: testing.STATE.TESTS_FAILED, command: 'npm test' } });
+      out = await smoke.run(app, record());
+      assert.strictEqual(out.ok, false);
+      const fix = smoke.fixPrompt(out);
+      assert.match(fix, /SMALL steps/);
+      assert.match(fix, /FAIL detail here/);
+      // submitclose: fail flips BATCH → NORMAL and submits the fix turn.
+      rs.set(app.session, 'BATCH');
+      const submitted = [];
+      app.submit = async (text, opts) => { submitted.push({ text, opts }); return { fixTurn: true }; };
+      app.wantExit = false;
+      const rec = await require('../../src/submitclose').after(app, record(), 'do the batch');
+      assert.strictEqual(rs.get(app.session).kind, 'NORMAL', 'strategy flipped back to Normal');
+      assert.strictEqual(submitted.length, 1);
+      assert.strictEqual(submitted[0].opts.from, 'batch-fix');
+      assert.match(submitted[0].text, /SMALL steps/);
+      assert.strictEqual(rec.fixTurn, true);
+      // Pass path: no flip, no extra turn.
+      tools.execute = async () => ({ output: 'ok', meta: { testState: testing.STATE.TESTS_PASSED, command: 'npm test' } });
+      rs.set(app.session, 'BATCH');
+      submitted.length = 0;
+      const rec2 = await require('../../src/submitclose').after(app, record(), 'do the batch');
+      assert.strictEqual(rs.get(app.session).kind, 'BATCH', 'still Batch after a passing smoke');
+      assert.strictEqual(submitted.length, 0, 'no fix turn submitted');
+      assert.ok(rec2 && rec2.batchSmoked, 'the record carries the smoke');
+    } finally { tools.execute = realExecute; }
+  });
+
   await test('PERSISTENCE: strategy, steers, findings and phases survive save and resume', async () => {
     const app = mk();
     rs.set(app.session, 'PHASED', 'EVERY_3');

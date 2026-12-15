@@ -55,6 +55,28 @@ async function after(app, record, text) {
     return await require('./ratelimit').handle(app, record, text);
   }
 
+  // BATCH SMOKE (batchsmoke.js): a Batch-strategy turn that wrote files is smoke-run
+  // by the supervisor HERE, at the checkpoint — the model stopped after write-all.
+  // Pass closes the turn; fail flips back to Normal and the Agent gets the failure
+  // for small-step fixing. A blocked/errored smoke counts as fail-to-normal: small
+  // steps with the output in context is still the right next move.
+  if (!app.wantExit && !record.providerFailure && record.stopReason !== 'aborted' && !record.batchSmoked) {
+    try {
+      const rs = require('./runstrategy');
+      if (rs.get(app.session).kind === 'BATCH') {
+        record.batchSmoked = true;
+        const smoke = await require('./batchsmoke').run(app, record);
+        if (smoke.ran && smoke.ok) {
+          app.render.notice('info', `Batch smoke passed${smoke.command ? ` (${smoke.command})` : ''} — ${smoke.changed.length} file(s) written`);
+        } else if (smoke.ran) {
+          rs.set(app.session, 'NORMAL');
+          app.render.notice('warn', `Batch smoke failed (${smoke.state}) — back to Normal for small-step fixes`);
+          return await app.submit(require('./batchsmoke').fixPrompt(smoke), { sameTask: true, from: 'batch-fix' });
+        }
+      }
+    } catch { /* the turn stands without the smoke */ }
+  }
+
   // AND IF NOBODY IS LOOKING, SAY SO
   require('./notify').turnEnded(app, record);
   return record;

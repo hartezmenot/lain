@@ -1,6 +1,6 @@
 {
   "name": "lain",
-  "version": "0.2.8",
+  "version": "0.2.9",
   "description": "LAIN — an evidence-driven coding agent for the terminal and the desktop. The model decides; LAIN executes, observes, verifies and keeps the receipts.",
   "license": "MIT",
   "bin": {
@@ -28,6 +28,7 @@
     "distribution/",
     "harness/",
     "native/pty.cs",
+    "tools/opencode-mcp/",
     "README.md",
     "docs/HARNESS.md",
     "docs/COWORK.md",
