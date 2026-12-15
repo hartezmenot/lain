@@ -266,9 +266,16 @@ class Session {
     const last = this.messages.length - 1;
     const frontier = Math.max(1, last - keepRecent + 1);   // index 0 is the objective
     let elided = 0;
+    // SENT HISTORY IS IMMUTABLE: a message already transmitted on this route (contextfit
+    // noteSent) is never rewritten here — mutating it would change every later wire and
+    // break the server's prefix cache at exactly that point, forcing a full re-prefill
+    // every turn. Elision applies to unsent results; folding (below) remains the escape
+    // hatch when sent history alone exceeds the budget, at the price of one prefix reset.
+    const sent = (this._wireSent && this._wireSent.set) || null;
 
     for (let i = 1; i < frontier; i++) {
       const m = this.messages[i];
+      if (sent && sent.has(m)) continue;
       // 'stub' is final. 'truncated' is NOT: a result kept in part because it was the live one becomes an ordinary old result once the work moves on, and…
       if (m && m.role === 'assistant') elided += msgfold.elideArguments(m);
       if (!m || m.elided === 'stub') continue;
@@ -308,7 +315,7 @@ class Session {
     if (budgetChars > 0 && this.contextChars() > budgetChars) {
       for (let i = frontier; i <= last && this.contextChars() > budgetChars; i++) {
         const m = this.messages[i];
-        if (!m || m.elided === 'stub' || m.role !== 'tool') continue;
+        if (!m || m.elided === 'stub' || m.role !== 'tool' || (sent && sent.has(m))) continue;
         const body = String(m.content || '');
         if (body.length <= TOOL_STUB_MIN) continue;
         const tc = toolFor.get(String(m.tool_call_id));
