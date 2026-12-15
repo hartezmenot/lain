@@ -39,10 +39,12 @@ same model, same tasks, only the tool changes.
 
 ![Chart: pass rate versus average cost per task, hover a point in the SVG for its numbers](docs/media/bench-cli.svg)
 
-*How to read it: each dot is one CLI, coloured by the legend at the top.
-Left is cheaper (fewer tokens per task; the axis is logarithmic), top is a
-higher pass rate. Hover a dot in the SVG for its exact numbers; the PNG is
-static. All five CLIs pass every task here, so the ranking is cost and time.*
+*How to read it: each dot is one CLI, coloured by the legend at the top and
+labelled with its pass rate and tokens per task. Left is cheaper (the axis is
+logarithmic), top is a higher pass rate. Hover a dot in the SVG for its exact
+numbers; the PNG is static. All five CLIs pass every task here, so the ranking
+is cost and time. In plain words: a token is about ¾ of a word, and a tool
+re-sends its instructions with every message.*
 
 ![Bar chart: wall time per task for each CLI](docs/media/bench-cli-bars.svg)
 
@@ -68,8 +70,11 @@ passed. Shorter is faster.*
 
 *Cost per pass equals average cost per task here because every task passes.
 Local model, so cost is tokens, not dollars. One attempt per task.
-Each dot in the scatter is labelled with its pass rate and tokens per task;
-hover it in the SVG for tokens and time per pass.*
+In plain words (≈300 words per page): pi re-reads about 16 pages per task,
+LAIN about 48, Codex about 83, OpenCode about 85, and Claude Code about
+175 pages — a novel — for every single task. The server must read every
+token before it can answer (~200 tokens/second here), which is why the
+tools that re-read the most text are also the slowest.*
 
 ## Install
 
