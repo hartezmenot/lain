@@ -51,7 +51,14 @@ async function refreshModels(app, { family = null, C = null, write = null } = {}
   if (!lines.length) w(c.dim('  Up to date — no provider reported a new or removed model.\n'));
   for (const block of lines) for (const [i, l] of block.split('\n').entries()) w(i === 0 ? c.green(`  ${l}\n`) : (l.startsWith('-') ? c.yellow(`    ${l}\n`) : c.dim(`    ${l}\n`)));
   for (const n of r.notes || []) w(c.dim(`  ${n}\n`));
-  w(c.dim('  Nothing was selected for you: new models are available in /model.\n'));
+  // THE REFRESH IS NOT ONLY A CHANGELOG: say what is available now, so "up to date" never reads as "empty".
+  try {
+    const fams = require('./fabric/index').families(app).filter((f) => f.models.length);
+    if (fams.length) {
+      w(c.dim(`  Available now: ${fams.map((f) => `${f.label} ${f.models.length}`).join(' · ')}\n`));
+      w(c.dim('  /model all lists every provider; /model <name> filters. Nothing was selected for you.\n'));
+    }
+  } catch { /* the diff above still says what changed */ }
   return r;
 }
 

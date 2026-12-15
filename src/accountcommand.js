@@ -71,11 +71,20 @@ async function terminalAdd(app, args = [], { w = (s) => app.render.write(s), lan
   const restName = word && fam ? args.slice(1).join(' ').trim() : args.join(' ').trim();
   if (!fam && laneFamily) fam = familyOf(laneFamily);
   if (!fam && !word) {
-    const known = F.families(app).filter((f) => f.kind !== 'api');
-    if (known.length) w(C.dim(`  Choose a provider: ${known.map((f) => `/account add ${f.id}`).join(' · ')}\n`));
-    w(C.dim('  A subscription sign-in needs a provider LAIN can start itself: ' + Object.keys(SIGN_IN).join(', ') + '.\n'));
-    w(C.dim('  An API source: /api add <provider> (the key is entered masked here).\n'));
-    return { ok: false, why: 'name a provider' };
+    // IN A TUI, ASK — a command that only prints a command is the "useless information" problem.
+    const choices = Object.keys(SIGN_IN);
+    let picked = null;
+    if (app.ui && app.ui.enabled && typeof app.ui.askUser === 'function') {
+      try { picked = await app.ui.askUser({ question: 'Add which account?', options: choices, input: 'choice' }); } catch { picked = null; }
+    }
+    if (picked) { fam = familyOf(picked && (picked.value || picked.id || picked)); }
+    else {
+      const known = F.families(app).filter((f) => f.kind !== 'api');
+      if (known.length) w(C.dim(`  Choose a provider: ${known.map((f) => `/account add ${f.id}`).join(' · ')}\n`));
+      w(C.dim('  A subscription sign-in needs a provider LAIN can start itself: ' + choices.join(', ') + '.\n'));
+      w(C.dim('  An API source: /api add <provider> (the key is entered masked here).\n'));
+      return { ok: false, why: 'name a provider' };
+    }
   }
   if (!fam) { w(C.yellow(`  Unknown provider "${word}". /account add lists what LAIN can sign in.\n`)); return { ok: false, why: 'unknown provider' }; }
   if (fam.kind === 'api' || String(fam.id).startsWith('api:')) {
@@ -150,9 +159,10 @@ function register({ define }) {
       // THE FAMILY A VERB IS ABOUT: the lane's, or one named first ("/account codex pin 2").
       const famNamed = (word) => { const x = String(word || '').toLowerCase(); return x ? F.families(app).find((f) => f.id === x || f.label.toLowerCase() === x || f.label.toLowerCase().startsWith(x)) || null : null; };
       let fam = F.family(app, lane.family);
+      let famExplicit = false;
       let args = more;
       const named = famNamed(verb);
-      if (named && !['all', 'list', 'add', 'manage', 'use', 'refresh'].includes(verb)) { fam = named; const v2 = (more[0] || 'list').toLowerCase(); return runFor(v2, more.slice(1)); }
+      if (named && !['all', 'list', 'add', 'manage', 'use', 'refresh'].includes(verb)) { fam = named; famExplicit = true; const v2 = (more[0] || 'list').toLowerCase(); return runFor(v2, more.slice(1)); }
       return runFor(verb, args);
 
       // eslint-disable-next-line no-shadow -- the verb, once its family is known
@@ -230,8 +240,12 @@ function register({ define }) {
       }
 
       function list(all) {
-        const fams = all ? F.families(app).filter((f) => f.accounts.length || f.setup.length) : (fam ? [fam] : F.families(app).filter((f) => f.kind !== 'api' && (f.accounts.length || f.setup.length)));
-        if (!fams.length) { w('  No accounts yet. /account add opens the Model Dashboard.\n'); return undefined; }
+        // BARE `/account` IS THE WHOLE ACCOUNT PLANE, not just the lane's provider: a person managing
+        // accounts expects Claude, Codex, OpenCode and the rest in one answer. A NAMED provider
+        // (`/account codex`) still narrows it.
+        const every = F.families(app).filter((f) => f.accounts.length || f.setup.length);
+        const fams = all || !famExplicit ? every : (fam ? [fam] : every);
+        if (!fams.length) { w('  No accounts yet. /account add <provider> starts a sign-in; /api add <provider> enters a key.\n'); return undefined; }
         for (const f of fams) {
           w(`\n  ${f.label}\n`);
           w(`  Policy: ${f.policyLabel}${f.pinned ? ` — ${(f.accounts.find((x) => x.id === f.pinned) || {}).name || f.pinned}` : ''}\n`);

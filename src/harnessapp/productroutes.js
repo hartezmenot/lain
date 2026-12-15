@@ -54,9 +54,25 @@ const ROUTES = {
   'POST /api/controls/list': async () => ok({ controls: require('../remotecontrols').LIST.map(([name, desc]) => ({ name, desc })) }),
   'POST /api/controls/run': async (app, body = {}) => {
     const rc = require('../remotecontrols');
-    if (!rc.known(body.text)) return bad('not a LAIN control — /help lists them', 404);
-    const r = await rc.run(app, body.text, { surface: 'harness' });
-    return ok({ result: r, workbench: require('../supervision').state(app) });
+    if (rc.known(body.text)) {
+      const r = await rc.run(app, body.text, { surface: 'harness' });
+      return ok({ result: r, workbench: require('../supervision').state(app) });
+    }
+    // EVERY SLASH COMMAND THE TERMINAL HAS IS ALSO A COMMAND HERE. The small control list is
+    // what the composer advertises; it is not a second, smaller product.
+    const commands = require('../commands');
+    if (!commands.looksLikeCommand(body.text)) return bad('not a LAIN command — /help lists them', 404);
+    const text = String(body.text || '');
+    const had = app.render.write;
+    const out = [];
+    app.render.write = (s) => { out.push(String(s == null ? '' : s)); return true; };
+    try {
+      await commands.run(app, text);
+      const result = { ok: true, text: out.join('').replace(/\x1b\[[0-9;]*m/g, '') };
+      return ok({ result, workbench: require('../supervision').state(app) });
+    } catch (e) {
+      return bad((e && e.message) || String(e));
+    } finally { app.render.write = had; }
   },
 
   // ---- surface handoff -------------------------------------------------------
