@@ -74,11 +74,21 @@ function preview(text, width = ANCHOR_MAX) {
 function scrollAnchor(lines, scroll = 0, height = 0) {
   const rows = rowsIn(lines);
   if (!rows.length) return null;
-  const row = rows[rows.length - 1];
   // ALREADY IN VIEW: THERE IS NOTHING TO ANCHOR TO
   const rowsShown = Math.max(0, Math.floor(height));
   if (!rowsShown) return null;
-  if (row >= scroll && row < scroll + rowsShown) return null;
+  const top = Math.max(0, Number(scroll) || 0);
+  const bottom = top + rowsShown;
+  const newest = rows[rows.length - 1];
+  if (newest >= top && newest < bottom) return null;
+  // THE MESSAGE YOU SCROLLED PAST ABOVE THE VIEWPORT — the prompt this part
+  // of the conversation belongs to. The newest one is only the fallback when
+  // nothing is above the viewport yet.
+  let row = rows.filter((r) => r < top).pop();
+  if (row == null) {
+    row = rows[0];
+    if (row >= top && row < bottom) return null;
+  }
   const text = String((lines.userAt && lines.userAt[row]) || '').replace(/\s+/g, ' ').trim();
   if (!text) return null;
   const kind = label(text);
