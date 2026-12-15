@@ -88,9 +88,10 @@ function activity({ session, current = null, width = 80, transcript = null, live
 
   // THE PLAN, when there is one.
   if (plan && plan.steps.length) {
+    const checklist = require('./checklist');
     for (const st of plan.steps) {
       if (st.status === 'dropped') continue;
-      lines.push(`  ${MARK[st.status] || MARK.todo} ${clip(st.text, width - 6)}`);
+      lines.push('  ' + checklist.stepLine(st, { width: width - 2, live: false }));
     }
     lines.push('');
   }

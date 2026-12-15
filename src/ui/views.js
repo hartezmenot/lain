@@ -192,7 +192,7 @@ function planView({ plan, expanded = new Set(), width = 80, cursor = -1, evidenc
       || (detail && (Boolean(s.note) || (Array.isArray(s.files) && s.files.length)));
     const sel = s.n === cursor ? '❯' : ' ';
     // Just the mark and the text.
-    const paintMark = s.status === 'done' ? P.ok : s.status === 'active' ? P.info : P.meta;
+    const paintMark = s.status === 'done' ? P.ok : s.status === 'failed' ? P.bad : s.status === 'active' ? P.info : P.meta;
     const text = s.status === 'active' ? P.key(clip(s.text, width - 6)) : clip(s.text, width - 6);
     lines.push(`${sel} ${paintMark(MARK[s.status] || MARK.todo)} ${text}`);
 
@@ -214,7 +214,7 @@ function planView({ plan, expanded = new Set(), width = 80, cursor = -1, evidenc
         lines.push('');
       }
       lines.push('      Status');
-      lines.push(`        ${s.status === 'done' ? 'complete' : s.status === 'active' ? 'working' : 'not started'}`);
+      lines.push(`        ${s.status === 'done' ? 'complete' : s.status === 'failed' ? 'failed' : s.status === 'active' ? 'working' : 'not started'}`);
       lines.push('');
     }
   }

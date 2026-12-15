@@ -185,13 +185,14 @@ function renderSpecial(entries, i, out, width, P) {
   let j = i;
   while (j < entries.length && entries[j].kind === 'diff') j += 1;
   const block = entries.slice(i, j);
+  const lines = block.map((b) => String(b.full != null ? b.full : b.text || ''));
+  const rw = panes.rewrites(lines);
   // WIDE: side by side (old | new). Otherwise unified. Same hunks either way.
   if (width >= panes.SPLIT_MIN) {
-    const lines = block.map((b) => String(b.full != null ? b.full : b.text || ''));
     const visible = block.map((b) => Boolean(b.text) || b.full == null);
     for (const row of panes.diffSplit(lines, width - 3, visible)) out.push('   ' + row);
   } else {
-    for (const b of block) out.push(' ' + panes.diffRow(String(b.text || ''), Math.max(16, width - 1), P));
+    block.forEach((b, k) => out.push(' ' + panes.diffRow(String(b.text || ''), Math.max(16, width - 1), P, rw.has(k))));
   }
   return { next: j - 1, kind: 'diff' };
 }

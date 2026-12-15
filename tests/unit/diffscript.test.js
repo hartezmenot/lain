@@ -129,4 +129,49 @@ module.exports = async function () {
     const s = script.build('a\r\nb\r\nc', 'a\nb\nc');
     assert.strictEqual(s.hunks.length, 0, 'the same text with different line endings is the same text');
   });
+
+  await test('REWRITE: the same line with a small change is ONE rewrite, not an unrelated delete and add', () => {
+    const s = script.build('const value = 1;\nkeep me\n', 'const value = 2;\nkeep me\n');
+    const changed = s.rows.filter((r) => r.kind === 'removed' || r.kind === 'added');
+    assert.strictEqual(changed.length, 2, 'the pair is still both lines');
+    assert.ok(changed.every((r) => r.rewrite), 'and both halves know they are the same line rewritten');
+    assert.strictEqual(s.added, 1, 'the counts are unchanged — a rewrite is still a removal and an addition');
+    assert.strictEqual(s.removed, 1);
+  });
+
+  await test('REWRITE: unrelated text is NOT paired, however the run is shaped', () => {
+    const s = script.build('alpha bravo charlie delta\nkeep\n', 'zulu yankee xray whisky\nkeep\n');
+    const changed = s.rows.filter((r) => r.kind === 'removed' || r.kind === 'added');
+    assert.strictEqual(changed.length, 2);
+    assert.ok(changed.every((r) => !r.rewrite), 'different text stays a red row and a green row');
+
+    // A pure insertion has nothing to rewrite.
+    const ins = script.build('a\nb\n', 'a\nnew line\nb\n');
+    assert.ok(ins.rows.filter((r) => r.kind !== 'context' && r.kind !== 'gap').every((r) => !r.rewrite));
+  });
+
+  await test('REWRITE: an uneven run pairs each removal with its best unused addition', () => {
+    const ops = [
+      { op: 'del', text: 'the quick brown fox jumps' },
+      { op: 'del', text: 'over the lazy dog today' },
+      { op: 'add', text: 'the quick brown cat jumps' },
+    ];
+    script.pairRewrites(ops);
+    assert.strictEqual(ops[0].rewrite, true, 'the best match wins');
+    assert.strictEqual(ops[0].pair, 2);
+    assert.strictEqual(ops[2].rewrite, true);
+    assert.strictEqual(ops[1].rewrite, false, 'the unrelated removal is left alone');
+  });
+
+  await test('REWRITE: similarity is a shape, and a very short line must agree almost exactly', () => {
+    assert.strictEqual(script.similarity('const x = 1;', 'const x = 1;'), 1);
+    assert.ok(script.similarity('return foo(a, b);', 'return bar(a, b);') > 0.6);
+    assert.ok(script.similarity('alpha bravo charlie', 'zulu yankee xray') < 0.1, 'unrelated text shares almost nothing');
+    assert.ok(script.similarity('alpha bravo charlie', 'zulu yankee xray') < 0.6, 'and never clears the rewrite bar');
+    assert.strictEqual(script.similarity('', 'anything'), 0, 'nothing is not a rewrite of something');
+
+    const s = script.build('- a\n- b\n- c\n', '- a\n- x\n- c\n');
+    const changed = s.rows.filter((r) => r.kind === 'removed' || r.kind === 'added');
+    assert.ok(changed.every((r) => !r.rewrite), 'two characters are not enough evidence');
+  });
 };

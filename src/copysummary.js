@@ -85,7 +85,7 @@ function remaining(app) {
   const plan = app.session.plan;
   if (plan && Array.isArray(plan.steps)) {
     for (const s of plan.steps) {
-      if (s.status !== 'done' && s.status !== 'DONE') out.push(`[${s.status}] ${s.text}`);
+      if (s.status !== 'done' && s.status !== 'DONE' && s.status !== 'failed' && s.status !== 'dropped') out.push(`[${s.status}] ${s.text}`);
     }
   }
   if (app.pendingCompletion) out.push(String(app.pendingCompletion));

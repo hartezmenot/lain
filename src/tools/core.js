@@ -54,21 +54,73 @@ const tools = {
     mutates: false,
     schema: {
       name: 'todo_write',
-      description: 'Your checklist for work with several steps (optional — skip it for small tasks). Send the WHOLE list each time; the person sees it. Nothing checks it for you.',
+      description: 'Your live checklist for the work. Use it for every task that takes more than one step: send the WHOLE list at the start, then again whenever an item changes. Keep exactly one item in_progress; mark an item completed as soon as it is done, and failed if it failed (then add the fix as the next item). The person watches this list, with elapsed time, the current tool or shell and the file changes under the active item.',
       parameters: { type: 'object', properties: { todos: { type: 'array', items: { type: 'object', properties: {
-        content: { type: 'string' }, status: { type: 'string', enum: ['pending', 'in_progress', 'completed'] },
+        content: { type: 'string' }, status: { type: 'string', enum: ['pending', 'in_progress', 'completed', 'failed'] },
       }, required: ['content', 'status'] } } }, required: ['todos'] },
     },
     async run(input = {}, ctx) {
       const session = (ctx && ctx.session) || (ctx && ctx.app && ctx.app.session);
       if (!session) return { output: 'no session to keep a list in', isError: true };
       const { Plan, STATUS } = require('../plan');
+      const now = Date.now();
+      const iso = (ms) => new Date(ms).toISOString();
+      const norm = (t) => String(t || '').toLowerCase().replace(/\s+/g, ' ').trim();
+      const old = session.plan && Array.isArray(session.plan.steps) ? session.plan.steps.slice() : [];
+      const used = new Set();
       const todos = (Array.isArray(input.todos) ? input.todos : []).map((t) => ({ content: String((t && t.content) || '').trim().slice(0, 300), status: String((t && t.status) || 'pending') })).filter((t) => t.content).slice(0, 50);
       const plan = new Plan('');
-      plan.steps = todos.map((t, i) => ({ id: `td${i + 1}`, n: i + 1, text: t.content, status: t.status === 'completed' ? STATUS.DONE : t.status === 'in_progress' ? STATUS.ACTIVE : STATUS.TODO, note: '', completedAt: null, origin: 'model' }));
+      const statusOf = (raw) => {
+        const v = String(raw || 'pending').toLowerCase();
+        if (v === 'completed' || v === 'complete' || v === 'done') return STATUS.DONE;
+        if (v === 'in_progress' || v === 'in-progress' || v === 'active' || v === 'running') return STATUS.ACTIVE;
+        if (v === 'failed' || v === 'error' || v === 'blocked') return STATUS.FAILED;
+        return STATUS.TODO;
+      };
+      plan.steps = todos.map((t, i) => {
+        let prev = old.find((s) => !used.has(s) && norm(s.text) === norm(t.content));
+        if (!prev) prev = old.find((s) => !used.has(s) && norm(s.text).slice(0, 60) === norm(t.content).slice(0, 60));
+        if (prev) used.add(prev);
+        const status = statusOf(t.status);
+        const prevStatus = prev && prev.status;
+        let startedAt = prev && prev.startedAt ? prev.startedAt : null;
+        let completedAt = null;
+        let failedAt = null;
+        if (status === STATUS.ACTIVE) {
+          if (!startedAt || prevStatus === STATUS.DONE || prevStatus === STATUS.FAILED) startedAt = iso(now);
+        } else if (status === STATUS.DONE) {
+          if (prevStatus === STATUS.DONE && prev && prev.completedAt) completedAt = prev.completedAt;
+          else completedAt = iso(now);
+          if (!startedAt) startedAt = prev && prev.completedAt ? prev.completedAt : iso(now);
+        } else if (status === STATUS.FAILED) {
+          failedAt = prevStatus === STATUS.FAILED && prev && prev.failedAt ? prev.failedAt : iso(now);
+          if (!startedAt) startedAt = prev && prev.startedAt ? prev.startedAt : iso(now);
+        } else if (prevStatus === STATUS.DONE || prevStatus === STATUS.FAILED) {
+          // SENT BACK TO THE LIST AFTER IT ENDED: new work, new clock.
+          startedAt = null;
+        }
+        return {
+          id: prev && prev.id ? prev.id : `td${i + 1}`,
+          n: i + 1, text: t.content, status, note: '', startedAt, completedAt, failedAt, origin: 'model',
+        };
+      });
+      // ONE STEP IN HAND, the same invariant `Plan.from` keeps. A model that
+      // sends none (or several) still gets a checklist with one current row.
+      let current = false;
+      for (const s of plan.steps) {
+        if (s.status !== STATUS.ACTIVE) continue;
+        if (current) { s.status = STATUS.TODO; s.startedAt = null; }
+        else current = true;
+      }
+      if (!current) {
+        const first = plan.steps.find((s) => s.status === STATUS.TODO);
+        if (first) { first.status = STATUS.ACTIVE; first.startedAt = iso(now); }
+      }
       session.plan = plan;
-      session.todos = todos;
-      const done = todos.filter((t) => t.status === 'completed').length;
+      // THE PROMPT TAIL SPEAKS THE TOOL'S OWN WORDS, whatever aliases arrived.
+      const word = { [STATUS.DONE]: 'completed', [STATUS.ACTIVE]: 'in_progress', [STATUS.FAILED]: 'failed', [STATUS.TODO]: 'pending' };
+      session.todos = plan.steps.map((s) => ({ content: s.text, status: word[s.status], startedAt: s.startedAt, completedAt: s.completedAt, failedAt: s.failedAt }));
+      const done = todos.filter((t) => statusOf(t.status) === STATUS.DONE).length;
       return { output: `${todos.length} item(s), ${done} completed`, meta: { todos: todos.length, completed: done } };
     },
   },

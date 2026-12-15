@@ -69,6 +69,92 @@ function ops(a, b) {
   return head.concat(mid, tail);
 }
 
+
+/** CHARACTER BIGRAMS — the cheap shape of a line, for "same line, rewritten". */
+function bigrams(text) {
+  const s = String(text == null ? '' : text).trim();
+  const set = new Set();
+  for (let i = 0; i < s.length - 1; i++) set.add(s.slice(i, i + 2));
+  if (s.length === 1) set.add(s);
+  return set;
+}
+
+/** 1.0 for the same line, 0.0 for unrelated text. Dice over character bigrams. */
+function similarity(a, b) {
+  const x = String(a == null ? '' : a).trim();
+  const y = String(b == null ? '' : b).trim();
+  if (x === y) return 1;
+  if (!x || !y) return 0;
+  const short = Math.min(x.length, y.length);
+  const long = Math.max(x.length, y.length);
+  if (short / long < 0.45) return 0;
+  const A = bigrams(x);
+  const B = bigrams(y);
+  if (!A.size || !B.size) return 0;
+  let both = 0;
+  for (const g of A) if (B.has(g)) both += 1;
+  return (2 * both) / (A.size + B.size);
+}
+
+/** A short line needs to agree almost exactly before it is called a rewrite. */
+function rewriteBar(a, b) {
+  const short = Math.min(String(a == null ? '' : a).trim().length, String(b == null ? '' : b).trim().length);
+  return short < 6 ? 0.8 : 0.6;
+}
+
+/** Pair removals with the additions that are the same lines rewritten. */
+function pairRewrites(list) {
+  const ops = Array.isArray(list) ? list : [];
+  for (const o of ops) { o.rewrite = false; o.pair = null; }
+  let i = 0;
+  while (i < ops.length) {
+    if (!ops[i] || ops[i].op === 'eq') { i += 1; continue; }
+    let j = i;
+    const dels = [];
+    const adds = [];
+    while (j < ops.length && ops[j] && ops[j].op !== 'eq') {
+      if (ops[j].op === 'del') dels.push(j);
+      else if (ops[j].op === 'add') adds.push(j);
+      j += 1;
+    }
+    if (dels.length && adds.length) {
+      const mark = (d, a) => {
+        ops[d].rewrite = true;
+        ops[a].rewrite = true;
+        ops[d].pair = a;
+        ops[a].pair = d;
+      };
+      // THE COMMON CASE is one removed line and one added line, in order. A run
+      // too large to compare every pair falls back to that same order, so a
+      // regenerated file can never stall the diff on its own size.
+      const byOrder = dels.length === adds.length || dels.length * adds.length > 400;
+      if (byOrder) {
+        for (let k = 0; k < dels.length; k++) {
+          const d = dels[k];
+          const a = adds[k];
+          if (a != null && similarity(ops[d].text, ops[a].text) >= rewriteBar(ops[d].text, ops[a].text)) mark(d, a);
+        }
+      } else {
+        // UNEVEN RUN: match each removal to its best unused addition.
+        const used = new Set();
+        for (let k = 0; k < dels.length; k++) {
+          const d = dels[k];
+          let best = -1;
+          let score = 0;
+          for (const a of adds) {
+            if (used.has(a)) continue;
+            const s = similarity(ops[d].text, ops[a].text);
+            if (s > score) { score = s; best = a; }
+          }
+          if (best >= 0 && score >= rewriteBar(ops[d].text, ops[best].text)) { used.add(best); mark(d, best); }
+        }
+      }
+    }
+    i = j;
+  }
+  return ops;
+}
+
 /** THE SCRIPT, as a document to play plus the hunks to stop at. */
 function build(before, after) {
   const a = lines(before);
@@ -79,6 +165,8 @@ function build(before, after) {
     : b == null
       ? a.map((text) => ({ op: 'del', text }))
       : ops(a, b);
+  // THE SAME LINE, REWRITTEN, IS NOT AN UNRELATED DELETE AND ADD.
+  pairRewrites(all);
 
   // Which ops are near a change — everything else is elidable.
   const near = new Uint8Array(all.length);
@@ -130,6 +218,7 @@ function build(before, after) {
       text: o.text,
       hunk: o.op === 'eq' ? -1 : hunk,
       no: o.op === 'del' ? noA : noB,
+      rewrite: Boolean(o.rewrite),
     });
     if (rows.length >= MAX_ROWS) break;
   }
@@ -148,4 +237,4 @@ function build(before, after) {
 
 function empty() { return { rows: [], hunks: [], added: 0, removed: 0, truncated: false }; }
 
-module.exports = { build, ops, script, lines, empty, CONTEXT, MAX_CELLS, MAX_ROWS };
+module.exports = { build, ops, script, lines, empty, pairRewrites, similarity, bigrams, CONTEXT, MAX_CELLS, MAX_ROWS };

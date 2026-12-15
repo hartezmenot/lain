@@ -4,6 +4,7 @@
 
 const T = require('./text');
 const { P } = require('./paint');
+const checklist = require('./checklist');
 
 const READ = new Set(['read_file', 'read_symbol', 'list_dir', 'file_info', 'grep', 'glob', 'web_fetch', 'check_symbols']);
 const LOCATE = new Set(['locate', 'symbols', 'dependents', 'understand', 'engineering_brief', 'concept', 'architecture', 'wiring', 'find_residue']);
@@ -53,11 +54,33 @@ function agentRows(state, now = Date.now()) {
 }
 const agentsLine = (state) => agentRows(state).join('\n');
 
+/** This turn's calls — `recent` may still be the last turn's trail. */
+const turnCallsOf = (state) => (Array.isArray(state && state.turnCalls) ? state.turnCalls : ((state && state.recent) || []));
+
 function summary(state, now = Date.now(), width = null) {
   const rows = agentRows(state, now);
-  const s = summaryOf(state, now, width) || (rows.length ? { kind: 'AGENTS', line: '', detail: [] } : null);
-  if (s) s.agents = rows;
+  const plan = planRows(state, now, width);
+  let s = summaryOf(state, now, width);
+  if (!s && (plan.length || rows.length)) s = { kind: plan.length ? 'PLAN' : 'AGENTS', line: '', detail: [] };
+  if (s) { s.agents = rows; if (plan.length) s.plan = plan; }
   return s;
+}
+
+/**
+ * THE CHECKLIST, above the box's other content — see ui/checklist.js.
+ *
+ * It draws only while the plan has work left: a finished plan is context, and
+ * the conversation keeps it. Without a plan the one activity line already says
+ * what tool is running, and the box never repeats it.
+ */
+function planRows(state, now = Date.now(), width = null, max = require('./checklist').MAX_STEPS) {
+  if (!state || !state.busy) return [];
+  const steps = state.plan && Array.isArray(state.plan.steps) ? state.plan.steps.filter((s) => s && s.status !== 'dropped') : [];
+  if (!steps.some((s) => s.status === 'active' || s.status === 'todo' || s.status === 'failed')) return [];
+  return checklist.rows({
+    plan: state.plan, phase: state.phase, recent: turnCallsOf(state), cwd: state.cwd,
+    width: Math.max(12, (Number(width) || 80) - 2), now, max,
+  });
 }
 
 function summaryOf(state, now = Date.now(), width = null) {
@@ -112,7 +135,7 @@ function rows(state, room = 99, now = Date.now(), { minimal = false } = {}) {
   const s = summary(state, now);
   if (!s || room < 1) return 0;
   const expanded = Boolean(state.activityExpanded);
-  const want = (s.commentary && !minimal ? COMMENTARY_ROWS : 0) + (s.thought && s.thought.length && !minimal ? s.thought.length : 0) + (s.agents ? s.agents.length : 0) + (expanded ? s.detail.length : 0);
+  const want = (s.plan ? s.plan.length : 0) + (s.commentary && !minimal ? COMMENTARY_ROWS : 0) + (s.thought && s.thought.length && !minimal ? s.thought.length : 0) + (s.agents ? s.agents.length : 0) + (expanded ? s.detail.length : 0);
   return Math.min(want, room);
 }
 
@@ -142,8 +165,9 @@ function draw(state, width = 80, height = 0, now = Date.now()) {
   // An open request that has not answered yet is not a warning — only STALLED is.
   const paint = P[TONE[s.kind] && !(s.model && s.kind === 'WAITING') ? TONE[s.kind] : s.model ? 'violet' : 'cmd'] || P.plain;
   if (height < 2) {
-    const only = (s.agents && s.agents[0]) || (s.commentary ? require('../streamprogress').commentaryLine({ commentary: s.commentary }) : '') || '';
-    return [T.fit(' ' + P.meta(T.clip(only, Math.max(10, width - 2))), width)];
+    const own = planRows(state, now, width, 1)[0] || null;
+    const only = own || (s.agents && s.agents[0]) || (s.commentary ? require('../streamprogress').commentaryLine({ commentary: s.commentary }) : '') || '';
+    return [T.fit(' ' + (own ? T.clip(own, Math.max(10, width - 2)) : P.meta(T.clip(only, Math.max(10, width - 2)))), width)];
   }
   // ONE DARK-GREY GROUND, no border — the same quiet surface the composer and
   // the diff sit on, so the three read as one visual language.
@@ -157,10 +181,10 @@ function draw(state, width = 80, height = 0, now = Date.now()) {
   const said = s.commentary ? wrapCommentary(s.commentary, box - 2, COMMENTARY_ROWS) : [];
   void paint;
   const thinking = (s.thought || []).map((t) => P.meta(T.clip(t, box - 2)));
-  const body = [...thinking, ...said.map((t) => P.meta(t)), ...(s.agents || []).map((a) => P.meta(a)), ...(state.activityExpanded ? s.detail.map((t) => P.meta(t)) : [])];
+  const body = [...(s.plan || []), ...thinking, ...said.map((t) => P.meta(t)), ...(s.agents || []).map((a) => P.meta(a)), ...(state.activityExpanded ? s.detail.map((t) => P.meta(t)) : [])];
   const out = body.slice(0, height).map((t) => ground(t));
   while (out.length < height) out.push('');
   return out.map((l) => T.fit(l, width));
 }
 
-module.exports = { summary, rows, draw, kindOf, commonDir, agentsOf, agentsLine };
+module.exports = { summary, rows, draw, kindOf, commonDir, agentsOf, agentsLine, planRows };

@@ -2,7 +2,7 @@
 
 /** PLANS. Optional, and OWNED BY THE SESSION. */
 
-const STATUS = Object.freeze({ TODO: 'todo', ACTIVE: 'active', DONE: 'done', DROPPED: 'dropped' });
+const STATUS = Object.freeze({ TODO: 'todo', ACTIVE: 'active', DONE: 'done', FAILED: 'failed', DROPPED: 'dropped' });
 /** How many completed steps the compact digest shows before folding the rest. */
 const DIGEST_DONE = 6;
 /** Dropped steps kept as history (they are not work; the list is bounded). */
@@ -69,7 +69,7 @@ class Plan {
     }
     if (this.steps.length && !this.steps.some((s) => s.status === STATUS.ACTIVE)) {
       const first = this.steps.find((s) => s.status === STATUS.TODO);
-      if (first) first.status = STATUS.ACTIVE;
+      if (first) { first.status = STATUS.ACTIVE; if (!first.startedAt) first.startedAt = new Date().toISOString(); }
     }
     return this;
   }
@@ -101,7 +101,7 @@ class Plan {
   /** A REVISION FROM THE MODEL (plan_write again) — RECONCILED, NEVER RE-APPENDED. */
   revise(texts, { origin = 'llm', why = 'plan revised by the model' } = {}) {
     const incoming = (Array.isArray(texts) ? texts : []).map(cleanStep).filter(Boolean);
-    const done = this.steps.filter((s) => s.status === STATUS.DONE);
+    const done = this.steps.filter((s) => s.status === STATUS.DONE || s.status === STATUS.FAILED);
     const open = this.steps.filter((s) => s.status === STATUS.TODO || s.status === STATUS.ACTIVE);
     const active = open.find((s) => s.status === STATUS.ACTIVE) || null;
     const used = new Set();
@@ -130,9 +130,9 @@ class Plan {
     const at = new Date().toISOString();
     for (const s of droppedNow) { s.status = STATUS.DROPPED; s.droppedAt = at; s.why = why; }
     // Finished and dropped rows keep their places in the array for settleDropped; the open ones follow the new order.
-    const others = this.steps.filter((s) => s.status === STATUS.DONE || s.status === STATUS.DROPPED);
+    const others = this.steps.filter((s) => s.status === STATUS.DONE || s.status === STATUS.FAILED || s.status === STATUS.DROPPED);
     this.steps = [...others, ...next];
-    if (next.length && !next.some((s) => s.status === STATUS.ACTIVE)) next[0].status = STATUS.ACTIVE;
+    if (next.length && !next.some((s) => s.status === STATUS.ACTIVE)) { next[0].status = STATUS.ACTIVE; if (!next[0].startedAt) next[0].startedAt = at; }
     if (next.length) this.retiredAt = null;
     this.settleDropped(why);
     if (droppedNow.length || added) this.decisions.push({ text: `${why}: ${added} added, ${droppedNow.length} dropped, ${used.size} kept`, at, reason: 'revision' });
@@ -149,11 +149,14 @@ class Plan {
   complete(note = '') {
     const cur = this.current();
     if (!cur) return null;
+    const at = new Date().toISOString();
+    if (!cur.startedAt) cur.startedAt = at;
     cur.status = STATUS.DONE;
     cur.note = String(note || '').slice(0, 400);
-    cur.completedAt = new Date().toISOString();
+    cur.completedAt = at;
+    cur.failedAt = null;
     const next = this.steps.find((s) => s.status === STATUS.TODO);
-    if (next) next.status = STATUS.ACTIVE;
+    if (next) { next.status = STATUS.ACTIVE; if (!next.startedAt) next.startedAt = at; }
     // THE LAST STEP FINISHING DOES **NOT** RETIRE THE PLAN
     return { done: cur, next: next || null };
   }
@@ -168,12 +171,12 @@ class Plan {
 
     const dropSet = new Set(drop.map(Number));
     for (const s of this.steps) {
-      if (s.status === STATUS.DONE) continue;               // evidence — never dropped
+      if (s.status === STATUS.DONE || s.status === STATUS.FAILED) continue;               // evidence — never dropped
       if (dropSet.has(s.n)) s.status = STATUS.DROPPED;
     }
     for (const r of replace) {
       const s = this.steps.find((x) => x.n === Number(r.n));
-      if (!s || s.status === STATUS.DONE) continue;         // evidence — never rewritten
+      if (!s || s.status === STATUS.DONE || s.status === STATUS.FAILED) continue;         // evidence — never rewritten
       s.text = String(r.text);
     }
     for (const t of append) {
@@ -185,7 +188,7 @@ class Plan {
     // Exactly one active step, and it is the first thing still to do.
     for (const s of this.steps) if (s.status === STATUS.ACTIVE) s.status = STATUS.TODO;
     const next = this.steps.find((s) => s.status === STATUS.TODO);
-    if (next) next.status = STATUS.ACTIVE;
+    if (next) { next.status = STATUS.ACTIVE; if (!next.startedAt) next.startedAt = new Date().toISOString(); }
 
     if (reason) this.decisions.push({ text: reason, at: new Date().toISOString(), reason: 'user steer' });
     // DROPPED WORK LEAVES THE LIVE LIST; the numbers that remain are places again.
@@ -208,7 +211,7 @@ class Plan {
     const newestDone = new Set(doneRows.slice(-DIGEST_DONE).map((s) => s.n));
     let hiddenDone = 0;
     for (const s of shown) {
-      const mark = s.status === STATUS.DONE ? '✓' : s.status === STATUS.ACTIVE ? '→' : s.status === STATUS.DROPPED ? '✗' : '·';
+      const mark = s.status === STATUS.DONE ? '✓' : s.status === STATUS.FAILED ? '✗' : s.status === STATUS.ACTIVE ? '→' : s.status === STATUS.DROPPED ? '✗' : '·';
       if (s.status === STATUS.DONE) {
         hiddenDone += 1;
         if (!newestDone.has(s.n)) continue;
@@ -296,7 +299,7 @@ async function runCommand(app, { args = [], rest = '' } = {}, { C } = {}) {
       }
       // THE PLAN SHELF (ui/shelf.js) — Continue · Edit · Add · New · Delete.
       const { shelf } = require('./ui/shelf');
-      const mark = (s) => (s.status === STATUS.DONE ? '✓' : s.status === STATUS.ACTIVE ? '◐' : s.status === STATUS.DROPPED ? '–' : '○');
+      const mark = (s) => (s.status === STATUS.DONE ? '✓' : s.status === STATUS.FAILED ? '✗' : s.status === STATUS.ACTIVE ? '◐' : s.status === STATUS.DROPPED ? '–' : '○');
       const shown = live.steps.slice(0, 8).map((s, i) => `${mark(s)} ${i + 1}. ${s.text}`);
       if (live.steps.length > 8) shown.push(`  … ${live.steps.length - 8} more`);
       let picked = null;
@@ -376,7 +379,7 @@ async function runCommand(app, { args = [], rest = '' } = {}, { C } = {}) {
 }
 
 /** A step is finished when its STATUS says so — steps carry `status`, never a `done` boolean. */
-function stepDone(s) { return Boolean(s) && (s.status === STATUS.DONE || s.status === STATUS.DROPPED || s.done === true); }
+function stepDone(s) { return Boolean(s) && (s.status === STATUS.DONE || s.status === STATUS.FAILED || s.status === STATUS.DROPPED || s.done === true); }
 
 /** A PLAN CORE SEEDS FROM WORK IT ALREADY DID — the runtime's door */
 function seedFromCore(session, { objective = '', done = [], remaining = [] } = {}) {

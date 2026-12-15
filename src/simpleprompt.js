@@ -17,7 +17,7 @@ function base({ shell }) {
     `- Commands run in ${shell} (the shell tool). Use \`cwd\` instead of \`cd\`. Start long commands with \`background: true\` and keep working; their results arrive in this conversation when they finish.`,
     '- Do what was asked. Do not make unrelated changes; if you notice another problem, mention it in your report instead of fixing it unasked.',
     '- When the project has tests or checks that cover your change, run them. Never claim a check you did not run.',
-    '- Use todo_write for work with several steps (optional). Use Agent for a self-contained search or task that would otherwise flood this conversation.',
+    '- Always use todo_write for any task that will take more than one tool call. Start with a short checklist; before working on an item put it in_progress (only one at a time), and mark it completed as soon as it is done — with failed if a step failed, followed by the fix as a new item. Update the whole list every time. The person watches this list live, so it must reflect what is actually happening. Use Agent for a self-contained search or task that would otherwise flood this conversation.',
     '- tool_search finds more capabilities (code intelligence, test discovery, processes, services, skills, MCP tools); call_tool runs them.',
     '- Ask the person (ask_user) only for decisions you cannot make from the code: a real choice between approaches, missing information, or something destructive. Otherwise decide and proceed.',
     '- You work within the person\'s permission mode. If a tool is refused, the refusal says why — adjust instead of retrying the same call. In Plan mode you only read and investigate; when the plan is ready, call exit_plan with it.',
@@ -86,13 +86,31 @@ function gitSection(app) {
   } catch { return ''; }
 }
 
+/** HOW MANY TOOL CALLS THE CURRENT TURN HAS MADE — a tail scan, never a new counter. */
+function callsThisTurn(session) {
+  const messages = (session && Array.isArray(session.messages)) ? session.messages : [];
+  let n = 0;
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const m = messages[i];
+    if (!m) continue;
+    if (m.role === 'user') break;
+    if (m.role === 'assistant' && Array.isArray(m.tool_calls)) n += m.tool_calls.length;
+  }
+  return n;
+}
+
 /** The live tail: the todo list and the working tree, when there is one. */
 function live(session, app = null) {
   const parts = [];
   const todos = session && Array.isArray(session.todos) ? session.todos : [];
   if (todos.length) {
-    const mark = { completed: '[x]', in_progress: '[>]', pending: '[ ]' };
+    const mark = { completed: '[x]', in_progress: '[>]', failed: '[!]', pending: '[ ]' };
     parts.push(`# Todo\n${todos.map((t) => `${mark[t.status] || '[ ]'} ${t.content}`).join('\n')}`);
+  } else if (session && !(session.plan && Array.isArray(session.plan.steps) && session.plan.steps.length) && callsThisTurn(session) >= 2) {
+    // A MODEL THAT KEEPS CALLING TOOLS WITH NO CHECKLIST IS TOLD ONCE, EVERY
+    // REQUEST, UNTIL IT WRITES ONE. The instruction is in the stable prompt; this
+    // is the live half that makes it apply to a turn already in flight.
+    parts.push('# Todo\nNo checklist yet. Call todo_write now with the remaining steps, then keep it current as you work.');
   }
   const git = gitSection(app);
   if (git) parts.push(git);
@@ -117,4 +135,4 @@ function of(app, { session = null } = {}) {
   return { stable: s._simplePrompt.stable, live: live(s, app) };
 }
 
-module.exports = { of, base, rules, live, stable, effortLine, EFFORT_LINE };
+module.exports = { of, base, rules, live, stable, effortLine, EFFORT_LINE, callsThisTurn };

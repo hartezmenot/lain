@@ -3,7 +3,7 @@
 /** HOW A TOOL CALL IS SAID — the vocabulary layer, and nothing else. */
 
 /** The glyph that starts a row: outcome first, before any word. */
-const MARK = { done: '✓', active: '●', todo: '○', dropped: '✗', error: '✗' };
+const MARK = { done: '✓', active: '●', todo: '○', failed: '✗', dropped: '✗', error: '✗' };
 
 /** A tool call, said the way a person would say it. */
 /** THE SUBJECT OF A SHELL COMMAND is the command, and its VERB is the program. */
