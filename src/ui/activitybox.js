@@ -53,14 +53,14 @@ function agentRows(state, now = Date.now()) {
 }
 const agentsLine = (state) => agentRows(state).join('\n');
 
-function summary(state, now = Date.now()) {
+function summary(state, now = Date.now(), width = null) {
   const rows = agentRows(state, now);
-  const s = summaryOf(state, now) || (rows.length ? { kind: 'AGENTS', line: '', detail: [] } : null);
+  const s = summaryOf(state, now, width) || (rows.length ? { kind: 'AGENTS', line: '', detail: [] } : null);
   if (s) s.agents = rows;
   return s;
 }
 
-function summaryOf(state, now = Date.now()) {
+function summaryOf(state, now = Date.now(), width = null) {
   if (!state || !state.busy) return null;
   const phase = state.phase || null;
   const recent = Array.isArray(state.recent) ? state.recent : [];
@@ -75,7 +75,10 @@ function summaryOf(state, now = Date.now()) {
     const st = progress.state(phase.live, now);
     if (st.word === 'WAITING' && !recent.length && now - phase.live.startedAt < 1500) return null;   // nothing worth a box yet
     // THE THINKING BOX (S5.1): while reasoning streams visibly, its last lines — display only, gone at the first text or call.
-    const thought = st.word === 'THINKING' ? progress.thoughtLines(phase.live, THOUGHT_WIDTH, THOUGHT_ROWS) : [];
+    // Wrapped to the box it is drawn in, not a fixed 68 columns; otherwise removing the box cap
+    // still left the text in a narrow column.
+    const thoughtWidth = Number(width) > 0 ? Math.max(12, Number(width) - 4) : THOUGHT_WIDTH;
+    const thought = st.word === 'THINKING' ? progress.thoughtLines(phase.live, thoughtWidth, THOUGHT_ROWS) : [];
     return { kind: st.word, line: st.detail, clock: st.elapsed, commentary: thought.length ? '' : progress.commentaryLine(phase.live), thought, detail, model: true };
   }
   if (phase && phase.phase === 'RUNNING_TOOL') {
@@ -134,7 +137,7 @@ function wrapCommentary(text, w, n) {
 
 function draw(state, width = 80, height = 0, now = Date.now()) {
   if (height <= 0) return [];
-  const s = summary(state, now);
+  const s = summary(state, now, width);
   if (!s) return new Array(height).fill(T.fit('', width));
   // An open request that has not answered yet is not a warning — only STALLED is.
   const paint = P[TONE[s.kind] && !(s.model && s.kind === 'WAITING') ? TONE[s.kind] : s.model ? 'violet' : 'cmd'] || P.plain;
