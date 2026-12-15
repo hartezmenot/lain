@@ -538,7 +538,7 @@ class Input extends EventEmitter {
     this._escTimer = setTimeout(() => {
       this._escTimer = null;
       if (this.closed) return;
-      if (!/^\x1b(?:\[[0-9;]*)?$/.test(this.buf)) return;  // it completed after all
+      if (!/^\x1b(?:O[0-9;]*|\[[0-9;:]*)?$/.test(this.buf)) return;  // it completed after all
       this.buf = this.buf.slice(1);
       this.emit('key', 'escape');
       if (this.buf) this._onData('');

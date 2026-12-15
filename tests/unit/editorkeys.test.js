@@ -53,6 +53,35 @@ module.exports = async function () {
     }
   });
 
+  await test('KEYS: Lock-key bits from Linux terminals do not swallow arrows, Enter or Ctrl+C', () => {
+    // Ghostty (and some Linux terminals) include Num Lock (128) and Caps Lock (64)
+    // in kitty key reports: Up is CSI 1;129A and Enter is CSI 13;129u.
+    assert.strictEqual(decodeEscape('\x1b[1;129A').key, 'up');
+    assert.strictEqual(decodeEscape('\x1b[1;129B').key, 'down');
+    assert.strictEqual(decodeEscape('\x1b[1;130B').key, 'shift-down');
+    assert.strictEqual(decodeEscape('\x1b[1;129:1A').key, 'up', 'a repeat event is still the key');
+    assert.strictEqual(decodeEscape('\x1b[1;129:3A').key, undefined, 'a release event is ignored');
+    assert.strictEqual(decodeEscape('\x1b[13;129u').control, String.fromCharCode(13), 'Enter stays Enter');
+    assert.strictEqual(decodeEscape('\x1b[13;130u').action, 'newline', 'Shift+Enter is still a new line');
+    assert.strictEqual(decodeEscape('\x1b[99;133u').control, String.fromCharCode(3), 'Ctrl+C stays Ctrl+C');
+    assert.strictEqual(decodeEscape('\x1b[57352;129u').key, 'up', 'private-use Up key');
+    assert.strictEqual(decodeEscape('\x1bOA').key, 'up', 'SS3 Up key');
+    assert.strictEqual(decodeEscape('\x1b[27;129;97~').text, 'a', 'modifyOtherKeys with Num Lock');
+    assert.strictEqual(decodeEscape('\x1b[27;130;13~').action, 'newline', 'modifyOtherKeys Shift+Enter with Num Lock');
+  });
+
+  await test('KEYS: the reader delivers lock-bit arrows and Enter to an open picker', () => {
+    const r = editor('');
+    const keys = [];
+    r.on('key', (k) => keys.push(k));
+    r._onData('\x1b[1;129B\x1b[1;129B\x1b[1;129A');
+    assert.deepStrictEqual(keys, ['down', 'down', 'up']);
+    r.line = 'opus';
+    r.enterGoesToUI = () => true;
+    r._onData('\x1b[13;129u');
+    assert.deepStrictEqual(keys.slice(-1), ['enter'], 'Enter belongs to the picker even with text typed');
+  });
+
   await test('DELETE: it removes the character AFTER the caret, not before', () => {
     const r = editor('hello world', 5);
     r.editKey('delete');
