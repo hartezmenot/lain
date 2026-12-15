@@ -63,7 +63,8 @@ async function after(app, record, text) {
   if (!app.wantExit && !record.providerFailure && record.stopReason !== 'aborted' && !record.batchSmoked) {
     try {
       const rs = require('./runstrategy');
-      if (rs.get(app.session).kind === 'BATCH') {
+      const kindNow = rs.get(app.session).kind;
+      if (kindNow === 'BATCH' || kindNow === 'PARALLEL') {
         record.batchSmoked = true;
         const smoke = await require('./batchsmoke').run(app, record);
         if (smoke.ran && smoke.ok) {

@@ -4,14 +4,35 @@
 
 const wb = require('./workbench');
 
-const KINDS = Object.freeze(['NORMAL', 'PHASED', 'LONG_CONTEXT', 'BATCH']);
+const KINDS = Object.freeze(['NORMAL', 'PHASED', 'LONG_CONTEXT', 'BATCH', 'PARALLEL']);
 const REVIEW = Object.freeze(['AUTOMATIC', 'EVERY_PHASE', 'EVERY_3', 'ONLY_PROBLEMS']);
-const LABEL = Object.freeze({ NORMAL: 'Normal', PHASED: 'Phased', LONG_CONTEXT: 'Long Context Phasing', BATCH: 'Batch' });
+const LABEL = Object.freeze({ NORMAL: 'Normal', PHASED: 'Phased', LONG_CONTEXT: 'Long Context Phasing', BATCH: 'Batch', PARALLEL: 'Parallel agents' });
 
 function norm(k) {
   const v = String(k || '').toUpperCase().replace(/[\s-]+/g, '_');
   if (v === 'LONG' || v === 'LCP' || v === 'LONG_CONTEXT_PHASING') return 'LONG_CONTEXT';
+  if (v === 'AGENTS' || v === 'FANOUT' || v === 'FAN_OUT') return 'PARALLEL';
   return KINDS.includes(v) ? v : null;
+}
+
+/** THE PROFILE IS A RHYTHM (the person's mapping, measured on Muse Ember):
+ *  ECO works in one careful batch (read-necessary → write-all → smoke-all);
+ *  FAST fans out per-file agents in parallel; NORMAL is the plain loop.
+ *  An EXPLICIT /strategy choice always wins over this derivation. */
+function strategyForProfile(profile) {
+  const p = String(profile || '').toUpperCase();
+  if (p === 'ECO') return 'BATCH';
+  if (p === 'FAST') return 'PARALLEL';
+  return 'NORMAL';
+}
+
+/** Apply the profile-derived rhythm unless the person chose a strategy explicitly. */
+function ensureDerived(session, profile) {
+  const s = get(session);
+  if (s.explicit) return s.kind;
+  const k = strategyForProfile(profile);
+  if (s.kind !== k) { s.kind = k; s.since = Date.now(); s.phasesRun = 0; s.pausedForReview = null; }
+  return s.kind;
 }
 
 function get(session) { return wb.of(session).strategy; }
@@ -78,6 +99,7 @@ function set(session, kind, review = null) {
   const k = norm(kind) || 'NORMAL';
   if (s.kind !== k) { s.kind = k; s.since = Date.now(); s.phasesRun = 0; s.pausedForReview = null; }
   if (review) s.review = String(review).toUpperCase();
+  s.explicit = true;   // a chosen strategy sticks until the person chooses again (or a smoke flip re-chooses NORMAL)
   return s;
 }
 
@@ -139,4 +161,4 @@ function nextPhasePrompt(session) {
   return bits.join(' ');
 }
 
-module.exports = { KINDS, REVIEW, LABEL, norm, get, set, request, confirm, estimate, afterPhase, nextPhasePrompt, queueProfile, applyPendingProfile, planShape, running };
+module.exports = { KINDS, REVIEW, LABEL, norm, get, set, request, confirm, estimate, afterPhase, nextPhasePrompt, queueProfile, applyPendingProfile, planShape, running, strategyForProfile, ensureDerived };

@@ -115,11 +115,27 @@ function batchSection(session) {
     + '3. STOP after the writes. Do not run the suite yourself: the supervisor smoke-runs the whole suite at the checkpoint. If it fails, you get the failure back and fix in small steps (small read, small fix, targeted test).';
 }
 
+/** PARALLEL STRATEGY (runstrategy PARALLEL; FAST derives it): the fan-out rhythm —
+ *  skeleton first on new projects, one Agent per file/work unit summoned together,
+ *  supervisor smoke-all at the checkpoint, final small fixes by the main agent. */
+function parallelSection(session) {
+  try {
+    if (!session || require('./runstrategy').get(session).kind !== 'PARALLEL') return '';
+  } catch { return ''; }
+  return '# Parallel strategy — fan out per file\n'
+    + 'Work like this:\n'
+    + '1. SKELETON first (new projects): todo_write the units, create the structure/interfaces every unit must match.\n'
+    + '2. FAN OUT: one Agent per file/work unit (type general to write its unit, explore to read), several Agent calls IN ONE response so they run together. Agent N reads its basis, writes its file, and finishes — units do not wait for each other. Give each agent its file, its exact contract, and nothing else it needs.\n'
+    + '3. STOP after the fan-out returns: the supervisor smoke-runs the whole suite. Failures come back to you for the final fix pass (small read, small fix, targeted test).';
+}
+
 /** The live tail: the todo list and the working tree, when there is one. */
 function live(session, app = null) {
   const parts = [];
   const batch = batchSection(session);
   if (batch) parts.push(batch);
+  const parallel = parallelSection(session);
+  if (parallel) parts.push(parallel);
   const todos = session && Array.isArray(session.todos) ? session.todos : [];
   if (todos.length) {
     const mark = { completed: '[x]', in_progress: '[>]', failed: '[!]', pending: '[ ]' };
@@ -153,4 +169,4 @@ function of(app, { session = null } = {}) {
   return { stable: s._simplePrompt.stable, live: live(s, app) };
 }
 
-module.exports = { of, base, rules, live, stable, effortLine, EFFORT_LINE, callsThisTurn, batchSection };
+module.exports = { of, base, rules, live, stable, effortLine, EFFORT_LINE, callsThisTurn, batchSection, parallelSection };
