@@ -388,5 +388,5 @@ module.exports = {
   STATUS, OBSERVED, TYPE,
   empty, blank, load, save, slug, idFor,
   declare, forget, verify, observe, seed,
-  roots, childrenOf, find, ancestry, effective, render, describe, tally,
+  roots, find, effective, render, describe, tally,
 };

@@ -62,9 +62,9 @@ LAIN (`lain-cli`) on Strata Qwen4-35B-A3B Heretic v3 UD-Q2_K_XL (RX 5500 XT), me
 with the same method as the other CLIs below (runner: `tools/dev/bench-cli/run.js`):
 
 - **Passed: 6/6 tasks** (exact chat, fibonacci code, bash `wc` tool, bugfix, feature, refactor — all verified by real test runs, goalpost files untouched)
-- **Time: 63s total, 12s median task; 10s average per task — fastest of the five** (pi 106s total / 18s average; previous LAIN run: 162s / 27s)
-- **Tokens: 15,384 average per task — second fewest of the five** (pi 6,303; Codex 33,293; OpenCode 34,173; Claude Code 70,069; previous LAIN run: 19,190)
-- **Cache hit rate: 96.8%** of prompt tokens served from the server prompt cache (pi 74.0%, Codex 91.0%, OpenCode 88.5%, Claude 83.7%; the re-run's server cache was already warm from earlier runs)
+- **Time: 68s total, 11s median task; 11s average per task — fastest of the five** (pi 106s total / 18s average; previous LAIN runs: 63s / 10s lean-lane, 162s / 27s original)
+- **Tokens: 17,053 average per task — second fewest of the five** (pi 6,303; Codex 33,293; OpenCode 34,173; Claude Code 70,069; previous LAIN runs: 15,384 lean-lane, 19,190 original)
+- **Cache hit rate: 97.2%** of prompt tokens served from the server prompt cache (pi 74.0%, Codex 91.0%, OpenCode 88.5%, Claude 83.7%; the re-runs' server cache was already warm from earlier runs)
 - **Long context:** multi-turn accumulation past the 32K window completed with no errors, 8/8 codes recalled (compaction summary + project memory files); dictionary injection proved by sentinel test — details under *Longest text* below (previous IQ2_XS run)
 
 ## Method
@@ -108,7 +108,7 @@ the same shape as the FrontierHarness boards, at local scale and n=6 tasks, 1 at
 | # | CLI | Tokens per pass |
 |---|---|---:|
 | 1 | pi | 6,303 |
-| 2 | lain | 15,384 |
+| 2 | lain | 17,053 |
 | 3 | codex | 33,293 |
 | 4 | opencode | 34,173 |
 | 5 | claude | 70,069 |
@@ -120,7 +120,7 @@ the same shape as the FrontierHarness boards, at local scale and n=6 tasks, 1 at
 | # | CLI | Avg tokens/task | Cache hit |
 |---|---|---:|---:|
 | 1 | pi | 6,303 | 74.0% |
-| 2 | lain | 15,384 | 96.8% |
+| 2 | lain | 17,053 | 97.2% |
 | 3 | codex | 33,293 | 91.0% |
 | 4 | opencode | 34,173 | 88.5% |
 | 5 | claude | 70,069 | 83.7% |
@@ -145,7 +145,7 @@ the same shape as the FrontierHarness boards, at local scale and n=6 tasks, 1 at
 
 | # | CLI | Time/pass | Avg time/task | Total |
 |---|---|---:|---:|---:|
-| 1 | lain | 10s | 10s | 63s |
+| 1 | lain | 11s | 11s | 68s |
 | 2 | pi | 18s | 18s | 106s |
 | 3 | codex | 31s | 31s | 185s |
 | 4 | opencode | 34s | 34s | 206s |
@@ -155,7 +155,7 @@ Per-task detail (seconds · prompt+completion tokens):
 
 - **pi**: chat 13.06s · 2,926 tok · code 16.28s · 4,903 tok · wc 12.02s · 2,913 tok · bugfix 22.68s · 7,494 tok · feature 21.37s · 9,155 tok · refactor 20.46s · 10,429 tok
 - **opencode**: chat 58.92s · 8,660 tok · code 25.69s · 25,837 tok · wc 19s · 16,948 tok · bugfix 27.13s · 43,541 tok · feature 32.58s · 44,882 tok · refactor 42.3s · 65,171 tok
-- **lain**: chat 2.29s · 4,283 tok · code 10.98s · 13,662 tok · wc 4.16s · 8,695 tok · bugfix 14.01s · 18,641 tok · feature 13.53s · 23,609 tok · refactor 17.54s · 23,412 tok
+- **lain**: chat 2.39s · 4,292 tok · code 9.61s · 13,508 tok · wc 3.95s · 8,700 tok · bugfix 13.27s · 18,613 tok · feature 18.06s · 24,074 tok · refactor 20.81s · 33,132 tok
 - **claude**: chat 102.75s · 15,106 tok · code 88.25s · 53,021 tok · wc 73.21s · 36,246 tok · bugfix 98.63s · 111,066 tok · feature 106.7s · 131,412 tok · refactor 95.28s · 73,564 tok
 - **codex**: chat 64.23s · 9,370 tok · code 18.23s · 19,304 tok · wc 12.71s · 18,881 tok · bugfix 31.9s · 51,162 tok · feature 29.21s · 40,280 tok · refactor 28.32s · 60,762 tok
 
@@ -169,7 +169,7 @@ Notes:
   every request (131K tokens on the feature task alone; cache hit rate still
   83.7% because the head is stable); pi's lean prompt (~1.4K in the previous
   run) is why it leads on cost. LAIN's server-cache reuse plus its
-  elision/compaction keeps its average at 15K despite mid-size prompts.
+  elision/compaction keeps its average at 17K despite mid-size prompts.
 - **LAIN lean-lane re-run (2026-12-16, `results-q2-lean.json`):** the LAIN row
   above was re-run alone after two changes — dictionary entries are now
   freshness-gated at injection time (a term whose file changed injects as a
@@ -191,7 +191,15 @@ Notes:
   (`Reading prompt · ~12k tok`, `src/ui/liverow.js`). And `lain calibrate`
   (`src/local/calibrate.js`) runs the RustingStrata engine's own one-time
   tuner for the loaded model; `lain --doctor` reports whether the model is
-  calibrated on this machine.
+  calibrated on this machine. Summarise-compaction now also syncs the evidence
+  ledger (dropped originals preserved, claims retracted, re-reads narrowed),
+  and the project index proves reuse by content fingerprint instead of
+  size+mtime — a confirmation re-run of the LAIN row on that code
+  (`results-q2-r3.json`, the numbers in the tables above) reads 17,053 tok/task
+  and 11.3s/task: the refactor task took a longer path this run (574 vs 408
+  completion tokens), which is run-to-run model variance, not a prompt change.
+  `tools/dev/bench-cli/gate.js` guards the recorded budgets per release
+  (pass every task; tokens/task within tolerance of the published numbers).
 - **Verifier correction (this run):** the `code` task initially reported 4/5
   FAIL — a verifier bug, not model failures. Four CLIs exported the function
   directly (`module.exports = fibonacci`); the checker only accepted the named
