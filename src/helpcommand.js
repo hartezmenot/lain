@@ -24,7 +24,7 @@ const KEYS = [
 /** WHICH COMMANDS COME FIRST, AND WHY THERE ARE GROUPS AT ALL. */
 const GROUPS = [
   ['Working', [
-    '/bg', '/ps', '/steer', '/plan', '/task', '/verify', '/cancel', '/answer', '/jobs',
+    '/bg', '/ps', '/steer', '/plan', '/agent', '/agents', '/task', '/verify', '/cancel', '/answer', '/jobs',
   ]],
   ['Looking', [
     '/brief', '/changes', '/undo', '/note', '/tasks', '/artifacts', '/env', '/health', '/lain',
