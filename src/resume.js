@@ -36,6 +36,7 @@ function writeList(app, list, { C }) {
     const mark = s.id === app.session.id ? C.green('  ● ') : '    ';
     app.render.write(`${mark}${String(i + 1).padEnd(3)}${s.when.text.padEnd(18)}${s.project}\n`);
     app.render.write(C.dim(`        ${sessionIndex.headline(s)}\n`));
+    if (s.cwd) app.render.write(C.dim(`        ${s.cwd}\n`));
     const stats = sessionIndex.statsLine(s);
     if (stats) app.render.write(C.dim(`        ${stats}\n`));
   }
@@ -50,17 +51,21 @@ async function runCommand(app, { args, rest } = {}, { C } = {}) {
   // AN ID STILL RESOLVES, before anything else and without a search.
   if (query && Session.match(query)) return adopt(app, Session.match(query), { C: col });
 
-  // THIS PROJECT'S SESSIONS, UNLESS ASKED OTHERWISE
+  // THIS PROJECT'S SESSIONS, UNLESS ASKED OTHERWISE — Ctrl+A in the picker flips the scope.
   const wantAll = /^all\b/i.test(query);
   const scoped = wantAll ? query.replace(/^all\b\s*/i, '') : query;
-  const deep = Boolean(scoped) && scoped !== 'recent';
-  const all = sessionIndex.summaries({
-    limit: deep ? SEARCH : BROWSE,
-    exclude: app.session.id,
-    cwd: app.cwd,
-    scope: wantAll ? 'all' : 'project',
-  });
-  const list = sessionIndex.search(all, scoped);
+  let scopeAll = wantAll;
+  const load = () => {
+    const deep = Boolean(scoped) && scoped !== 'recent';
+    const rows = sessionIndex.summaries({
+      limit: deep || scopeAll ? SEARCH : BROWSE,
+      exclude: app.session.id,
+      cwd: app.cwd,
+      scope: scopeAll ? 'all' : 'project',
+    });
+    return { all: rows, list: sessionIndex.search(rows, scoped) };
+  };
+  let { all, list } = load();
 
   // A BARE NUMBER IS THE ROW YOU JUST LOOKED AT.
   if (/^\d+$/.test(query)) {
@@ -79,7 +84,11 @@ async function runCommand(app, { args, rest } = {}, { C } = {}) {
 
   // OFF A TTY there is no browser to open, so the listing is the answer. It is
   // the same data, and it still names sessions by what they were.
-  if (!app.ui || !app.ui.enabled) { writeList(app, list, { C: col }); return null; }
+  if (!app.ui || !app.ui.enabled) {
+    writeList(app, list, { C: col });
+    if (!scopeAll) app.render.write(col.dim('  /resume all shows sessions from every folder.\n'));
+    return null;
+  }
 
   // THE RESUME SHELF (ui/shelf.js): recent sessions as choices, one action.
   const { shelf } = require('./ui/shelf');
@@ -87,13 +96,27 @@ async function runCommand(app, { args, rest } = {}, { C } = {}) {
   let cursor = 0;
   for (;;) {
     const picked = await app.ui.ask(shelf({
-      title: query ? `Resume session · matching "${query}"` : 'Resume session',
-      choices: list.map((s) => ({ label: `${clip(s.project, 18)} · ${clip(sessionIndex.headline(s), 56)}`, value: s.id, detail: s.when && s.when.text })),
+      title: query ? `Resume session · matching "${query}"` : scopeAll ? 'Resume session · all folders' : 'Resume session',
+      choices: list.map((s) => ({ label: `${clip(s.project, 18)} · ${clip(sessionIndex.headline(s), 44)}`, value: s.id, detail: `${s.when && s.when.text} · ${clip(s.cwd, 38)}` })),
       cursor,
       actions: [{ label: 'Continue', value: 'continue' }, { label: 'Details', value: 'details' }],
-      footer: '↑↓ choose · ←→ action · Enter · Esc close',
+      toggleAll: true,
+      footer: scopeAll ? 'Ctrl+A this folder · ↑↓ choose · ←→ action · Enter · Esc close' : 'Ctrl+A all folders · ↑↓ choose · ←→ action · Enter · Esc close',
     }));
     if (app.input) app.input.setLine('');
+    if (picked && picked.action === '__toggle_all') {
+      const keepId = picked.choice;
+      scopeAll = !scopeAll;
+      const reloaded = load();
+      if (!reloaded.list.length) {
+        app.render.write(col.yellow(scopeAll ? '  No saved sessions in any folder.\n' : '  No saved sessions in this folder.\n'));
+        scopeAll = !scopeAll;
+        continue;
+      }
+      all = reloaded.all; list = reloaded.list;
+      cursor = keepId ? Math.max(0, list.findIndex((s) => s.id === keepId)) : 0;
+      continue;
+    }
     if (!picked || !picked.choice) return null;
     if (picked.action === 'details') {
       // READ-ONLY: what the session was, then back to the same row of the list.
