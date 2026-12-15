@@ -144,6 +144,8 @@ ${xticks}
 ${pts}
   <text x="${(L + W - R) / 2}" y="${H - 28}" text-anchor="middle" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="15" fill="#1f2328">Average tokens per task</text>
   <text x="26" y="${(T + H - B) / 2}" text-anchor="middle" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="15" fill="#1f2328" transform="rotate(-90 26 ${(T + H - B) / 2})">Pass rate</text>
+  <text x="${L + 10}" y="${H - B - 36}" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="14" fill="#59636e">In plain words: 1 token ≈ ¾ of a word. 6,303 tokens ≈ 16 pages re-read per task;</text>
+  <text x="${L + 10}" y="${H - B - 14}" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="14" fill="#59636e">70,069 tokens ≈ 175 pages (a novel) re-read per task. The server must read every token first.</text>
 </svg>
 `;
   fs.writeFileSync(svgOut, svg);

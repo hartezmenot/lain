@@ -37,7 +37,11 @@ _SVG source: [`media/bench-cli.svg`](media/bench-cli.svg) — hover a point in t
 **How to read the charts.** The scatter's axes are pass rate (vertical: verifier
 passes ÷ scored tasks) and average cost per task (horizontal, logarithmic: mean
 prompt + completion tokens over all six tasks, failed attempts included — local
-inference is $0, so tokens are the cost unit). Each dot is one CLI, coloured as in
+inference is $0, so tokens are the cost unit). In plain words, one token is about
+¾ of a word: pi's 6,303 tokens per task is about 16 pages of text re-read, Claude
+Code's 70,069 is about 175 pages — a novel — re-read for every task, and the server
+must read every token before it can answer (~200/s here), which is why cost and time
+track each other. Each dot is one CLI, coloured as in
 the legend and labelled with its pass rate and average tokens per task; top-left is
 best. Hovering a dot in the SVG (CSS-only, no JavaScript) enlarges it and shows its
 tokens per pass and time per pass. All five CLIs pass every task in this run, so every dot sits at 100% and the
