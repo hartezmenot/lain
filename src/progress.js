@@ -32,7 +32,7 @@ function planStepOf(session) {
   const plan = session && session.plan;
   const live = plan && plan.isLive !== false && !plan.retiredAt;
   const steps = live && Array.isArray(plan.steps) ? plan.steps : [];
-  const open = (s) => s && s.status !== 'done' && s.status !== 'dropped' && !s.done;
+  const open = (s) => s && s.status !== 'done' && s.status !== 'failed' && s.status !== 'dropped' && !s.done;
   const active = steps.findIndex((s) => s && s.status === 'active');
   const i = active >= 0 ? active : steps.findIndex(open);
   return i < 0 ? { index: null, text: '' } : { index: i + 1, text: String(steps[i].text || steps[i].title || '') };

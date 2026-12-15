@@ -110,25 +110,26 @@ const CARET = '▌';
 function editorRow(r, inner, tick = 0) {
   const no = P.meta(T.padStart(r.no ? String(r.no) : '', 4));
   if (r.state === 'gap') return no + ' ' + P.meta(T.pad(T.clip(r.text, inner - 5), inner - 5));
+  const rewrite = Boolean(r.rewrite);
   const mark = r.kind === 'removed' ? '-' : r.kind === 'added' ? '+' : ' ';
   const room = inner - 7;
   // TABS ARE EXPANDED BEFORE ANYTHING MEASURES OR PAINTS THEM.
   const body = T.clip(T.detab(String(r.text || '')), room);
   let painted;
-  if (r.state === 'struck') painted = P.bad(mark + ' ' + P.struck(body));
+  if (r.state === 'struck') painted = rewrite ? P.rewrite(mark + ' ' + P.struck(body)) : P.bad(mark + ' ' + P.struck(body));
   else if (r.state === 'striking') {
     // THE PEN IS PART WAY ACROSS THIS LINE
     const cut = Math.max(0, Math.min(body.length, Number(r.cut) || 0));
-    painted = P.bad(mark + ' ' + P.struck(body.slice(0, cut)) + body.slice(cut));
+    painted = (rewrite ? P.rewrite : P.bad)(mark + ' ' + P.struck(body.slice(0, cut)) + body.slice(cut));
   }
   else if (r.state === 'writing') {
     // THE CHARACTER UNDER THE CURSOR IS STILL RESOLVING
     const edge = require('./reveal').emerge(body, 1 - Math.min(0.35, 6 / Math.max(6, body.length)), tick);
-    painted = P.writing(mark + ' ' + edge + CARET);
+    painted = rewrite ? P.rewrite(mark + ' ' + edge + CARET) : P.writing(mark + ' ' + edge + CARET);
   }
-  else if (r.state === 'added') painted = P.ok(mark + ' ' + body);
+  else if (r.state === 'added') painted = rewrite ? P.rewrite(mark + ' ' + body) : P.ok(mark + ' ' + body);
   else if (r.state === 'blank') painted = P.meta(mark + ' ');
-  else painted = P.plain(mark + ' ' + body);
+  else painted = rewrite ? P.rewrite(mark + ' ' + body) : P.plain(mark + ' ' + body);
   const used = 2 + T.width(body) + (r.state === 'writing' ? 1 : 0);
   return no + ' ' + painted + ' '.repeat(Math.max(0, room + 2 - used));
 }

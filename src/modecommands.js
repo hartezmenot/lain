@@ -19,7 +19,7 @@ function acceptPlan(app, { C }) {
   execmode.set(app.session, 'AUTO');
   if (plan) { plan.acceptedAt = Date.now(); plan.retiredAt = null; }
   try { app.session.save(); } catch { /* best effort */ }
-  const open = plan && plan.steps ? plan.steps.filter((s) => s.status !== 'done' && s.status !== 'dropped').length : 0;
+  const open = plan && plan.steps ? plan.steps.filter((s) => s.status !== 'done' && s.status !== 'failed' && s.status !== 'dropped').length : 0;
   app.render.write(C.green('  ✓ PLAN ACCEPTED') + C.dim(open ? `  · ${open} step(s) · executing in AUTO\n` : '  · executing in AUTO\n'));
   const text = 'Execute the accepted plan, starting with the first open step.';
   if (app.interactive && app.ui && app.ui.enabled && typeof app.startPrimary === 'function') {

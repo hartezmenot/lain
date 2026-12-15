@@ -46,4 +46,20 @@ module.exports = async function () {
     assert.strictEqual(b.stable, a.stable, 'the stable half is byte-identical');
     assert.strictEqual(b.live, '# Todo\n[>] one');
   });
+
+  await test('LIVE: a turn that keeps calling tools with no checklist is told to write one — every model, mid-turn', () => {
+    const turn = (n) => ({ role: 'assistant', tool_calls: Array.from({ length: n }, () => ({ function: { name: 'read_file' } })) });
+    const says = (messages, extra = {}) => sp.live({ messages, ...extra });
+
+    assert.strictEqual(says([{ role: 'user', content: 'go' }, turn(1)]), '', 'one call is not yet a pattern');
+    assert.match(says([{ role: 'user', content: 'go' }, turn(2)]), /No checklist yet\. Call todo_write now/, 'the live half, not a hope');
+    assert.match(says([{ role: 'user', content: 'go' }, turn(1), turn(1)]), /todo_write/, 'the count spans the turn, not one message');
+
+    // A new request starts a new count.
+    assert.strictEqual(says([turn(3), { role: 'user', content: 'next' }, turn(1)]), '');
+
+    // A plan, or a real todo list, satisfies it — the nudge is not repeated over a checklist.
+    assert.strictEqual(says([{ role: 'user' }, turn(2)], { plan: { steps: [{ text: 'one', status: 'active' }] } }), '');
+    assert.strictEqual(says([{ role: 'user' }, turn(2)], { todos: [{ content: 'one', status: 'in_progress' }] }), '# Todo\n[>] one');
+  });
 };

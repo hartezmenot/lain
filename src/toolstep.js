@@ -76,8 +76,8 @@ function finalStep(session, call, result, toolCtx) {
   if (detached || !plan) return;
   const smokeStep = plan.steps.find((s) => s.origin === fsm.ORIGIN && s.status !== 'dropped');
   if (!result.isError) {
-    const rest = plan.steps.filter((s) => s !== smokeStep && s.status !== 'done' && s.status !== 'dropped');
-    if (smokeStep && smokeStep.status !== 'done' && !rest.length) { smokeStep.status = 'done'; smokeStep.completedAt = new Date().toISOString(); smokeStep.note = 'final smoke passed'; }
+    const rest = plan.steps.filter((s) => s !== smokeStep && s.status !== 'done' && s.status !== 'failed' && s.status !== 'dropped');
+    if (smokeStep && smokeStep.status !== 'done' && !rest.length) { smokeStep.status = 'done'; smokeStep.completedAt = new Date().toISOString(); smokeStep.failedAt = null; smokeStep.note = 'final smoke passed'; }
   } else {
     const said = fsm.reopen(plan, result.output);
     if (said) result.output = `${String(result.output || '')}\n\n${said}`;

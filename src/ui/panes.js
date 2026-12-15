@@ -114,16 +114,40 @@ function groupChanges(files) {
 
 /** DIFF — WHAT WAS IMPLEMENTED, WHAT CHANGED, WHAT WENT AWAY. */
 /** ONE DIFF ROW — conventional semantics, on its own reading surface. */
-function diffRow(line, width, P) {
+function diffRow(line, width, P, rewrite = false) {
   // THE LAIN DIFF PALETTE (ui/palette.js, 2026-09-23): an added row is teal-green on dark teal, a removed row rose on dark red, context neutral on the…
+  // A REWRITE keeps the ordinary ground and changes only the ink: light cyan-blue,
+  // so it is neither a pure add nor a pure removal while keeping its +/- mark.
   const { C } = require('../render');
   const mark = line.slice(5, 6);
   const gap = /^\s{5}…/.test(line);
   const body = clip(line, Math.max(8, width - 4));
   const padded = body + ' '.repeat(Math.max(0, width - 4 - T.width(body)));
   if (gap) return '  ' + C.bg('raised', C.fg('separator', padded));
-  const tok = mark === '+' ? ['addBg', 'addFg'] : mark === '-' ? ['delBg', 'delFg'] : ['raised', 'ctx'];
+  const isRewrite = Boolean(rewrite) && !gap;
+  const tok = isRewrite ? ['raised', 'rewriteFg'] : mark === '+' ? ['addBg', 'addFg'] : mark === '-' ? ['delBg', 'delFg'] : ['raised', 'ctx'];
   return '  ' + C.bg(tok[0], C.fg('lineNo', padded.slice(0, 4)) + C.fg(tok[1], padded.slice(4)));
+}
+
+/** WHICH UNIFIED ROWS ARE REWRITES — the same pairing the reel uses. */
+function rewrites(lines) {
+  const script = require('./diffscript');
+  const ops = [];
+  const where = [];
+  const list = Array.isArray(lines) ? lines : [];
+  for (let i = 0; i < list.length; i++) {
+    const l = String(list[i] || '');
+    if (/^\s{5}…/.test(l)) { ops.push({ op: 'eq', text: '' }); where.push(-1); continue; }
+    const mark = l.slice(5, 6);
+    const text = l.slice(7);
+    if (mark === '-') { ops.push({ op: 'del', text }); where.push(i); }
+    else if (mark === '+') { ops.push({ op: 'add', text }); where.push(i); }
+    else { ops.push({ op: 'eq', text }); where.push(i); }
+  }
+  script.pairRewrites(ops);
+  const out = new Set();
+  ops.forEach((o, k) => { if (o.rewrite && where[k] >= 0) out.add(where[k]); });
+  return out;
 }
 
 /** At or above this width a diff is drawn side by side; below it, unified. */
@@ -133,12 +157,14 @@ const SPLIT_MIN = 150;
 function diffSplit(lines, width, visible = null) {
   const { C } = require('../render');
   const half = Math.floor((width - 3) / 2);
-  const side = (cell, tok) => {
+  const rw = rewrites(lines);
+  const side = (cell, tok, rewrite = false) => {
     if (!cell) return C.bg('raised', ' '.repeat(half));
     const num = String(cell.n == null ? '' : cell.n).padStart(4);
     const text = clip(cell.t, Math.max(4, half - 5));
     const pad = ' '.repeat(Math.max(0, half - 5 - T.width(text)));
-    return C.bg(tok[0], C.fg('lineNo', num) + C.fg(tok[1], ` ${text}${pad}`));
+    const colors = rewrite ? ['raised', 'rewriteFg'] : tok;
+    return C.bg(colors[0], C.fg('lineNo', num) + C.fg(colors[1], ` ${text}${pad}`));
   };
   const parse = (l) => ({ n: Number(l.slice(0, 4)) || null, mark: l.slice(5, 6), t: l.slice(7) });
   const rows = [];
@@ -162,8 +188,8 @@ function diffSplit(lines, width, visible = null) {
     const shown = !visible || r.src.every((i) => visible[i]);
     if (!shown) return C.bg('raised', ' '.repeat(half)) + bar + C.bg('raised', ' '.repeat(width - 3 - half));
     if (r.gap) return C.bg('raised', C.fg('separator', T.fit(`     ${r.gap}`, width)));
-    const left = r.del ? side(r.l, ['delBg', 'delFg']) : side(r.l, ['raised', 'ctx']);
-    const right = r.del ? side(r.r, ['addBg', 'addFg']) : side(r.r, ['raised', 'ctx']);
+    const left = r.del ? side(r.l, ['delBg', 'delFg'], Boolean(r.l && rw.has(r.l.i))) : side(r.l, ['raised', 'ctx']);
+    const right = r.del ? side(r.r, ['addBg', 'addFg'], Boolean(r.r && rw.has(r.r.i))) : side(r.r, ['raised', 'ctx']);
     return left + bar + T.fit(right, width - 3 - half);
   });
 }
@@ -196,7 +222,8 @@ function diffView({ checkpoints, cwd, width = 80, selected = null, maxLines = 40
       lines.push(P.info(head + '━'.repeat(fill)) + ' ' + P.meta(counts));
       lines.push(kind('  ' + f.kind.toUpperCase()));
       const body = unified(f.before, f.after, Math.min(budget, 120));
-      for (const l of body) lines.push(diffRow(l, width, P));
+      const rw = rewrites(body);
+      body.forEach((l, k) => lines.push(diffRow(l, width, P, rw.has(k))));
       if (!body.length) lines.push(P.meta('    (no line-level diff was captured for this file)'));
       lines.push('');
       budget -= body.length + 3;
@@ -212,7 +239,9 @@ function diffView({ checkpoints, cwd, width = 80, selected = null, maxLines = 40
   ];
   // LINE-LEVEL, when the bytes are there to show it — and never faked when they
   // are not: `unified` works from the captured bytes and the file on disk.
-  for (const l of unified(pick.before, pick.after, maxLines)) lines.push(diffRow(l, width, P));
+  const body = unified(pick.before, pick.after, maxLines);
+  const rw = rewrites(body);
+  body.forEach((l, k) => lines.push(diffRow(l, width, P, rw.has(k))));
   lines.push('');
   lines.push(P.meta('  Esc to go back.'));
   return lines;
@@ -409,7 +438,7 @@ function outputView({ outputs = [], width = 80, running = null }) {
 }
 
 module.exports = {
-  changedFiles, countChanges, linesOf, groupChanges, diffView, diffRow, diffSplit, SPLIT_MIN, unified, filesView, scanTree, outputView,
+  changedFiles, countChanges, linesOf, groupChanges, diffView, diffRow, rewrites, diffSplit, SPLIT_MIN, unified, filesView, scanTree, outputView,
   // EXPORTED so `/image` can offer the images LAIN has actually seen mentioned without keeping a second list of them.
   imagesIn,
   MAX_TREE_ENTRIES,
