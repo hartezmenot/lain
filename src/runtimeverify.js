@@ -7,7 +7,7 @@ const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
 
-const BRIDGES = { opencode: () => require('./drivers/opencoderun'), 'claude-code': () => require('./drivers/claudecode') };
+const BRIDGES = { opencode: () => require('./drivers/opencoderun'), 'claude-code': () => require('./drivers/claudecode'), codex: () => require('./drivers/codexexec') };
 
 async function verify(app, runtimeId, modelId, { signal = null } = {}) {
   const bridge = BRIDGES[runtimeId] && BRIDGES[runtimeId]();
