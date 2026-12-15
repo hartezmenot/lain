@@ -3,7 +3,6 @@
 /** THE CLIENT FOR THE PROCESS THAT OUTLIVES THIS ONE. */
 
 const fs = require('fs');
-const net = require('net');
 const path = require('path');
 const { spawn, spawnSync } = require('child_process');
 
@@ -11,6 +10,11 @@ const { spawn, spawnSync } = require('child_process');
 const TIMEOUT_MS = 5000;
 /** How long to wait for a freshly spawned supervisor to announce its port. */
 const START_TIMEOUT_MS = 8000;
+/** The wire version this client speaks — MUST match `VERSION` in rust/lain-supervisor/src/main.rs
+ *  (bump both together). A running supervisor announcing a different version is stale — e.g. the
+ *  binary was rebuilt under it — and is asked to retire (handedOver), where the exe-path compare
+ *  alone would miss a same-path rebuild serving old code indefinitely. */
+const PROTOCOL_VERSION = '0.4.0';
 
 function home() {
   if (process.env.LAIN_HOME) return process.env.LAIN_HOME;
@@ -95,7 +99,7 @@ function invalidate() { endpointMemo.clear(); binaryMemo = null; }
 function probe() {
   const bin = binary();
   const ep = endpoint();
-  if (ep) return { available: true, running: true, endpoint: ep, binary: bin, why: '' };
+  if (ep) return { available: true, running: true, endpoint: ep, binary: bin, why: '', version: ep.version || null, versionOk: !ep.version || ep.version === PROTOCOL_VERSION };
   if (!bin) {
     return {
       available: false, running: false, endpoint: null, binary: null,
@@ -105,57 +109,19 @@ function probe() {
   return { available: true, running: false, endpoint: null, binary: bin, why: 'no supervisor is running' };
 }
 
-/** Send one request and read one reply. */
+/** Send one request and read one reply (framing: pipeclient.js, shared with the worker host). */
 function send(port, msg, { timeoutMs = TIMEOUT_MS } = {}) {
-  return new Promise((resolve) => {
-    let settled = false;
-    const done = (v) => { if (!settled) { settled = true; resolve(v); } };
-    const sock = net.connect({ port, host: '127.0.0.1' });
-    let buf = '';
-    const timer = setTimeout(() => { try { sock.destroy(); } catch { /* gone */ } done({ ok: false, error: 'supervisor timed out' }); }, timeoutMs);
-    sock.on('connect', () => { sock.write(`${JSON.stringify(msg)}\n`); });
-    sock.on('data', (d) => {
-      buf += d.toString('utf8');
-      const nl = buf.indexOf('\n');
-      if (nl < 0) return;
-      clearTimeout(timer);
-      const line = buf.slice(0, nl);
-      try { sock.end(); } catch { /* already closing */ }
-      let parsed;
-      try { parsed = JSON.parse(line); } catch { parsed = { ok: false, error: 'unreadable reply' }; }
-      done(parsed);
-    });
-    sock.on('error', (e) => { clearTimeout(timer); if (e && e.code === 'ECONNREFUSED') invalidate(); done({ ok: false, error: `supervisor unreachable: ${e.message}` }); });
-    sock.on('close', () => { clearTimeout(timer); done({ ok: false, error: 'supervisor closed the connection' }); });
+  return require('./pipeclient').send({ port, host: '127.0.0.1' }, msg, {
+    timeoutMs, label: 'supervisor',
+    onUnreachable: (e) => { if (e && e.code === 'ECONNREFUSED') invalidate(); },
   });
 }
 
 /** SEVERAL REQUESTS, ONE CONNECTION. */
 function sendMany(port, msgs, { timeoutMs = TIMEOUT_MS } = {}) {
-  if (!msgs.length) return Promise.resolve([]);
-  return new Promise((resolve) => {
-    const replies = [];
-    let settled = false;
-    const done = (fail) => {
-      if (settled) return; settled = true;
-      while (replies.length < msgs.length) replies.push(fail || { ok: false, error: 'supervisor closed the connection' });
-      resolve(replies);
-    };
-    const sock = net.connect({ port, host: '127.0.0.1' });
-    let buf = '';
-    const timer = setTimeout(() => { try { sock.destroy(); } catch { /* gone */ } done({ ok: false, error: 'supervisor timed out' }); }, timeoutMs);
-    sock.on('connect', () => { sock.write(msgs.map((m) => `${JSON.stringify(m)}\n`).join('')); });
-    sock.on('data', (d) => {
-      buf += d.toString('utf8');
-      let nl;
-      while ((nl = buf.indexOf('\n')) >= 0) {
-        const line = buf.slice(0, nl); buf = buf.slice(nl + 1);
-        try { replies.push(JSON.parse(line)); } catch { replies.push({ ok: false, error: 'unreadable reply' }); }
-      }
-      if (replies.length >= msgs.length) { clearTimeout(timer); try { sock.end(); } catch { /* closing */ } done(); }
-    });
-    sock.on('error', (e) => { clearTimeout(timer); if (e && e.code === 'ECONNREFUSED') invalidate(); done({ ok: false, error: `supervisor unreachable: ${e.message}` }); });
-    sock.on('close', () => { clearTimeout(timer); done(); });
+  return require('./pipeclient').sendMany({ port, host: '127.0.0.1' }, msgs, {
+    timeoutMs, label: 'supervisor',
+    onUnreachable: (e) => { if (e && e.code === 'ECONNREFUSED') invalidate(); },
   });
 }
 
@@ -210,9 +176,11 @@ async function cleanupOwned() {
  */
 async function handedOver(first) {
   const ep = first.endpoint; const mine = first.binary;
-  if (!ep || !ep.exe || !mine) return false;
+  if (!ep) return false;
   const norm = (p) => { try { p = fs.realpathSync.native(p); } catch { /* compared as written */ } return process.platform === 'win32' ? p.toLowerCase() : p; };
-  if (norm(ep.exe) === norm(mine)) return false;
+  const staleExe = Boolean(ep.exe && mine && norm(ep.exe) !== norm(mine));
+  const staleVer = Boolean(ep.version && ep.version !== PROTOCOL_VERSION);
+  if (!staleExe && !staleVer) return false;
   const r = await send(ep.port, { op: 'retire' }, { timeoutMs: 1500 });
   if (!r || !r.retired) return false;
   const deadline = Date.now() + 3000;
@@ -356,5 +324,5 @@ function build({ release = true } = {}) {
 module.exports = {
   probe, ensure, submit, status, cancel, list, events, shutdown, shutdownIn, build, home,
   call, callIfRunning, callManyIfRunning, sendMany, invalidate,
-  endpoint, binary, alive, stateDir, endpointFile, TIMEOUT_MS, cleanupOwned, retireStale,
+  endpoint, binary, alive, stateDir, endpointFile, TIMEOUT_MS, cleanupOwned, retireStale, PROTOCOL_VERSION,
 };
