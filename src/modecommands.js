@@ -122,8 +122,8 @@ function register({ define, C }) {
   profileCmd('/eco', 'ECO', 'ECO (toggle): lowest native effort unless you chose one; 2 read-only calls at once; tighter tool output; compacts earlier');
   // THE RUN STRATEGY (runstrategy.js) — separate from the profile and from effort.
   define('/strategy', {
-    surface: true, args: '[normal|phased|long] [confirm]',
-    desc: 'Run strategy: Normal, Phased (review each phase) or Long Context Phasing (continue phase after phase)',
+    surface: true, args: '[normal|phased|long|batch] [confirm]',
+    desc: 'Run strategy: Normal, Phased (review each phase), Long Context Phasing (continue phase after phase) or Batch (read only what is needed, plan the write set, write all, supervisor smoke-tests all)',
     run(app, { args }) {
       const rs = require('./runstrategy');
       if (!args[0]) { const s = rs.get(app.session); app.render.write(C.dim(`  ${rs.LABEL[s.kind]}${s.kind !== 'NORMAL' ? ` · review ${s.review.toLowerCase().replace(/_/g, ' ')}` : ''}\n`)); return; }
