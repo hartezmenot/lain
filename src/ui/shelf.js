@@ -22,7 +22,7 @@ function actionRow(state) {
   return { acts, spans, text };
 }
 
-function shelf({ title = '', context = [], choices = [], actions = [], focus = 0, cursor = 0, footer = null, toggleAll = false } = {}) {
+function shelf({ title = '', context = [], choices = [], actions = [], focus = 0, cursor = 0, footer = null, toggleAll = false, searchable = false } = {}) {
   const state = {
     actions: actions.filter(Boolean),
     focus: Math.max(0, Math.min(focus, Math.max(0, actions.length - 1))),
@@ -119,10 +119,12 @@ function shelf({ title = '', context = [], choices = [], actions = [], focus = 0
   };
 
   // A UNIQUE FIRST LETTER RUNS ITS ACTION. Letters two actions share are not claimed.
+  // SEARCHABLE shelves (the resume picker) disable this: typed letters are the
+  // filter text, and 'c' meaning Continue would eat half of every search word.
   const counts = {};
   for (const a of state.actions) { const k = String(a.label)[0].toLowerCase(); counts[k] = (counts[k] || 0) + 1; }
   frame.shortcuts = {};
-  state.actions.forEach((a, i) => {
+  if (!searchable) state.actions.forEach((a, i) => {
     const k = String(a.label)[0].toLowerCase();
     if (counts[k] !== 1) return;
     frame.shortcuts[k] = (_item, { panel }) => {

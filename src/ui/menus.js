@@ -16,9 +16,12 @@ function updateMenus(ui, text, { pasted = false } = {}) {
   // A MENU IS AN OFFER MADE TO SOMEONE WHO IS TYPING.
   if (pasted) return;
   if (String(text || '').includes('\n')) { closeMenu(ui); return; }
-  // THE MODEL BROWSER FILTERS AS YOU TYPE.
-  if (ui.panel.visible && ui.panel.kind === panelMod.KIND.MODEL_SELECTION) {
-    if (ui._modelFilter) ui._modelFilter(String(text || ''));
+  // THE MODEL BROWSER — AND THE RESUME SHELF — FILTER AS YOU TYPE. The hook is
+  // registered only while one of those pickers is open (setModelFilter), and each
+  // callback re-checks the panel stack, so forwarding typing here is safe for any
+  // panel kind that registered it; shelves without a hook are untouched below.
+  if (ui.panel.visible && ui._modelFilter && (ui.panel.kind === panelMod.KIND.MODEL_SELECTION || ui.panel.kind === panelMod.KIND.SHELF)) {
+    ui._modelFilter(String(text || ''));
     return;
   }
   if (ui.panel.visible && !ui.panel.isCompletion) return;   // other modals win
