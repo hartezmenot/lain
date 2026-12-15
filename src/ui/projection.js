@@ -66,6 +66,9 @@ function statusState(ui) {
       ? ui.app.session.lifecycle.lastCommand : null,
     // THE PLAN IN HAND, not the last plan the session had.
     progress: views.progressOf(views.livePlan(ui.app.session)),
+    // THE CHECKLIST THE ACTIVITY BOX DRAWS — the same live plan, never a copy.
+    plan: views.livePlan(ui.app.session),
+    cwd: (ui.app.session && ui.app.session.cwd) || '',
     // WHAT THIS SESSION HAS COST
     usage: (ui.app.session && ui.app.session.usage) || null,
     // AND THE REQUEST THAT IS OPEN RIGHT NOW, if its input side is known.
@@ -81,6 +84,9 @@ function statusState(ui) {
     // THIS turn's calls while it runs, the last turn's once it has ended —
     // the trail is always about work that really happened.
     recent: ui.liveActions.length ? ui.liveActions : (last && last.actions) || [],
+    // THE CHECKLIST DRAWS ONLY THIS TURN'S CALLS. `recent` above may be the
+    // last turn's trail; live progress must never present that as happening now.
+    turnCalls: ui.liveActions,
     // WHY IT STOPPED TRAVELS WITH THE COUNTS.
     lastTurn: last ? {
       toolCalls: last.toolCalls || 0,

@@ -22,7 +22,7 @@ function running(app) { return fgOf(app).slice(); }
 
 function planStep(app) {
   const plan = app.session && app.session.plan;
-  const st = plan && plan.steps ? (plan.steps.find((s) => s.status === 'active') || plan.steps.find((s) => s.status !== 'done' && s.status !== 'dropped')) : null;
+  const st = plan && plan.steps ? (plan.steps.find((s) => s.status === 'active') || plan.steps.find((s) => !require('./plan').stepDone(s))) : null;
   return st ? st.text : null;
 }
 

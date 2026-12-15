@@ -104,7 +104,7 @@ module.exports = async function () {
 
   await test('DIFF L: the box carries only the model\'s visible words, and yields them when a Diff (or any action) is primary', () => {
     const now = Date.now();
-    // ONE ACTIVITY LINE (2026-10-01): state and clock are the status strip's; the box is the model's own visible words.
+    // ONE ACTIVITY LINE (2026-10-01): state and clock are the status strip's; the box is the live checklist and the model's own visible words.
     const live = require('../../src/streamprogress').begin(now - 5000);
     require('../../src/streamprogress').text(live, 'Checking where the diff lands before editing the second file', now - 100);
     const thinking = { busy: true, phaseSince: now - 5000, phase: { phase: 'RECEIVING', live }, recent: [{ name: 'read_file', target: 'a.js', ok: true }] };

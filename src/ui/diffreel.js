@@ -268,7 +268,7 @@ function perform(item, t) {
 }
 
 /** One document row, in the state the performance has it in. */
-function rowAt(item, i, state) {
+function _rowAt(item, i, state) {
   const r = item.script.rows[i];
   if (r.kind === 'gap') return { text: r.text, kind: 'gap', state: 'gap', no: 0 };
   if (r.kind === 'context') return { text: r.text, kind: 'context', state: 'plain', no: r.no };
@@ -302,6 +302,14 @@ function rowAt(item, i, state) {
   return { text: r.text.slice(0, n), kind: 'added', state: 'writing', no: r.no };
 }
 
+
+/** The row the window draws: the performance's state, plus whether the line is a rewrite. */
+function rowAt(item, i, state) {
+  const r = item.script.rows[i];
+  const out = _rowAt(item, i, state);
+  out.rewrite = Boolean(r && r.rewrite);
+  return out;
+}
 
 /** HOW LONG EACH HUNK TAKES, laid out once so the walk above is arithmetic. */
 function planOf(s) {

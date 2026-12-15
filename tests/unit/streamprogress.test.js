@@ -137,7 +137,7 @@ module.exports = async function () {
     assert.strictEqual(s.kind, 'WRITING');
     assert.strictEqual(s.clock, '00:21');
     assert.match(s.commentary, /recovery state matches/);
-    // THE BOX NO LONGER REPEATS THE LIVE ROW: only the model's own words take rows.
+    // THE BOX NO LONGER REPEATS THE LIVE ROW: with no checklist, only the model's own words take rows.
     assert.strictEqual(box.rows(state, 99), 2, 'commentary only — the state word and clock live on the one activity line');
     assert.strictEqual(box.rows(state, 99, Date.now(), { minimal: true }), 0, 'a diff/tool primary leaves no box at all');
     const row = status.liveState({ phase: state.phase, phaseSince: t0 });

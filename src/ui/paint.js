@@ -17,6 +17,7 @@ const P = {
   diffAdd: (s) => C.bg('addBg', C.fg('addFg', s)),
   diffDel: (s) => C.bg('delBg', C.fg('delFg', s)),
   diffCtx: (s) => C.bg('raised', C.fg('ctx', s)),
+  rewrite: (s) => C.fg('rewriteFg', s),
   diffGap: (s) => C.bg('raised', C.fg('separator', s)),
   lineNo: (s) => C.fg('lineNo', s),
   separator: (s) => C.fg('separator', s),
