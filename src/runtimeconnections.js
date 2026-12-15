@@ -75,6 +75,16 @@ function claudeConnections() {
   }));
 }
 
+/** OPENCODE ACCOUNTS LAIN holds — each its own XDG profile (drivers/opencodeaccount.js): one route per signed-in account. */
+function opencodeConnections() {
+  let recs = [];
+  try { recs = require('./accountinstances').records(); } catch { recs = []; }
+  return recs.filter((r) => r.driver_id === 'opencode' && r.signedIn !== false && Array.isArray(r.models) && r.models.length).map((r) => ({
+    id: `runtime:opencode:${r.id}`, provider: 'opencode', runtime: 'opencode', locality: 'runtime', instanceId: r.id,
+    models: r.models.map((m) => row(m.id, { label: m.label || m.id, roles: ['CHAT', 'BOT', 'AGENT'], efforts: m.efforts || [], defaultEffort: m.defaultEffort || null })),
+  }));
+}
+
 /** Antigravity accounts LAIN holds — each its own private profile (drivers/antigravity.js): one route per signed-in account. */
 function antigravityConnections() {
   let recs = [];
@@ -121,7 +131,8 @@ function connections(app = null, { byConfig = false } = {}) {
 function build(app) {
   // NO ZCODE ROUTE (2026-09-29): its models are served under ZCode's own Z.ai sign-in, and LAIN integrates Z.ai through its API only.
   const out = [llamaConnection(app), ollamaConnection(app), strataConnection(app),
-    runtimeConnection(app, 'claude-code', 'claude-code'), runtimeConnection(app, 'opencode', 'opencode-runtime'), ...codexConnections(), ...claudeConnections(), ...antigravityConnections()].filter(Boolean);
+    runtimeConnection(app, 'claude-code', 'claude-code'), runtimeConnection(app, 'opencode', 'opencode-runtime'),
+    ...codexConnections(), ...claudeConnections(), ...opencodeConnections(), ...antigravityConnections()].filter(Boolean);
   return out.map((c) => ({
     id: c.id, provider: c.provider, via: 'native', auth: 'none', protocol: PROTOCOL, runtime: c.runtime, locality: c.locality, instanceId: c.instanceId || null,
     baseUrl: '', envKey: null, credentialRef: null, apiKey: '',

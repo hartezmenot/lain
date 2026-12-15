@@ -185,6 +185,7 @@ function whichCommand(name) { return ['/bin/sh', ['-c', `command -v ${name}`]]; 
  */
 function shims(target, nodeExe = 'node') {
   const cliTarget = /lain\.js$/.test(String(target)) ? String(target).replace(/lain\.js$/, 'lain-cli.js') : target;
+  const ideTarget = /lain\.js$/.test(String(target)) ? String(target).replace(/lain\.js$/, 'lain-ide.js') : target;
   // Through bin/lain-launch.js: a staged update exits 75 and the loop relaunches it (restart.json), on Linux too.
   const launch = String(target).replace(/[^\\/]+$/, 'lain-launch.js');
   const launcher = (t, note) => [
@@ -196,10 +197,11 @@ function shims(target, nodeExe = 'node') {
   return {
     lain: launcher(target, 'LAIN launcher.'),
     'lain-cli': launcher(cliTarget, 'LAIN CLI-only launcher (never opens the IDE).'),
+    'lain-ide': launcher(ideTarget, 'LAIN IDE launcher (opens the IDE directly).'),
   };
 }
 
-const executable = ['lain', 'lain-cli'];
+const executable = ['lain', 'lain-cli', 'lain-ide'];
 
 function defaultBin(home) { return path.join(home, 'bin'); }
 

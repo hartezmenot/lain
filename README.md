@@ -74,6 +74,7 @@ Open a new terminal. Now `lain` and `lain-cli` work everywhere.
 ```sh
 lain-cli            # terminal only — never opens the IDE
 lain                # terminal (can open the IDE)
+lain-ide            # the IDE directly (same as `lain --desktop`)
 lain --desktop      # the IDE (native window on Windows; native GTK/WebKit window on Linux)
 lain --serve        # share LAIN's models with other apps on this PC
 lain --doctor       # check your computer: what works, what is missing
@@ -88,6 +89,10 @@ lain --doctor       # check your computer: what works, what is missing
   uses a Chromium `--app` window, then the default browser.
 
 ## Models
+
+Codex, Claude, Antigravity and OpenCode can each be added as an account. Every one signs in
+through its provider's own flow in its own private profile; OpenCode uses its own device sign-in
+and its tokens stay in that profile, never in LAIN.
 
 Pick a provider. Pick a model. Pick effort (how much the AI thinks).
 In `lain-cli` (and with `/model`, `/api`, `/account`) these are managed

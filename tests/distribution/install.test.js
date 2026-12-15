@@ -601,14 +601,15 @@ module.exports = async function () {
 
   // ------------------------------------------------------------ packaging --
 
-  await test('PACKAGE: one program, two entrypoints — `lain` (full) and `lain-cli` (the IDE split off); no second CLI implementation', () => {
+  await test('PACKAGE: one program, three entrypoints — `lain` (full), `lain-cli` (the IDE split off) and `lain-ide` (the IDE first); no second CLI implementation', () => {
     // ONE PROGRAM, `lain` (the Noema-era `noema` alias is retired). `lain-cli` is not a second CLI: it is the
     // same entrypoint with LAIN_NO_DESKTOP set, so a run started that way never opens the IDE/Harness/dashboard.
-    // No `lain-harness`, `lain-runtime` or other command names.
+    // `lain-ide` is the same program with `--desktop` as its first argument. No other command names.
     const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
-    assert.deepStrictEqual(Object.keys(pkg.bin), ['lain', 'lain-cli'], 'one program, two entrypoints');
+    assert.deepStrictEqual(Object.keys(pkg.bin), ['lain', 'lain-cli', 'lain-ide'], 'one program, three entrypoints');
     assert.strictEqual(pkg.bin.lain, 'bin/lain.js');
     assert.strictEqual(pkg.bin['lain-cli'], 'bin/lain-cli.js');
+    assert.strictEqual(pkg.bin['lain-ide'], 'bin/lain-ide.js');
     assert.match(fs.readFileSync(path.join(ROOT, 'bin', 'lain.js'), 'utf8'), /require\('\.\.\/src\/boot'\)\.start\(/, 'it boots LAIN');
     const cli = fs.readFileSync(path.join(ROOT, 'bin', 'lain-cli.js'), 'utf8');
     assert.match(cli, /LAIN_NO_DESKTOP\s*=\s*'1'/, 'lain-cli sets CLI-only before boot');
