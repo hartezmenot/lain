@@ -34,6 +34,24 @@ rates here are coarse — every CLI passes everything, and the separation is cos
 
 _SVG source: [`media/bench-cli.svg`](media/bench-cli.svg) — hover a point in the SVG for its numbers (CSS-only; renders where the viewer supports it). The PNG above is the static version._
 
+**How to read the charts.** The scatter's axes are pass rate (vertical: verifier
+passes ÷ scored tasks) and average cost per task (horizontal, logarithmic: mean
+prompt + completion tokens over all six tasks, failed attempts included — local
+inference is $0, so tokens are the cost unit). Each dot is one CLI, coloured as in
+the legend; top-left is best. Hovering a dot in the SVG (CSS-only, no JavaScript)
+enlarges it and shows its pass rate, tokens per task, tokens per pass and time per
+pass. All five CLIs pass every task in this run, so every dot sits at 100% and the
+separation is cost (horizontal) and time — that tie is the finding, not a plotting
+error. The bars below break the time axis open:
+
+![Wall time per task by CLI](media/bench-cli-bars.svg)
+
+_Bars: wall seconds per task, grouped by CLI in the same colours as the scatter.
+Bars left to right are chat, code, wc, bugfix, feature, refactor; the tick under
+each bar is its pass mark. Hover a bar in the SVG for its exact seconds and tokens.
+Static version: [`media/bench-cli-bars.png`](media/bench-cli-bars.png)._
+Generator: `tools/dev/bench-cli/bars.js` (scatter: `tools/dev/bench-cli/report.js`).
+
 ## LAIN only — the comparable row
 
 LAIN (`lain-cli`) on Strata Qwen4-35B-A3B Heretic v3 UD-Q2_K_XL (RX 5500 XT), measured
