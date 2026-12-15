@@ -18,33 +18,40 @@ new method:
   same model (Opus 4.8) on an enterprise codebase: Claude Code 742K tokens/task,
   Codex 1.235M, Pi 237K at the same success rate.
 
-Our comparable run uses the same shape at local scale: **one model for every CLI**
-(Strata/PolyStrata serving Qwen4-35B-A3B UD-IQ2_XS on a Radeon RX 5500 XT 8 GB,
-32K context), identical tasks, behavioural pass/fail, and the same headline metrics —
-passed count, time, tokens per task. Local inference costs $0, so there is no
-cost-per-success column; absolute pass rates are *not* comparable to the cloud-model
-runs above (different model, tiny local tasks) — the method and the harness
-differences are.
+Our comparable run uses the same shape at local scale, reported the
+[FrontierHarness](https://frontierharness.org) way: **one model for every CLI**
+(PolyStrata serving Qwen4-35B-A3B Heretic v3 UD-Q2_K_XL on a Radeon RX 5500 XT 8 GB,
+32K context), identical tasks, behavioural pass/fail, and the headline metrics below —
+**pass rate** (quality), **average cost per task** and **cost per pass**, and
+**average time per task / time per pass** (speed). Local inference costs $0, so cost
+is reported in tokens (prompt + completion, failed attempts included), never dollars.
+Absolute pass rates are *not* comparable to the cloud-model runs above (different
+model, tiny local tasks) — the method and the harness differences are. One deviation
+from FrontierHarness: **1 attempt per task** (they run 4), so with 6 tasks the pass
+rates here are coarse — every CLI passes everything, and the separation is cost/time.
 
 ![Wall time per task by CLI](media/bench-cli.png)
 
-_SVG source: [`media/bench-cli.svg`](media/bench-cli.svg) — grey bar = failed task._
+_SVG source: [`media/bench-cli.svg`](media/bench-cli.svg) — hover a point in the SVG for its numbers (CSS-only; renders where the viewer supports it). The PNG above is the static version._
 
 ## LAIN only — the comparable row
 
-LAIN (`lain-cli`) on Strata Qwen4-35B-A3B (RX 5500 XT), measured with the same
-method as the existing benchmarks above and the other CLIs below:
+LAIN (`lain-cli`) on Strata Qwen4-35B-A3B Heretic v3 UD-Q2_K_XL (RX 5500 XT), measured
+with the same method as the other CLIs below (runner: `tools/dev/bench-cli/run.js`):
 
 - **Passed: 6/6 tasks** (exact chat, fibonacci code, bash `wc` tool, bugfix, feature, refactor — all verified by real test runs, goalpost files untouched)
-- **Time: 159.8s total, 26s median task** (Codex fastest at 148.7s / 20s median)
-- **Tokens: 13,338 average per task — the fewest of the five** (pi 18,622; Codex 25,733; Claude Code 43,360; OpenCode 55,428)
-- **Decode: 57.3 tok/s** on the code task (all five CLIs: 51–61 tok/s — server-bound)
-- **Prompt size:** ~4.2K tokens per request (pi ~1.4K, OpenCode ~7.6K, Claude ~17K)
-- **Long context:** multi-turn accumulation past the 32K window completed with no errors, 8/8 codes recalled (compaction summary + project memory files); dictionary injection proved by sentinel test — details under *Longest text* below
+- **Time: 162s total, 20s median task; 27s average per task** (pi fastest at 106s total / 18s average)
+- **Tokens: 19,190 average per task — second fewest of the five** (pi 6,303; Codex 33,293; OpenCode 34,173; Claude Code 70,069)
+- **Cache hit rate: 83.9%** of prompt tokens served from the server prompt cache (pi 74.0%, Codex 91.0%, OpenCode 88.5%, Claude 83.7%)
+- **Long context:** multi-turn accumulation past the 32K window completed with no errors, 8/8 codes recalled (compaction summary + project memory files); dictionary injection proved by sentinel test — details under *Longest text* below (previous IQ2_XS run)
 
 ## Method
 
-One-shot autonomous runs, fresh fixture copy per run, 600 s timeout per task.
+Runner: `tools/dev/bench-cli/run.js` (tasks, fixtures and verifiers are versioned
+there; this exact run is `tools/dev/bench-cli/results-q2.json`). One-shot autonomous
+runs, fresh fixture copy per run in an isolated directory, 600 s timeout per task —
+a timeout is graded as a fail, as in FrontierHarness. One attempt per task (their
+protocol uses four; with 6 tasks our pass rates are coarse by design and labelled so).
 A coding task passes only if its own test file passes **and** that test file is
 byte-identical afterwards (the goalposts cannot be edited).
 
@@ -57,50 +64,96 @@ byte-identical afterwards (the goalposts cannot be edited).
 | feature | implements `formatPrice(cents)`; provided tests must pass |
 | refactor | renames a function across 3 files; tests pass, old name gone |
 
-Metrics per run: wall time (measured), and from the server's own log — prompt
-tokens (approximated from its progress lines), completion tokens, weighted decode
-tok/s, expert-cache hit rate. Tokens/task = prompt + completion summed over the
-task's requests. Thinking off where the CLI exposes it (pi `--thinking off`,
-OpenCode `#none`, Claude `MAX_THINKING_TOKENS=0`); LAIN and Codex ran their defaults.
+Metrics per run: wall time (measured by the runner), and from the server's own
+engine log — prompt tokens (reused + read), completion tokens, cache hit rate.
+Tokens/task = prompt + completion summed over the task's requests, failed attempts
+included. Aggregates follow FrontierHarness: pass rate = passes ÷ scored tasks;
+average cost per task = mean tokens per task; cost per pass = total tokens ÷ passes;
+average time per task and time per pass likewise from wall time. Thinking off where
+the CLI exposes it (pi `--thinking off`, OpenCode `#none`, Claude
+`MAX_THINKING_TOKENS=0`); LAIN and Codex ran their defaults. Report generator:
+`tools/dev/bench-cli/report.js` (tables + chart above).
 
-## Results (Strata Qwen4, RX 5500 XT)
+## Results (Strata Qwen4 Heretic UD-Q2_K_XL, RX 5500 XT)
 
-| CLI | Passed | Total | Median task | Avg tokens/task | Decode (code task) |
-|---|---|---|---|---|---|
-| Codex | 6/6 | **148.7s** | 20s | 25,733 | 54.1 tok/s |
-| LAIN (`lain-cli`) | 6/6 | 159.8s | 26s | **13,338** | 57.3 tok/s |
-| pi | 6/6 | 193.8s | 33s | 18,622 | 56.4 tok/s |
-| OpenCode (`#none`) | 6/6 | 366.4s | 58s | 55,428 | 60.6 tok/s |
-| Claude Code | 5/6 | 517.3s | 83s | 43,360 | 51.6 tok/s |
+All five CLIs pass all six tasks. The separation is cost and time, not pass rate —
+the same shape as the FrontierHarness boards, at local scale and n=6 tasks, 1 attempt each.
 
-Per-task wall times are in the chart above. Notes:
+### Cost per pass
 
-- **Decode converges.** On real generation every CLI lands at 51–61 tok/s — that is
-  the server's speed, identical for all. Wall-time gaps are prompt processing
-  (measured prompt sizes: pi ~1.4K, LAIN ~4.2K, OpenCode ~7.6K, Claude ~17K tokens)
-  and how many requests a task takes (LAIN 21 requests total here, Codex 16,
-  Claude 19, pi 30, OpenCode 42). Same conclusion as TensorLake/Databricks:
-  the harness decides cost and time; the model decides the tokens/s.
-- **LAIN used the fewest tokens per task** (13.3K average) — mid-size prompt, fewest
-  requests after Codex, and server prompt-cache reuse across its runs.
-- **Claude Code** passed 5/6 (its fibonacci answer missed the strict checker;
-  a rerun of pi's identical task also flipped pass/fail between attempts —
-  sampling variance at this quant size). Its ~17K-token prompt is re-read every
-  turn; at ~180 tok/s cold prefill that alone is ~90 s on the chat task.
-- **Codex** needed two local-config fixes found during the run: current Codex
-  refuses `wire_api = "chat"` (it now requires `"responses"` — PolyStrata serves
-  `/v1/responses`, verified), and `CODEX_HOME` must live outside `/tmp`
-  (the bench used an isolated `~/.codex-bench`). With those, 6/6 and fastest total.
-- **OpenCode** first ran without `#none` (the variant was rejected — capability
-  metadata alone did not build it); explicit `reasoning_effort` body variants fixed
-  that, and the table above is the re-run (chat completion tokens 79 → 6).
+| # | CLI | Tokens per pass |
+|---|---|---:|
+| 1 | pi | 6,303 |
+| 2 | lain | 19,190 |
+| 3 | codex | 33,293 |
+| 4 | opencode | 34,173 |
+| 5 | claude | 70,069 |
+
+### Average cost per task
+
+| # | CLI | Avg tokens/task | Cache hit |
+|---|---|---:|---:|
+| 1 | pi | 6,303 | 74.0% |
+| 2 | lain | 19,190 | 83.9% |
+| 3 | codex | 33,293 | 91.0% |
+| 4 | opencode | 34,173 | 88.5% |
+| 5 | claude | 70,069 | 83.7% |
+
+### Quality (pass rate)
+
+| # | CLI | Pass rate | Passed |
+|---|---|---:|---:|
+| 1 | pi | 100.0% | 6/6 |
+| 2 | lain | 100.0% | 6/6 |
+| 3 | codex | 100.0% | 6/6 |
+| 4 | opencode | 100.0% | 6/6 |
+| 5 | claude | 100.0% | 6/6 |
+
+### Speed
+
+| # | CLI | Time/pass | Avg time/task | Total |
+|---|---|---:|---:|---:|
+| 1 | pi | 18s | 18s | 106s |
+| 2 | lain | 27s | 27s | 162s |
+| 3 | codex | 31s | 31s | 185s |
+| 4 | opencode | 34s | 34s | 206s |
+| 5 | claude | 94s | 94s | 565s |
+
+Per-task detail (seconds · prompt+completion tokens):
+
+- **pi**: chat 13.06s · 2,926 tok · code 16.28s · 4,903 tok · wc 12.02s · 2,913 tok · bugfix 22.68s · 7,494 tok · feature 21.37s · 9,155 tok · refactor 20.46s · 10,429 tok
+- **opencode**: chat 58.92s · 8,660 tok · code 25.69s · 25,837 tok · wc 19s · 16,948 tok · bugfix 27.13s · 43,541 tok · feature 32.58s · 44,882 tok · refactor 42.3s · 65,171 tok
+- **lain**: chat 30.44s · 4,305 tok · code 9.12s · 13,752 tok · wc 5.31s · 8,836 tok · bugfix 20.28s · 18,905 tok · feature 20.2s · 19,075 tok · refactor 76.82s · 50,269 tok
+- **claude**: chat 102.75s · 15,106 tok · code 88.25s · 53,021 tok · wc 73.21s · 36,246 tok · bugfix 98.63s · 111,066 tok · feature 106.7s · 131,412 tok · refactor 95.28s · 73,564 tok
+- **codex**: chat 64.23s · 9,370 tok · code 18.23s · 19,304 tok · wc 12.71s · 18,881 tok · bugfix 31.9s · 51,162 tok · feature 29.21s · 40,280 tok · refactor 28.32s · 60,762 tok
+
+Notes:
+
+- **Pass rates tie; cost and time separate.** Same conclusion as TensorLake/
+  Databricks/FrontierHarness: the harness decides cost and time; the model (the
+  same server for all five) decides tokens/s. pi is cheapest and fastest here;
+  LAIN is second on both.
+- **Prompt size is the mechanism.** Claude Code re-reads a ~15–17K-token prompt
+  every request (131K tokens on the feature task alone; cache hit rate still
+  83.7% because the head is stable); pi's lean prompt (~1.4K in the previous
+  run) is why it leads on cost. LAIN's server-cache reuse (83.9% hit) plus its
+  elision/compaction keeps its average at 19K despite mid-size prompts.
+- **Verifier correction (this run):** the `code` task initially reported 4/5
+  FAIL — a verifier bug, not model failures. Four CLIs exported the function
+  directly (`module.exports = fibonacci`); the checker only accepted the named
+  shape (`{ fibonacci }`, pi's choice). All four files implement fibonacci
+  correctly and print 55; the verifier now accepts both shapes and the fixtures
+  were re-scored from disk (seconds/tokens unchanged).
+- **Codex** needs `wire_api = "responses"` (PolyStrata serves `/v1/responses`)
+  and a `CODEX_HOME` outside `/tmp`; the runner writes both.
+- **OpenCode** runs with the `#none` reasoning variant (no thinking tokens).
 - Ordering caveat: CLIs ran sequentially (pi → OpenCode → LAIN → Claude → Codex)
-  against a warming expert cache (hit rates 44–94%). Treat totals as a measured
-  sequence, not a normalized ranking; prompt sizes and decode convergence are the
-  robust part.
+  against a warming expert cache. Treat totals as a measured sequence, not a
+  normalized ranking; token counts and cache hit rates are the robust part.
 
 ## Observatory probes (AIMultiple-style, adapted to 32K)
 
+From the previous IQ2_XS run (December 2026), not re-run for the Q2 tables above.
 AIMultiple also probes two behaviours the task suite above cannot see. Both were run
 here through `lain-cli` on the same Strata model, adapted to a 32K window (their
 112K-token compaction probe cannot fit), N=1 each:
@@ -192,13 +245,18 @@ evidence and multi-model handover. Pick the harness first, pick the model second
 ## Reproduce
 
 ```sh
-# Strata (PolyStrata) serving Qwen4-35B-A3B UD-IQ2_XS on 127.0.0.1:8080, then:
-pi -p -nc --no-session --model polystrata/qwen4-35b-a3b-ud-iq2_xs --thinking off "<prompt>"
-opencode run --model polystrata/qwen4-35b-a3b-ud-iq2_xs#none "<prompt>"
-lain-cli -p "<prompt>"
-ANTHROPIC_BASE_URL=http://127.0.0.1:8080 ANTHROPIC_AUTH_TOKEN=local \
-ANTHROPIC_MODEL=qwen4-35b-a3b-ud-iq2_xs claude -p "<prompt>" --dangerously-skip-permissions
-# Codex: isolated CODEX_HOME with a custom provider, wire_api = "responses":
-#   [model_providers.strata] base_url = "http://127.0.0.1:8080/v1" env_key = "STRATA_API_KEY"
-codex exec -m qwen4-35b-a3b-ud-iq2_xs -s workspace-write --ephemeral "<prompt>"
+# 1. PolyStrata serving Qwen4-35B-A3B Heretic UD-Q2_K_XL on 127.0.0.1:8080
+#    (config like PolyStrata's strata-qwen4-ud-iq2_xs.json pointed at the Q2 file,
+#     tokenizer from the qwen4-ud-iq2_xs pack, engine log enabled):
+/home/rein/PolyStrata/terminal/.venv/bin/python \
+  /home/rein/PolyStrata/terminal/serve/server.py --engine strata \
+  --config strata-qwen4-heretic-q2.json --port 8080
+
+# 2. The versioned runner (tasks, fixtures, verifiers, per-CLI wiring):
+node tools/dev/bench-cli/run.js            # all five CLIs, six tasks, sequential
+node tools/dev/bench-cli/run.js --smoke pi # one CLI, chat task only
+
+# 3. FrontierHarness-style report + chart from the recorded results:
+node tools/dev/bench-cli/report.js tools/dev/bench-cli/results-q2.json \
+  --svg docs/media/bench-cli.svg
 ```
