@@ -188,14 +188,6 @@ async function wait(app, ms, cause = 'provider-restart') {
   }
 }
 
-/** LONG CONTEXT PHASING'S BOUNDARY: the next phase starts from a compacted context, through the one authority that may compact… */
-function compactBoundary(app) {
-  try {
-    const pc = require('./provider').resolve(app.cfg);
-    return app.session.contextAuthority.compact(pc, app.cfg, { reason: 'phase-boundary' });
-  } catch { return null; }
-}
-
 /** For the window and the CLI: the last automatic continuation and the budget left. */
 function view(session) {
   const c = state(session);
@@ -267,4 +259,4 @@ function goalInstruction(session, record, cue) {
   return lines.join('\n');
 }
 
-module.exports = { goalCue, goalInstruction, decide, onRecovered, scheduleRecovery, reset, state, view, instruction, wait, compactBoundary, BUDGET, RESTART_DELAYS_MS, AUTOMATIC, FRESH_MS };
+module.exports = { decide, onRecovered, scheduleRecovery, reset, state, view, instruction, wait, BUDGET, AUTOMATIC, FRESH_MS };

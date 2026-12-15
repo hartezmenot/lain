@@ -2,6 +2,8 @@
 
 /** LAIN IN WINDOWS' "OPEN WITH" — an available handler, never a stolen default (2026-09-29; Noema-era names until 2026-10-02). */
 
+const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const { spawnSync } = require('child_process');
 
@@ -81,8 +83,57 @@ function notifyShell(exe) {
 }
 
 /** REGISTER. @param o.exe the launcher; o.exec / o.hive for tests; o.files / o.folders to offer only one kind. @returns {{ ok, written, failed: [{ args… */
+/** LINUX "OPEN WITH": a .desktop entry in the user's applications folder — offered, never a default. */
+const LINUX_MIME = Object.freeze({
+  py: 'text/x-python', js: 'text/javascript', mjs: 'text/javascript', cjs: 'text/javascript',
+  ts: 'text/x-typescript', tsx: 'text/x-typescript', jsx: 'text/javascript', json: 'application/json',
+  jsonc: 'application/json', md: 'text/markdown', txt: 'text/plain', rs: 'text/rust', go: 'text/x-go',
+  c: 'text/x-c', h: 'text/x-c', cpp: 'text/x-c++', hpp: 'text/x-c++', cs: 'text/x-csharp',
+  java: 'text/x-java', html: 'text/html', htm: 'text/html', css: 'text/css', xml: 'text/xml',
+  yaml: 'application/yaml', yml: 'application/yaml', toml: 'application/toml', sql: 'text/x-sql',
+  sh: 'application/x-shellscript',
+});
+function desktopFile() { return path.join(os.homedir(), '.local/share/applications', 'lain-harness-open.desktop'); }
+function desktopContent(exe, { files = true, folders = true, extensions = EXTENSIONS } = {}) {
+  const mimes = [];
+  if (folders) mimes.push('inode/directory');
+  if (files) for (const e of extensions) mimes.push(LINUX_MIME[e] || `text/x-${e}`);
+  const quoted = '"' + String(exe).replace(/(["$`\\])/g, '\\$1') + '"';
+  return [
+    '[Desktop Entry]', 'Type=Application', 'Name=LAIN', 'GenericName=LAIN Harness',
+    'Exec=' + quoted + ' %F', 'Icon=lain', 'Categories=Development;', 'Terminal=false',
+    ...(mimes.length ? ['MimeType=' + [...new Set(mimes)].join(';') + ';'] : []), '',
+  ].join('\n');
+}
+function refreshDesktopDb(dir) { try { spawnSync('update-desktop-database', [dir], { stdio: 'ignore', timeout: 10000 }); } catch { /* optional */ } }
+function linuxRegister({ exe, files, folders, extensions }) {
+  const f = desktopFile();
+  fs.mkdirSync(path.dirname(f), { recursive: true });
+  fs.writeFileSync(f, desktopContent(exe, { files, folders, extensions: extensions || EXTENSIONS }));
+  refreshDesktopDb(path.dirname(f));
+  return { ok: true, written: 1, failed: [], desktopFile: f };
+}
+function linuxUnregister() {
+  const f = desktopFile();
+  let removed = 0;
+  try { fs.unlinkSync(f); removed = 1; } catch { removed = 0; }
+  refreshDesktopDb(path.dirname(f));
+  return { ok: true, removed };
+}
+function linuxStatus() {
+  const f = desktopFile();
+  if (!fs.existsSync(f)) return { registered: false, exe: null, extensions: EXTENSIONS.length };
+  const m = /^Exec=(.+?)(?:\s+%F)?$/m.exec(fs.readFileSync(f, 'utf8'));
+  const exe = m ? m[1].trim().replace(/^"|"$/g, '') : null;
+  return { registered: Boolean(exe), exe, extensions: EXTENSIONS.length };
+}
+
 function register({ exe, exec = defaultExec, hive = HIVE, extensions = EXTENSIONS, notify = true, files = true, folders = true } = {}) {
-  if (process.platform !== 'win32' && exec === defaultExec) return { ok: false, why: 'Windows only' };
+  if (process.platform !== 'win32' && exec === defaultExec) {
+    if (!exe) return { ok: false, why: 'no launcher to register — run lain --desktop once' };
+    try { return linuxRegister({ exe, files, folders, extensions }); }
+    catch (e) { return { ok: false, written: 0, failed: [{ args: ['desktop-file'], err: String((e && e.message) || e) }] }; }
+  }
   if (!exe) return { ok: false, why: 'no launcher to register — run lain --desktop once' };
   for (const args of unplanLegacy({ hive, extensions })) exec(args);   // older entries first: one "Open with" entry
   const failed = [];
@@ -93,7 +144,7 @@ function register({ exe, exec = defaultExec, hive = HIVE, extensions = EXTENSION
 }
 
 function unregister({ exec = defaultExec, hive = HIVE, extensions = EXTENSIONS, exe = null, notify = true } = {}) {
-  if (process.platform !== 'win32' && exec === defaultExec) return { ok: false, why: 'Windows only' };
+  if (process.platform !== 'win32' && exec === defaultExec) return linuxUnregister();
   let removed = 0;
   for (const args of [...unplan({ hive, extensions }), ...unplanLegacy({ hive, extensions })]) { const r = exec(args); if (r.ok) removed += 1; }
   if (notify && exe && exec === defaultExec && hive === HIVE) notifyShell(exe);
@@ -102,7 +153,7 @@ function unregister({ exec = defaultExec, hive = HIVE, extensions = EXTENSIONS, 
 
 /** Is LAIN offered in "Open with"? — the ProgID's command, read back. */
 function status({ exec = defaultExec, hive = HIVE } = {}) {
-  if (process.platform !== 'win32' && exec === defaultExec) return { registered: false, why: 'Windows only' };
+  if (process.platform !== 'win32' && exec === defaultExec) return linuxStatus();
   const r = exec(['query', `${hive}\\${PROGID}\\shell\\open\\command`, '/ve']);
   const m = /REG_SZ\s+"([^"]+)"/.exec(r.out || '');
   return { registered: Boolean(r.ok && m), exe: m ? m[1] : null, extensions: EXTENSIONS.length };

@@ -54,7 +54,12 @@ function references() {
 /** BUILD THE BRIDGE, ONCE PER SOURCE VERSION. */
 function ensureBridge() {
   if (process.platform !== 'win32') {
-    return { ok: false, why: 'Computer MCP V1 drives Windows UI Automation; this machine is not Windows' };
+    // LINUX BRIDGE: the Node implementation (computermcp/bridge-linux.js) speaking the same
+    // JSON-lines protocol — capture via grim/scrot, input via ydotool/wtype, clipboard via
+    // wl-clipboard/xclip; UIA/window-tree ops are honestly not offered there.
+    let script;
+    try { script = require.resolve('./computermcp/bridge-linux'); } catch { return { ok: false, why: 'the Linux bridge source is missing: computermcp/bridge-linux.js' }; }
+    return { ok: true, exe: process.execPath, bridgeArgv: [process.execPath, script], linux: true };
   }
   let source;
   try { source = fs.readFileSync(SOURCE); } catch (e) { return { ok: false, why: `the bridge source is missing: ${e.message}` }; }
@@ -90,8 +95,34 @@ function unionWinmd() {
   for (const v of versions) { const f = path.join(root, v, 'Windows.winmd'); if (fs.existsSync(f)) return f; }
   return null;
 }
+/** LINUX SCREENSHOT TOOLS, in preference order. Wayland clients cannot capture occluded
+ *  windows; grim captures the compositor's output. X11 tools capture the root window. */
+function linuxCaptureTools() {
+  const tools = [];
+  if (process.env.WAYLAND_DISPLAY) tools.push({ how: 'grim', argv: (file) => ['grim', file] });
+  tools.push({ how: 'scrot', argv: (file) => ['scrot', file] });
+  tools.push({ how: 'maim', argv: (file) => ['maim', file] });
+  tools.push({ how: 'import', argv: (file) => ['import', '-window', 'root', file] });
+  return tools;
+}
+let _linuxProbe = null;
+function linuxCaptureProbe() {
+  if (_linuxProbe) return _linuxProbe;
+  for (const t of linuxCaptureTools()) {
+    try { execFileSync('which', [t.how], { stdio: 'pipe', timeout: 5000 }); _linuxProbe = { ok: true, linux: true, how: t.how }; return _linuxProbe; } catch { /* next */ }
+  }
+  _linuxProbe = { ok: false, why: 'no screenshot tool found (install grim, scrot or maim) — window capture needs one on Linux' };
+  return _linuxProbe;
+}
+function linuxCapture(file, how) {
+  const t = linuxCaptureTools().find((c) => c.how === how) || linuxCaptureTools()[0];
+  const argv = t.argv(file);
+  try { execFileSync(argv[0], argv.slice(1), { stdio: 'pipe', timeout: 20000 }); }
+  catch (e) { return { ok: false, why: `${t.how}: ${String((e && e.stderr) || (e && e.message) || '').trim().slice(0, 160)}` }; }
+  return fs.existsSync(file) && fs.statSync(file).size > 0 ? { ok: true, how: t.how } : { ok: false, why: `${t.how} produced no file` };
+}
 function ensureWgc() {
-  if (process.platform !== 'win32') return { ok: false, why: 'Windows only' };
+  if (process.platform !== 'win32') return linuxCaptureProbe();
   const src = path.join(__dirname, 'computermcp', 'wgc.cs');
   let source;
   try { source = fs.readFileSync(src); } catch (e) { return { ok: false, why: e.message }; }
@@ -111,9 +142,9 @@ function ensureWgc() {
   return fs.existsSync(exe) ? { ok: true, exe } : { ok: false, why: 'the capture helper was not produced' };
 }
 
-/** The synthetic config one Bridge needs to run one program. */
-function bridgeConfig(exe) {
-  return { mcp: { servers: { computer: { command: [exe], name: 'LAIN Computer MCP' } } } };
+/** The synthetic config one Bridge needs to run one program (an exe, or an argv like [node, script] on Linux). */
+function bridgeConfig(command) {
+  return { mcp: { servers: { computer: { command: Array.isArray(command) ? command : [command], name: 'LAIN Computer MCP' } } } };
 }
 
 class ComputerMCP {
@@ -148,8 +179,8 @@ class ComputerMCP {
     if (!this.connected) {
       const built = ensureBridge();
       if (!built.ok) { this.why = built.why; return { ok: false, why: built.why }; }
-      this.exe = built.exe;
-      this.bridge = new mcp.Bridge(bridgeConfig(built.exe), this.permissions);
+      this.exe = built.exe || (built.bridgeArgv || []).join(' ');
+      this.bridge = new mcp.Bridge(bridgeConfig(built.bridgeArgv || built.exe), this.permissions);
       this.bridge._app = this.app;
       const r = await this.bridge.connect();
       if (!r.ok) { this.why = r.reason || 'the bridge did not start'; return { ok: false, why: this.why }; }
@@ -233,7 +264,7 @@ class ComputerMCP {
     const a = require('./computercontrol').admit(this.app, 'window.capture', { handle });
     if (!a.ok) return { ok: false, why: a.why, denied: true };
     const w = ensureWgc();
-    if (w.ok && handle != null) {
+    if (w.ok && !w.linux && handle != null) {
       const file = out || path.join(require('os').tmpdir(), `lain-wgc-${Date.now()}.png`);
       try {
         const said = execFileSync(w.exe, [String(handle), file], { encoding: 'utf8', timeout: 15_000, windowsHide: true });
@@ -242,7 +273,18 @@ class ComputerMCP {
       } catch { /* the bridge's PrintWindow below */ }
     }
     const r = await this.call('window.capture', { handle, path: out });
-    if (r.ok && w && !w.ok) r.result.note = w.why;
+    if (r.ok) { if (w && !w.ok) r.result.note = w.why; return r; }
+    // No bridge (the Linux case): a compositor/root screenshot is the honest equivalent —
+    // whole display, never a pretend per-window frame.
+    if (w.ok && w.linux) {
+      const file = out || path.join(require('os').tmpdir(), `lain-capture-${Date.now()}.png`);
+      const shot = linuxCapture(file, w.how);
+      if (shot.ok) {
+        let region = null;
+        try { const id = execFileSync('identify', ['-format', '%w %h', file], { encoding: 'utf8', timeout: 10000 }).trim().split(/\s+/); if (id.length === 2) region = { width: Number(id[0]), height: Number(id[1]) }; } catch { /* region unknown */ }
+        return { ok: true, result: { path: file, ...(region ? { region } : {}), method: `Linux screen capture (${shot.how}) — whole display; per-window capture is not available to clients on this platform` } };
+      }
+    }
     return r;
   }
 
@@ -461,7 +503,7 @@ class ComputerMCP {
     const built = this.exe ? { built: true, exe: this.exe } : { built: false };
     return {
       platform: process.platform,
-      available: process.platform === 'win32',
+      available: process.platform === 'win32' || linuxCaptureProbe().ok,
       connected: this.connected,
       authorized: this.authorized,
       why: this.why || '',

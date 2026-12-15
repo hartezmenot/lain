@@ -11,28 +11,22 @@ You can close it and come back later. Your work is still there.
 
 ## Pictures
 
-The lists are empty in these pictures. No account is connected.
+![LAIN IDE collage: Home, IDE, Chat, Model, Usage, MCP and Skills, Settings, and the LAIN logo](docs/media/ide-collage.png)
+*The IDE in one view. Top row: Home, IDE, Chat, Model. Bottom row: Usage, MCP & Skills, Settings.
+Home searches projects, files and models. The IDE keeps files on the left, code in the middle,
+the agent on the right and a terminal at the bottom. Chat talks and plans; the Coding Agent
+writes code in a project folder. The lists are empty in these pictures. No account is connected.*
 
-![Home: search, recent projects, recent chats, tips](docs/media/ide-home.png)
-*Home. Start here. Search projects, files and models.*
+## What makes LAIN different
 
-![IDE: file list on the left, code in the middle, agent on the right, terminal at the bottom](docs/media/ide-editor.png)
-*IDE. Files on the left. Code in the middle. Agent on the right. Terminal at the bottom. (Drawing of the layout.)*
+![What makes LAIN different: evidence, memory, one Core, every model, long context, both systems](docs/media/lain-specialties.svg)
 
-![Chat: talk to the AI, or let the Coding Agent work in a project](docs/media/ide-chat.png)
-*Chat. Talk and plan. The Coding Agent writes code in a project folder.*
-
-![Model: accounts, models, API keys, local models, defaults](docs/media/ide-model.png)
-*Model. Connect accounts and models. One list for every app.*
-
-![Usage: how many tokens each model used](docs/media/ide-usage.png)
-*Usage. See how many tokens you used.*
-
-![MCP and Skills: add tools for other apps](docs/media/ide-mcp.png)
-*MCP & Skills. Add tools and skills.*
-
-![Settings: colors, keys, agent rules, accounts](docs/media/ide-settings.png)
-*Settings. Colors, text size, keys and agent rules.*
+- **Evidence, not promises** — a task passes only when a real test passes. Every change is kept as proof.
+- **Remembers your work** — sessions and decisions live in `~/.lain`. Close LAIN, come back later.
+- **One LAIN, not two** — a second launch finds the running one and opens there, instead of starting a duplicate.
+- **Every model, one list** — Codex, Claude, Antigravity, OpenCode and local models (Strata). Keys stay in the secret store.
+- **Long context, kept usable** — long chats are summarised, bulky tool results are stubbed, and the originals stay retrievable by id.
+- **Equal on both systems** — a native IDE on Windows and on Linux, split downloads per platform, and computer control that asks permission first.
 
 ## Benchmark
 
@@ -66,6 +60,11 @@ git clone https://github.com/hartezmenot/lain.git
 cd lain
 node distribution/install.js
 ```
+
+Platform packages carry the same app tree with the other system's artifacts excluded:
+`lain-<version>-linux-x64.tar.gz` and `lain-<version>-win-x64.zip`
+(build them with `npm run pack:all`; the Windows setup `.exe` is built on Windows by
+`distribution/release.js`).
 
 Open a new terminal. Now `lain` and `lain-cli` work everywhere.
 
