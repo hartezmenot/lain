@@ -43,3 +43,6 @@ tests/fixtures/design/*/.svelte-kit/
 # A development checkout builds the window host here (src/desktop.js buildDir); an installed LAIN ships it prebuilt.
 native/build/
 tests/fixtures/design/.adopt-work/
+
+# Platform pack output (npm run pack:all) — release artifacts, never source.
+dist-packages/
