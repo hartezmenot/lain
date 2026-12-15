@@ -152,6 +152,16 @@ async function main(argv) {
     }
     // REFRESH MODELS WITHOUT A WINDOW (2026-10-02): the same Core catalog refresh as MODEL › Refresh models.
     if ((w0 === 'model' || w0 === 'models') && w1 === 'refresh') return require('./modelcommand').refreshCli({ cwd: opts.cwd });
+    // CALIBRATE THE LOCAL ENGINE (local/calibrate.js): `lain calibrate` — one-time tuning.
+    if (w0 === 'calibrate' && !w1) {
+      const calibrate = require('./local/calibrate');
+      const app = { cfg: (() => { try { return require('./config').load(); } catch { return {}; } })() };
+      const r = await calibrate.run(app);
+      if (r.already) { process.stdout.write(`Already calibrated${r.modelPath ? ` for ${require('path').basename(r.modelPath)}` : ''} on this machine.\n`); return 0; }
+      if (!r.ok) { process.stderr.write(`lain calibrate: ${r.why || `the calibrator exited ${r.code}`}\n`); return 1; }
+      process.stdout.write('Calibration written — later loads use it automatically.\n');
+      return 0;
+    }
     const DASH = { model: 'models', models: 'models', account: 'accounts', accounts: 'accounts', api: 'api', local: 'local', dashboard: 'accounts' };
     if (!w1 && DASH[w0]) return require('./desktoprun').main({ cwd: opts.cwd, mode: 'dashboard', section: DASH[w0] });
     if (!w1 && w0 === 'preview') return require('./desktoprun').main({ cwd: opts.cwd, mode: 'preview' });

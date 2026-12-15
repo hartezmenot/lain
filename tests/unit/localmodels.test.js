@@ -218,4 +218,26 @@ module.exports = async function () {
     llama.stopAll();
     delete process.env.FAKE_LLAMA_ARGS;
   });
+
+  await test('CALIBRATION: the probe reads the engine server\u2019s own verdict; unknown servers stay unknown', async () => {
+    const calibrate = require('../../src/local/calibrate');
+    const appLike = { cfg: {} };
+    const native = (calibrated) => async () => ({
+      ok: true,
+      json: async () => ({ options: { calibrated }, models: [{ id: '/models/x.gguf', loaded: true }, { id: '/models/y.gguf', loaded: false }] }),
+    });
+    const p1 = await calibrate.probe(appLike, { fetchFn: native(false) });
+    assert.strictEqual(p1.calibrated, false);
+    assert.strictEqual(p1.modelPath, '/models/x.gguf');
+    const p2 = await calibrate.probe(appLike, { fetchFn: native(true) });
+    assert.strictEqual(p2.calibrated, true);
+    const p3 = await calibrate.probe(appLike, { fetchFn: async () => ({ ok: false, status: 404 }) });
+    assert.strictEqual(p3.calibrated, null, 'a server without the native API is unknown, never guessed');
+    const p4 = await calibrate.probe(appLike, { fetchFn: async () => { throw new Error('ECONNREFUSED'); } });
+    assert.strictEqual(p4.calibrated, null);
+    // run(): refuses without a loaded model, short-circuits when already calibrated.
+    const p5 = await calibrate.run(appLike, { fetchFn: async () => ({ ok: true, json: async () => ({ options: { calibrated: true }, models: [{ id: '/models/x.gguf', loaded: true }] }) }) });
+    assert.strictEqual(p5.already, true);
+    assert.strictEqual(p5.ok, true);
+  });
 };
