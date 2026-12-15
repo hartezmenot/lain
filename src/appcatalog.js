@@ -67,7 +67,10 @@ async function ensureCatalog(app, { force = false, only = null, announce = true 
     force,
     only,
     done: app._discovered,
-    signal: app.abort ? app.abort.signal : undefined,
+    // The COMMAND abort first (repl.js sets it per command): /model refresh and the
+    // picker park the loop in await handle(), where the turn abort is stale/absent
+    // and exit could not reach the discovery loop at all.
+    signal: (app._cmdAbort && app._cmdAbort.signal) || (app.abort ? app.abort.signal : undefined),
     onProgress: announce ? (id) => app.transient('info', `discovering models from ${id}…`) : null,
   }).then((results) => {
     if (announce) {

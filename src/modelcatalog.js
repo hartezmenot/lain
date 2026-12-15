@@ -174,8 +174,13 @@ function observeApi(app, { only = null } = {}) {
   return out;
 }
 
-/** REFRESH MODELS — the one Core act behind MODEL › Refresh models, a provider's own Refresh models, `/model refresh` and `lain model refresh`. */
-async function refresh(app, { family = null } = {}) {
+/** REFRESH MODELS — the one Core act behind MODEL › Refresh models, a provider's own Refresh models, `/model refresh` and `lain model refresh`.
+ *  `signal` (the REPL's command abort): checked between families and between
+ *  accounts — a refresh is sequential discovery, so aborting bounds the wait to
+ *  the step already running instead of the whole sweep. The catalog file other
+ *  processes read is written per-step by the observers, so a cancelled refresh
+ *  leaves a consistent (partially newer) catalog, never a torn one. */
+async function refresh(app, { family = null, signal = null } = {}) {
   const ai = require('./accountinstances');
   const notes = [];
   const diffsOut = [];
@@ -187,6 +192,7 @@ async function refresh(app, { family = null } = {}) {
   // the answer is every source whose generation moved between here and the end.
   const genBefore = Object.fromEntries(Object.entries(read().sources).map(([k, s]) => [k, s.gen || 0]));
   for (const fam of fams) {
+    if (signal && signal.aborted) return { ok: false, cancelled: true, diffs: [], notes, newCount: newCount() };
     if (fam === 'api' || String(fam).startsWith('api:')) {
       const only = String(fam).startsWith('api:') ? String(fam).slice(4) : null;
       try { await app.ensureCatalog({ force: true, only, announce: false }); } catch (e) { notes.push(`API: ${e.message}`); }
@@ -197,6 +203,7 @@ async function refresh(app, { family = null } = {}) {
     if (fam === 'opencode') { try { await require('./runtimeadapters').report(app, 'opencode', { refresh: true }); } catch (e) { notes.push(`OpenCode: ${e.message}`); } }
     const drivers = Object.entries(FAMILY_OF_DRIVER).filter(([, f]) => f === fam).map(([d]) => d);
     for (const v of ai.list(app).filter((x) => drivers.includes(x.driver_id))) {
+      if (signal && signal.aborted) return { ok: false, cancelled: true, diffs: [], notes, newCount: newCount() };
       if (!enabled(v.id)) continue;
       // eslint-disable-next-line no-await-in-loop -- one account at a time, each in its own directory
       try { await ai.refresh(app, v.id); } catch (e) { notes.push(`${v.display_name}: ${e.message}`); }

@@ -174,6 +174,7 @@ async function start(app) {
         if (app.pendingAsk) { const r = app.pendingAsk; app.pendingAsk = null; r(null); }
         app.ui.setInterrupting(true);
       }
+      if (app._cmdAbort) app._cmdAbort.abort();
       app.abort.abort();
       // THE LIVE ROW ALREADY SAYS THIS, AND KEEPS SAYING IT
       require('./ui/operation').say(app, 'Interrupted', 'warn');
@@ -185,6 +186,11 @@ async function start(app) {
       // AN OPEN PANEL IS AWAITING AN ANSWER, and `wantExit` is only read by the REPL loop — which is currently parked inside `await ui.ask(...)`.
       if (app.ui.enabled && app.ui.panel.visible) app.ui.panel.close(null);
       if (app.pendingAsk) { const r = app.pendingAsk; app.pendingAsk = null; r(null); }
+      // A COMMAND MAY BE IN FLIGHT (the loop is parked in await handle, not in the
+      // waiter wake() releases): abort it so cooperative long commands — /model
+      // refresh above all — stop between steps instead of holding the exit open
+      // until every provider has been re-read.
+      if (app._cmdAbort) app._cmdAbort.abort();
       app.wantExit = true; closed = true; wake();
       return;
     }
@@ -229,6 +235,11 @@ async function start(app) {
     }
     const ev = queue.shift();
     require('./admissiontrace').note(app, 'queue:dequeue', { chars: String(ev.text || '').length });
+    // COMMAND-SCOPED ABORT: a long command (e.g. /model refresh) parks this loop in
+    // `await handle(...)` — wantExit/wake() alone can't reach it. Exit (and Ctrl+C
+    // cancel) abort this controller; cooperative commands check the signal between
+    // steps and return promptly, so exiting never waits for a whole refresh.
+    app._cmdAbort = new AbortController();
     try {
       if (tui) app.ui.setInput('');
       // THE LINE THAT USED TO BLOCK THE WHOLE INTERFACE
@@ -237,6 +248,8 @@ async function start(app) {
       // A bug in LAIN must not end the session.
       app.render.notice('error', `internal error: ${e && e.message}`);
       if (process.env.LAIN_DEBUG) app.render.write(String(e && e.stack) + '\n');
+    } finally {
+      app._cmdAbort = null;
     }
     if (!app.wantExit) input.prompt();
   }
