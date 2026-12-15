@@ -123,6 +123,15 @@ function classify(text, ctx = {}) {
   if (active && objectiveOverlap(active.objective, trimmed) >= RESTATEMENT_THRESHOLD) {
     return { kind: KIND.RESTATEMENT, sameTask: true, reason: 'restates the active objective' };
   }
+  // UNRELATED NEW INSTRUCTION (reported live: a fresh prompt inherited the previous
+  // task's plan because every active-task instruction steered it). A long input
+  // sharing essentially no content words with the objective is not an adjustment
+  // to that task — it IS a new task, and consumers (plan reset, clocks) treat it so.
+  // Short inputs stay STEER: corrections are usually short, and disjointness on
+  // five words proves nothing.
+  if (active && trimmed.length >= 40 && objectiveOverlap(active.objective, trimmed) < 0.1) {
+    return { kind: KIND.NEW, sameTask: false, reason: 'unrelated instruction supersedes the active task' };
+  }
   if (active) {
     return { kind: KIND.STEER, sameTask: true, reason: 'new instruction while a task is active — adjusts it, does not replace it' };
   }
