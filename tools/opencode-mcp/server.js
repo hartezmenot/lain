@@ -20,7 +20,15 @@
  * Register in LAIN (config.json → integrations.mcp, or the integrations UI):
  *   { "command": ["node", "<lain>/tools/opencode-mcp/server.js"], "trust": "ASK" }
  * Env: OPENCODE_BIN (binary path/name), OPENCODE_FREE_MODEL (default model for
- * ask/code; default "opencode/big-pickle").
+ * ask/code; default "opencode-go/muse-ember-1.1-free").
+ *
+ * WHICH FREE FAMILY (measured 2026-12-16): on a workspace with Go active, the
+ * Zen free models (opencode/*-free, big-pickle) refuse with
+ * FreeLimitGoActiveError — "switch to an OpenCode Go model" — while the Go free
+ * models (opencode-go/*-free: muse-ember, subq-savant) answer on their own
+ * allowance even when the paid Go monthly allowance is exhausted. So the
+ * default is a Go free model; a no-Go workspace can set OPENCODE_FREE_MODEL to
+ * a Zen free id instead.
  */
 
 const fs = require('fs');
@@ -31,7 +39,7 @@ const { spawn } = require('child_process');
 
 const PROTOCOL_VERSION = '2025-03-26';
 const SERVER_INFO = { name: 'lain-opencode', version: '0.1.0' };
-const DEFAULT_MODEL = () => process.env.OPENCODE_FREE_MODEL || 'opencode/big-pickle';
+const DEFAULT_MODEL = () => process.env.OPENCODE_FREE_MODEL || 'opencode-go/muse-ember-1.1-free';
 const RUN_TIMEOUT_MS = 110_000;      // LAIN's MCP client gives a call 120 s; stay inside it
 const OUT_CAP = 60_000;
 const ERR_CAP = 4_000;
@@ -111,7 +119,7 @@ const TOOLS = [
       required: ['prompt'],
       properties: {
         prompt: { type: 'string', description: 'The question or instruction.' },
-        model: { type: 'string', description: 'provider/model id, e.g. opencode/big-pickle (default) or opencode/deepseek-v4.1-flash-free. See opencode_models.' },
+        model: { type: 'string', description: 'provider/model id, e.g. opencode-go/muse-ember-1.1-free (default — the Go free family that works on Go-active workspaces) or opencode/big-pickle. See opencode_models.' },
       },
       additionalProperties: false,
     },
@@ -125,7 +133,7 @@ const TOOLS = [
       required: ['prompt'],
       properties: {
         prompt: { type: 'string', description: 'The coding instruction.' },
-        model: { type: 'string', description: 'provider/model id (default opencode/big-pickle).' },
+        model: { type: 'string', description: 'provider/model id (default opencode-go/muse-ember-1.1-free).' },
         cwd: { type: 'string', description: 'Folder to work in (default: the server\u2019s working directory).' },
       },
       additionalProperties: false,
