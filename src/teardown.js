@@ -2,12 +2,28 @@
 
 /** STOPPING LAIN — everything it owns, in the order that leaves nothing behind. */
 
+/** A teardown step gets this long, then exit proceeds without it (recorded as a
+ *  problem). Without the bound, ONE hung step — a settle awaiting a worker start,
+ *  a stop awaiting a poll — holds the whole exit open indefinitely, which is how
+ *  "LAIN won't quit" bugs present. Order is preserved; only the wait is capped. */
+const STEP_TIMEOUT_MS = 4000;
+
 async function shutdown(viewApp, { why = 'the session ended', closeWindow = true } = {}) {
   // IT ALWAYS SHUTS DOWN THE PROCESS, NOT A CONVERSATION
   const app = viewApp && viewApp._sibling ? viewApp._sibling : viewApp;
   const problems = [];
   const step = async (what, fn) => {
-    try { await fn(); } catch (e) { problems.push(`${what}: ${(e && e.message) || e}`); }
+    let timer = null;
+    try {
+      await Promise.race([
+        fn(),
+        new Promise((_, reject) => {
+          timer = setTimeout(() => reject(new Error(`did not finish within ${STEP_TIMEOUT_MS}ms — continuing exit`)), STEP_TIMEOUT_MS);
+          if (timer.unref) timer.unref();
+        }),
+      ]);
+    } catch (e) { problems.push(`${what}: ${(e && e.message) || e}`); }
+    finally { if (timer) clearTimeout(timer); }
   };
 
   // THE MESSAGING GATEWAY FIRST. It holds a long poll and can accept new work;
@@ -69,4 +85,4 @@ async function shutdown(viewApp, { why = 'the session ended', closeWindow = true
   return { ok: problems.length === 0, problems };
 }
 
-module.exports = { shutdown };
+module.exports = { shutdown, STEP_TIMEOUT_MS };

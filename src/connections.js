@@ -177,6 +177,10 @@ async function discoverAll(connections, { force = false, only = null, done = new
 
   const results = [];
   for (const c of todo) {
+    // Between-connection abort check: each discover() is timeout-bounded, but the
+    // sweep as a whole is not — without this, aborting (exit during /model refresh)
+    // still waited for every remaining connection to be asked.
+    if (signal && signal.aborted) break;
     done.add(c.id);
     if (onProgress) onProgress(c.id);
     // A catalog endpoint answering does not prove the CHAT endpoint works, so a
