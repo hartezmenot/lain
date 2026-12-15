@@ -202,6 +202,11 @@ class App {
         this.ui.setFailed(!cancelled && record ? (record.providerFailure || false) : false);
         this.ui.endTurn();
       }
+      // DURABLE CONFIRMATION (reported live as "Ctrl+C does nothing"): the transient
+      // 'Interrupted' row expires in seconds and turn-end redraws erase it, so a
+      // successful interrupt read as no response at all. One printed line — scrollback,
+      // not actor state (the stale-glue problem NOT_NEWS guards against) — says it stuck.
+      if (cancelled) this.render.notice('warn', 'Interrupted — the partial turn was kept. Press Ctrl+C again to exit.');
     }
     this.render.nl();
     require('./simple').settle(this, record);   // the lifecycle only describes the turn (IDLE now)

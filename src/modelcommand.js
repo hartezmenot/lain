@@ -9,12 +9,16 @@ function agentGate(app, id) {
   return null;
 }
 
-/** A local model the Coding Agent may not use yet: a local runtime row with no passing Agent test. */
+/** A local model the Coding Agent may not use yet: a local runtime row without a
+ *  VERIFIED Agent test. 'partial' counts as unverified (reported live: a cancelled
+ *  test left a partial record that both blocked the pick AND suppressed the retest,
+ *  wedging the model unpickable) — picking it re-runs the test instead of refusing. */
 function localUnverified(app, id) {
   try {
     const rt = require('./runtimeconnections').rowFor(app, id);
     if (!rt || rt.locality !== 'local') return false;
-    return !require('./localagent').current(app, id);
+    const c = require('./localagent').current(app, id);
+    return !c || c.result !== 'verified';
   } catch { return false; }
 }
 
@@ -28,6 +32,7 @@ async function autoVerifyLocal(app, modelId, laneName, deps = {}) {
   let r;
   try { r = await run(app, modelId); }
   catch (e) { write(`  Agent test could not finish (${(e && e.message) || e}) — usable for Chat; run MODEL › Local to retry.\n`); return { ok: false, result: 'error' }; }
+  if (r && r.cancelled) { write('  Agent test cancelled — pick the model again to re-run it.\n'); return { ok: false, result: 'cancelled' }; }
   if (r && r.result === 'verified') write(`  ✓ ${modelId} verified for the Coding Agent.\n`);
   else write(`  Agent test: ${(r && r.result) || 'no result'} — usable for Chat; the Coding Agent needs a verified model.\n`);
   return r;
@@ -139,7 +144,8 @@ async function pickCommand(app, { args = [], rest = '' } = {}, { C, config, refr
     /** Choose FAMILY + MODEL (+ effort) for this session's lane — the one write. */
     const choose = async (modelId, routeId, effort) => {
       // A local model picked for coding is verified once, here, instead of refused.
-      await autoVerifyLocal(app, modelId, laneName);
+      const verified = await autoVerifyLocal(app, modelId, laneName);
+      if (verified && verified.result === 'cancelled') return { ok: false, why: 'Agent test cancelled — pick the model again to re-run it' };
       const acct = routeId ? A.accountFor(app, routeId) : null;
       const fam = acct ? require('./fabric/index').familyOfAccount(app, acct.id) : null;
       const body = { lane: laneName, model: modelId };
