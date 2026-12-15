@@ -144,7 +144,10 @@ function draw(state, width = 80, height = 0, now = Date.now()) {
   }
   // ONE DARK-GREY GROUND, no border — the same quiet surface the composer and
   // the diff sit on, so the three read as one visual language.
-  const box = Math.max(12, Math.min(width, 72));
+  // THE SAME CONTENT WIDTH AS THE USER'S MESSAGE — a narrow transient box
+  // beside a full-width user row read as two different surfaces. It still
+  // clips/wraps internally, but its ground is the frame's width.
+  const box = Math.max(12, Number(width) || 0);
   const ground = (text) => P.surface(' ' + T.fit(T.clip(text, box - 2), box - 2) + ' ');
   // THE MODEL'S OWN WORDS, from the paragraph it is writing now — never its
   // reasoning. Temporary: they leave with the box and never enter the feed.
