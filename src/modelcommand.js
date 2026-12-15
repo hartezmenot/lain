@@ -22,7 +22,7 @@ function localUnverified(app, id) {
  *  instead of refusing the pick and sending the person to the dashboard to click a test button. */
 async function autoVerifyLocal(app, modelId, laneName, deps = {}) {
   if (laneName !== 'coding' || !localUnverified(app, modelId)) return null;
-  const run = deps.run || ((a, id) => require('./localagent').run(a, id, { cwd: process.cwd() }));
+  const run = deps.run || ((a, id) => require('./localagent').run(a, id, { cwd: process.cwd(), signal: (a._cmdAbort && a._cmdAbort.signal) || null }));
   const write = deps.write || ((s) => { try { app.render.write(s); } catch { /* no surface attached */ } });
   write(`  Verifying ${modelId} for the Coding Agent — a one-time test (about a minute)…\n`);
   let r;
@@ -46,7 +46,8 @@ async function refreshModels(app, { family = null, C = null, write = null } = {}
   const MC = require('./modelcatalog');
   w(c.dim(`  Refreshing models${family ? ` for ${family}` : ''}…\n`));
   let r;
-  try { r = await MC.refresh(app, { family }); } catch (e) { w(c.yellow(`  Refresh failed: ${(e && e.message) || e}\n`)); return null; }
+  try { r = await MC.refresh(app, { family, signal: (app._cmdAbort && app._cmdAbort.signal) || null }); } catch (e) { w(c.yellow(`  Refresh failed: ${(e && e.message) || e}\n`)); return null; }
+  if (r && r.cancelled) { w(c.dim('  Refresh cancelled.\n')); return r; }
   const lines = r.diffs.map((d) => MC.summarize(d)).filter(Boolean);
   if (!lines.length) w(c.dim('  Up to date — no provider reported a new or removed model.\n'));
   for (const block of lines) for (const [i, l] of block.split('\n').entries()) w(i === 0 ? c.green(`  ${l}\n`) : (l.startsWith('-') ? c.yellow(`    ${l}\n`) : c.dim(`    ${l}\n`)));
