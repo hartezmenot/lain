@@ -63,7 +63,11 @@ function parseArgs(argv) {
       case '-v': case '--version': opts.version = true; break;
       case '-p': case '--print': opts.print = argv[++i]; break;
       case '--no-wait': opts.noWait = true; break;
-      case '--resume': opts.resume = argv[++i]; break;
+      case '--resume': {
+        const next = argv[i + 1];
+        opts.resume = next === undefined || next.startsWith('-') ? '' : argv[++i];
+        break;
+      }
       case '--continue-session': opts.continueSession = true; break;
       case '--sessions': opts.sessions = true; break;
       case '--doctor': opts.doctor = true; break;
@@ -202,6 +206,13 @@ async function main(argv) {
 
   // STARTED WELL: the launcher keeps a freshly updated version only once it reports healthy (update/updater.js).
   try { require('./update/updater').markHealthy(); } catch { /* not started by the launcher */ }
+  if (opts.resume === '' && opts.print === undefined) {
+    // `--resume` with no id: open LAIN with the session picker already up.
+    setImmediate(async () => {
+      for (let i = 0; i < 100 && !(app.ui && app.ui.enabled); i++) await new Promise((r) => setImmediate(r));
+      try { await require('./resume').runCommand(app, { rest: '' }, {}); } catch { /* the picker is best-effort at boot */ }
+    });
+  }
   if (opts.lane === 'chat') { try { app.session.thread = 'chat'; } catch { /* default lane */ } }
 
   const oneShot = opts.print !== undefined ? opts.print : (opts._.length ? opts._.join(' ') : undefined);

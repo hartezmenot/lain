@@ -22,7 +22,7 @@ function actionRow(state) {
   return { acts, spans, text };
 }
 
-function shelf({ title = '', context = [], choices = [], actions = [], focus = 0, cursor = 0, footer = null } = {}) {
+function shelf({ title = '', context = [], choices = [], actions = [], focus = 0, cursor = 0, footer = null, toggleAll = false } = {}) {
   const state = {
     actions: actions.filter(Boolean),
     focus: Math.max(0, Math.min(focus, Math.max(0, actions.length - 1))),
@@ -103,6 +103,7 @@ function shelf({ title = '', context = [], choices = [], actions = [], focus = 0
   };
 
   frame.onKey = (key, { panel }) => {
+    if (toggleAll && key === 'ctrl-a' && !state.confirming) { panel.close({ action: '__toggle_all', choice: chosen(panel) }); return true; }
     const n = state.confirming ? 2 : state.actions.length;
     if (!n) return false;
     if (key === 'left' || key === 'shift-tab') { state.focus = (state.focus - 1 + n) % n; refresh(); return true; }
