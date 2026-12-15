@@ -35,6 +35,9 @@ async function terminalSignIn(app, family, { name = '', w = (s) => app.render.wr
       printedUrl = v.url;
       w(`  open this in your browser:\n    ${v.url}\n`);
       if (v.userCode) w(`  code: ${v.userCode}\n`);
+      // THE TERMINAL CAN WAIT FOREVER FOR A BROWSER THAT WAS NEVER OPENED. Open it once, as the
+      // window does; the URL stays printed for a machine with no desktop.
+      try { require('./browsersurface').openExternalUrl(v.url); } catch { /* the URL is still there */ }
     }
     if (v.state !== last) {
       last = v.state;
