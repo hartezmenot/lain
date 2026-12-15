@@ -58,6 +58,19 @@ passed. Shorter is faster.*
 - The big difference is the *start*: each tool sends its own instructions
   with every message. Small instructions = fast start. Big instructions = slow start.
 
+| CLI | Pass rate | Avg tokens/task | Avg time/task |
+|---|---:|---:|---:|
+| pi | 100% (6/6) | 6,303 | 18s |
+| LAIN | 100% (6/6) | 19,190 | 27s |
+| Codex | 100% (6/6) | 33,293 | 31s |
+| OpenCode | 100% (6/6) | 34,173 | 34s |
+| Claude Code | 100% (6/6) | 70,069 | 94s |
+
+*Cost per pass equals average cost per task here because every task passes.
+Local model, so cost is tokens, not dollars. One attempt per task.
+Each dot in the scatter is labelled with its pass rate and tokens per task;
+hover it in the SVG for tokens and time per pass.*
+
 ## Install
 
 **Windows:** run `LAIN-Setup-<version>.exe`.

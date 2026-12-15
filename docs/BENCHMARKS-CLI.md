@@ -30,7 +30,7 @@ model, tiny local tasks) — the method and the harness differences are. One dev
 from FrontierHarness: **1 attempt per task** (they run 4), so with 6 tasks the pass
 rates here are coarse — every CLI passes everything, and the separation is cost/time.
 
-![Wall time per task by CLI](media/bench-cli.png)
+![Pass rate versus average cost per task (scatter)](media/bench-cli.png)
 
 _SVG source: [`media/bench-cli.svg`](media/bench-cli.svg) — hover a point in the SVG for its numbers (CSS-only; renders where the viewer supports it). The PNG above is the static version._
 
@@ -38,9 +38,9 @@ _SVG source: [`media/bench-cli.svg`](media/bench-cli.svg) — hover a point in t
 passes ÷ scored tasks) and average cost per task (horizontal, logarithmic: mean
 prompt + completion tokens over all six tasks, failed attempts included — local
 inference is $0, so tokens are the cost unit). Each dot is one CLI, coloured as in
-the legend; top-left is best. Hovering a dot in the SVG (CSS-only, no JavaScript)
-enlarges it and shows its pass rate, tokens per task, tokens per pass and time per
-pass. All five CLIs pass every task in this run, so every dot sits at 100% and the
+the legend and labelled with its pass rate and average tokens per task; top-left is
+best. Hovering a dot in the SVG (CSS-only, no JavaScript) enlarges it and shows its
+tokens per pass and time per pass. All five CLIs pass every task in this run, so every dot sits at 100% and the
 separation is cost (horizontal) and time — that tie is the finding, not a plotting
 error. The bars below break the time axis open:
 
