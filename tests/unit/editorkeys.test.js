@@ -130,6 +130,33 @@ module.exports = async function () {
     assert.ok(!r.hasSelection(), 'an unmodified arrow is a caret move, not a selection');
   });
 
+  await test('SHORTCUTS: Ctrl+U/K kill to line edges; Ctrl+E/B/F/P/N and Alt+B/F/D work', () => {
+    const a = editor('alpha beta', 5);
+    a.editKey('ctrl-u');
+    assert.strictEqual(a.line, ' beta'); assert.strictEqual(a.cursor, 0);
+    const b = editor('alpha beta', 5);
+    b.editKey('ctrl-k');
+    assert.strictEqual(b.line, 'alpha'); assert.strictEqual(b.cursor, 5);
+    const c = editor('one\ntwo', 5);
+    c.editKey('ctrl-e');
+    assert.strictEqual(c.cursor, 7);
+    c.editKey('ctrl-b'); assert.strictEqual(c.cursor, 6);
+    c.editKey('ctrl-f'); assert.strictEqual(c.cursor, 7);
+    const d = editor('one two', 7);
+    d.editKey('alt-b'); assert.strictEqual(d.cursor, 4);
+    d.editKey('alt-d'); assert.strictEqual(d.line, 'one ');
+    const e = editor('one\ntwo', 4);
+    e.editKey('ctrl-p'); assert.strictEqual(e.cursor, 0);
+    e.editKey('ctrl-n'); assert.strictEqual(e.cursor, 4);
+    assert.strictEqual(decodeEscape('\x1b[27;5;107~').control, String.fromCharCode(11));
+    assert.strictEqual(decodeEscape('\x1b[99;5u').control, String.fromCharCode(3));
+    assert.strictEqual(decodeEscape('\x1b[127;5u').action, 'deleteWord');
+    assert.strictEqual(decodeEscape('\x1b[2;2~').key, 'clipboard-paste');
+    assert.strictEqual(decodeEscape('\x1b[2;5~').key, 'clipboard-copy');
+    assert.strictEqual(decodeEscape('\x1b[3;2~').key, 'clipboard-cut');
+    assert.strictEqual(decodeEscape('\x1b[122;6u').key, 'ctrl-y');
+  });
+
   await test('HOME/END: all three spellings a terminal may send reach the same place', () => {
     for (const seq of ['\x1b[H', '\x1b[1~', '\x1b[7~']) {
       const r = editor('hello world', 6);

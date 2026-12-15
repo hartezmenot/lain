@@ -140,6 +140,9 @@ function ROUTE(key) {
       this.activityExpanded = !this.activityExpanded;
       this.refresh();
       return true;
+    case 'ctrl-l':
+      if (this.screen) { this.screen._lastFrame = null; this.refresh(); return true; }
+      return false;
     case 'shift-tab': {
       const m = require('../execmode').cycle(this.app.session);
       try { this.app.session.save(); } catch { /* the mode still applies in memory */ }

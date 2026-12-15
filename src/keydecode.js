@@ -55,10 +55,58 @@ const NAMED = Object.freeze({
   '\x1b[1;2F': 'shift-end',
   '\x1b[1;6D': 'shift-word-left',  // Ctrl+Shift+←
   '\x1b[1;6C': 'shift-word-right',
+  // THE STANDARD CLIPBOARD SPELLINGS some terminals send instead of handling
+  // them locally: Shift+Insert paste, Ctrl+Insert copy, Shift+Delete cut.
+  '\x1b[2;2~': 'clipboard-paste',
+  '\x1b[2;5~': 'clipboard-copy',
+  '\x1b[3;2~': 'clipboard-cut',
 });
 
 /** True while the buffer could still become a longer sequence. */
-const PARTIAL = /^\x1b(?:\[<?[0-9;]*)?$/;
+const PARTIAL = /^\x1b(?:\[<?[0-9;:]*)?$/;
+
+/** One CSI-u / modifyOtherKeys key report. */
+function decodeKeyCode(code, modParam, event) {
+  const mod = Math.max(1, Number(modParam) || 1) - 1;
+  const shift = (mod & 1) !== 0; const alt = (mod & 2) !== 0; const ctrl = (mod & 4) !== 0;
+  if (event === 3) return { consumed: true };   // a release event, not a second keypress
+  if (code === 13) return mod === 0 ? { control: '\r' } : { action: 'newline' };
+  if (code === 9) return { key: shift && !ctrl && !alt ? 'shift-tab' : 'tab' };
+  if (code === 27) return { key: 'escape' };
+  if (code === 127 || code === 8) {
+    if (ctrl || alt) return { action: 'deleteWord' };
+    return { control: String.fromCharCode(127) };
+  }
+  // Ctrl+letter keeps its control-byte meaning: copy/cut/paste, undo, kill-line,
+  // word movement and every other shortcut remain the same bytes the line
+  // editor has always read.
+  if (ctrl && !alt && code >= 64 && code <= 127) {
+    const lower = code >= 97 ? code : code + 32;
+    if (lower >= 97 && lower <= 122) {
+      if (shift) {
+        const ch = String.fromCharCode(lower);
+        if (ch === 'c') return { key: 'ctrl-shift-c' };
+        if (ch === 'v') return { key: 'ctrl-shift-v' };
+        if (ch === 'z') return { key: 'ctrl-y' };   // Ctrl+Shift+Z is redo
+        return { key: `ctrl-shift-${ch}` };
+      }
+      return { control: String.fromCharCode(lower - 96) };
+    }
+  }
+  if (alt && !ctrl && code >= 65 && code <= 127) {
+    const ch = String.fromCharCode(code).toLowerCase();
+    if (ch === 'b') return { key: 'word-left' };
+    if (ch === 'f') return { key: 'word-right' };
+    if (ch === 'd') return { action: 'deleteWordForward' };
+    return { key: `alt-${ch}` };
+  }
+  if (code >= 32) {
+    let ch = String.fromCodePoint(code);
+    if (shift && !ctrl && !alt && code >= 97 && code <= 122) ch = ch.toUpperCase();
+    return { text: ch };
+  }
+  return { consumed: true };
+}
 
 function decodeEscape(buf) {
   const s = String(buf || '');
@@ -81,8 +129,27 @@ function decodeEscape(buf) {
   // ALT+BACKSPACE — one of the word-deletes a terminal may send.
   if (/^\x1b\x7f/.test(s)) return { take: 2, action: 'deleteWord' };
 
+  // KITTY / CSI-u key reports — Shift+Enter, Alt+Enter, Ctrl+Enter, modified
+  // letters and Backspace. The kitty keyboard protocol (enabled in input.js)
+  // reports these as ESC [ code ; modifier [: event] u.
+  const csiU = /^\x1b\[([0-9]+)(?:;([0-9]+)(?::([0-9]+))?)?u/.exec(s);
+  if (csiU) {
+    const code = Number(csiU[1]); const mod = csiU[2] || '1'; const ev = csiU[3] ? Number(csiU[3]) : 1;
+    const d = decodeKeyCode(code, mod, ev);
+    return { take: csiU[0].length, ...(d.consumed ? {} : d) };
+  }
+
+  // XTERM modifyOtherKeys — ESC [ 27 ; modifier ; code ~ (Shift+Enter is
+  // 27;2;13~ on xterm; Alt+letter and Ctrl+letter arrive the same way).
+  const mok = /^\x1b\[27;([0-9]+);([0-9]+)(?::([0-9]+))?~/.exec(s);
+  if (mok) {
+    const d = decodeKeyCode(Number(mok[2]), mok[1], mok[3] ? Number(mok[3]) : 1);
+    return { take: mok[0].length, ...(d.consumed ? {} : d) };
+  }
+
   // SHIFT+ENTER AND ALT+ENTER — a new line of prompt, not a submission.
-  const soft = /^\x1b(?:\[13;[0-9]+u|[\r\n])/.exec(s);
+  // Includes terminals that spell it ESC [ 13 ; modifier ~ (without `u`).
+  const soft = /^\x1b(?:\[(?:13;[0-9]+(?:~|(?::[0-9]+)?u)|27;[0-9]+;13~)|[\r\n])/.exec(s);
   if (soft) return { take: soft[0].length, action: 'newline' };
 
   // ALT+DIGIT — ESC then the digit, which is what a terminal sends.
@@ -90,16 +157,21 @@ function decodeEscape(buf) {
   if (alt) return { take: 2, key: `alt-${alt[1]}` };
 
   if (s.startsWith('\x1b[6^')) return { take: 4, key: 'ctrl-pagedown' };   // rxvt's Ctrl+PgDn
-  const csi = /^\x1b\[[0-9;]*[A-Za-z~]/.exec(s);
+  const csi = /^\x1b\[[0-9;:]*[A-Za-z~]/.exec(s);
   if (!csi) {
     if (PARTIAL.test(s)) return { wait: true };
     return { take: 1, key: 'escape' };
   }
-  const named = NAMED[csi[0]];
+  // A kitty report may carry an event suffix (`:1` press, `:2` repeat, `:3`
+  // release) after a modifier; the named table has the press form only.
+  const clean = csi[0].replace(/:([0-9]+)/g, '');
+  const named = NAMED[clean] || NAMED[csi[0]];
   // A recognised CSI sequence with no name is CONSUMED, not typed: rendering
   // `[200~` into the prompt as literal characters is worse than ignoring it.
   return named ? { take: csi[0].length, key: named } : { take: csi[0].length };
 }
+
+module.exports = { decodeEscape, mouseEvent, NAMED, PARTIAL, decodeKeyCode };
 
 /** What a decoded SGR report MEANS. */
 function mouseEvent({ button, x, y, final }) {
@@ -111,5 +183,3 @@ function mouseEvent({ button, x, y, final }) {
         : final === 'm' ? 'release' : 'press';
   return { kind, button: b, x, y };
 }
-
-module.exports = { decodeEscape, mouseEvent, NAMED, PARTIAL };

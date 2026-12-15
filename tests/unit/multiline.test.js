@@ -84,6 +84,27 @@ module.exports = async function () {
     }
   });
 
+  await test('MULTILINE: every Shift+Enter spelling terminals send works (xterm, kitty, modifyOtherKeys)', () => {
+    for (const seq of [`${ESC}[13;2~`, `${ESC}[13;2:1u`, `${ESC}[27;2;13~`, `${ESC}[27;2;13:1~`]) {
+      const r = reader();
+      r.type(`a${seq}b${CR}`);
+      assert.deepStrictEqual(r.sent.map((s) => s.text), [`a${LF}b`], JSON.stringify(seq));
+    }
+  });
+
+  await test('MULTILINE: the reader asks for bracketed paste and the keyboard protocols, and releases them', () => {
+    const r = reader();
+    const on = r.written.join('');
+    assert.match(on, /\x1b\[\?2004h/, 'bracketed paste is enabled');
+    assert.match(on, /\x1b\[>1u/, 'kitty keyboard protocol reports Shift+Enter');
+    assert.match(on, /\x1b\[>4;2m/, 'xterm modifyOtherKeys reports Shift+Enter');
+    r.input.stop();
+    const off = r.written.join('');
+    assert.match(off, /\x1b\[<u/, 'kitty protocol popped');
+    assert.match(off, /\x1b\[>4;0m/, 'modifyOtherKeys reset');
+    assert.match(off, /\x1b\[\?2004l/, 'bracketed paste disabled');
+  });
+
   await test('MULTILINE: on a PIPE a bare LF still ends the line', () => {
     // The dangerous half. A pipe has no Ctrl+J to press, and every prompt the
     // test suite pipes is separated by exactly this byte.

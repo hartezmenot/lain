@@ -592,6 +592,10 @@ under it. Press Ctrl+C to stop the turn first, or wait for it to finish.
 | `↑` `↓` | the open menu if there is one, otherwise move within a multi-line prompt, then history |
 | `Enter` | run/select in a menu; otherwise send the prompt |
 | `Shift+Enter` `Alt+Enter` `Ctrl+J` | a new line in the prompt |
+| `Ctrl+←` `Ctrl+→` | move by word inside the prompt |
+| `Ctrl+U` `Ctrl+K` | delete to the start / end of the current line |
+| `Ctrl+A` `Delete` `Ctrl+W` | select all · delete forward · delete the previous word |
+| `Ctrl+Z` `Ctrl+Y` | undo / redo the prompt line |
 | `→` | accept a completion · `←` back in a drill-down |
 | `Esc` | close a menu, dismiss a question, stop a retry wait |
 | `PgUp` `PgDn` `Home` `End` | scroll the conversation |
