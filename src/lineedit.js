@@ -24,9 +24,19 @@ function editKey(r, key) {
     // ---- WORD MOVEMENT ----------------------------------------------------
     case 'word-left': r.moveCursorTo(r.wordBoundary(-1)); return true;
     case 'word-right': r.moveCursorTo(r.wordBoundary(1)); return true;
+    case 'alt-b': r.moveCursorTo(r.wordBoundary(-1)); return true;
+    case 'alt-f': r.moveCursorTo(r.wordBoundary(1)); return true;
+    case 'alt-d': r.deleteWordForward(); return true;
 
-    // ---- SELECT ALL — Ctrl+A ------------------------------------------------
+    // ---- READLINE SHORTCUTS -----------------------------------------------
     case 'ctrl-a': return selectAll(r);
+    case 'ctrl-e': r.cursorEnd(); return true;
+    case 'ctrl-b': r.moveCursor(-1); return true;
+    case 'ctrl-f': r.moveCursor(1); return true;
+    case 'ctrl-p': if (!r.moveCursorLine(-1)) r.recallPrev(); return true;
+    case 'ctrl-n': if (!r.moveCursorLine(1)) r.recallNext(); return true;
+    case 'ctrl-u': return killLineStart(r);
+    case 'ctrl-k': return killLineEnd(r);
 
     // UNDO / REDO — Ctrl+Z / Ctrl+Y Named here, not in input.js, only because every OTHER named edit is — the stacks and the mechanics live on the reader…
     case 'ctrl-z': return r.undo();
@@ -151,6 +161,31 @@ function selectAll(r) {
   return true;
 }
 
+/** Ctrl+U — delete from the caret back to the start of the CURRENT line. */
+function killLineStart(r) {
+  if (r.hasSelection()) return r.deleteSelection();
+  const start = lineStart(r);
+  if (r.cursor <= start) return false;
+  r._pushUndo('kill-line');
+  r.line = r.line.slice(0, start) + r.line.slice(r.cursor);
+  r.cursor = start;
+  if (r.line === '') { r.pastedInLine = false; if (r.pastesInLine) r.pastesInLine.length = 0; }
+  r.emit('edit', r.line);
+  return true;
+}
+
+/** Ctrl+K — delete from the caret to the end of the CURRENT line. */
+function killLineEnd(r) {
+  if (r.hasSelection()) return r.deleteSelection();
+  const end = lineEnd(r);
+  if (r.cursor >= end) return false;
+  r._pushUndo('kill-line');
+  r.line = r.line.slice(0, r.cursor) + r.line.slice(end);
+  if (r.line === '') { r.pastedInLine = false; if (r.pastesInLine) r.pastesInLine.length = 0; }
+  r.emit('edit', r.line);
+  return true;
+}
+
 /** Home / End — to the start or the end of the CURRENT line (paste is multi-line). */
 function cursorHome(r) {
   r._undoBreak();
@@ -169,4 +204,5 @@ function cursorEnd(r) {
 module.exports = {
   editKey, lineStart, lineEnd, wordBoundary, moveCursorTo, extendSelection,
   deleteForward, deleteWordForward, cursorHome, cursorEnd, selectAll, deletePaste,
+  killLineStart, killLineEnd,
 };

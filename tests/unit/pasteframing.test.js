@@ -99,6 +99,17 @@ module.exports = async function () {
     }
   });
 
+  await test('PASTE: a terminal without bracketed paste — one burst with internal breaks is still a paste', () => {
+    const r = rig();
+    r.feed(`line one${NL}line two${NL}line three`);
+    assert.strictEqual(r.got.length, 0, 'internal newlines must not submit the paste');
+    assert.strictEqual(r.input.line, `line one${NL}line two${NL}line three`);
+    r.feed(CR);
+    assert.strictEqual(r.got.length, 1);
+    assert.strictEqual(r.got[0].text, `line one${NL}line two${NL}line three`);
+    assert.strictEqual(r.got[0].isPaste, true);
+  });
+
   await test('PASTE: arriving one byte at a time is still ONE paste', () => {
     const r = rig();
     for (const ch of paste.PASTE_START + BODY + paste.PASTE_END) r.feed(ch);
