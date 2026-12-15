@@ -57,26 +57,26 @@
 <text x="394.5" y="456" font-size="13" text-anchor="middle" fill="#1e8449">✓</text>
 <text x="334.0" y="478" font-size="14" font-weight="bold" text-anchor="middle" fill="#1a1a2e">opencode</text>
 <text x="334.0" y="496" font-size="10.5" text-anchor="middle" fill="#666">6/6 · 206s · 34,173 tok/task</text>
-<rect class="bar" x="440.0" y="351.2" width="21" height="88.8" fill="#b1651f" rx="3"><title>lain · chat — pass · 30.44s · 4,305 tok</title></rect>
-<text x="450.5" y="346.2" font-size="11" text-anchor="middle" fill="#333">30s</text>
+<rect class="bar" x="440.0" y="433.3" width="21" height="6.7" fill="#b1651f" rx="3"><title>lain · chat — pass · 2.29s · 4,283 tok</title></rect>
+<text x="450.5" y="428.3" font-size="11" text-anchor="middle" fill="#333">2s</text>
 <text x="450.5" y="456" font-size="13" text-anchor="middle" fill="#1e8449">✓</text>
-<rect class="bar" x="464.0" y="413.4" width="21" height="26.6" fill="#b1651f" rx="3"><title>lain · code — pass · 9.12s · 13,752 tok</title></rect>
-<text x="474.5" y="408.4" font-size="11" text-anchor="middle" fill="#333">9s</text>
+<rect class="bar" x="464.0" y="408.0" width="21" height="32.0" fill="#b1651f" rx="3"><title>lain · code — pass · 10.98s · 13,662 tok</title></rect>
+<text x="474.5" y="403.0" font-size="11" text-anchor="middle" fill="#333">11s</text>
 <text x="474.5" y="456" font-size="13" text-anchor="middle" fill="#1e8449">✓</text>
-<rect class="bar" x="488.0" y="424.5" width="21" height="15.5" fill="#b1651f" rx="3"><title>lain · wc — pass · 5.31s · 8,836 tok</title></rect>
-<text x="498.5" y="419.5" font-size="11" text-anchor="middle" fill="#333">5s</text>
+<rect class="bar" x="488.0" y="427.9" width="21" height="12.1" fill="#b1651f" rx="3"><title>lain · wc — pass · 4.16s · 8,695 tok</title></rect>
+<text x="498.5" y="422.9" font-size="11" text-anchor="middle" fill="#333">4s</text>
 <text x="498.5" y="456" font-size="13" text-anchor="middle" fill="#1e8449">✓</text>
-<rect class="bar" x="512.0" y="380.9" width="21" height="59.1" fill="#b1651f" rx="3"><title>lain · bugfix — pass · 20.28s · 18,905 tok</title></rect>
-<text x="522.5" y="375.9" font-size="11" text-anchor="middle" fill="#333">20s</text>
+<rect class="bar" x="512.0" y="399.1" width="21" height="40.9" fill="#b1651f" rx="3"><title>lain · bugfix — pass · 14.01s · 18,641 tok</title></rect>
+<text x="522.5" y="394.1" font-size="11" text-anchor="middle" fill="#333">14s</text>
 <text x="522.5" y="456" font-size="13" text-anchor="middle" fill="#1e8449">✓</text>
-<rect class="bar" x="536.0" y="381.1" width="21" height="58.9" fill="#b1651f" rx="3"><title>lain · feature — pass · 20.2s · 19,075 tok</title></rect>
-<text x="546.5" y="376.1" font-size="11" text-anchor="middle" fill="#333">20s</text>
+<rect class="bar" x="536.0" y="400.5" width="21" height="39.5" fill="#b1651f" rx="3"><title>lain · feature — pass · 13.53s · 23,609 tok</title></rect>
+<text x="546.5" y="395.5" font-size="11" text-anchor="middle" fill="#333">14s</text>
 <text x="546.5" y="456" font-size="13" text-anchor="middle" fill="#1e8449">✓</text>
-<rect class="bar" x="560.0" y="215.9" width="21" height="224.1" fill="#b1651f" rx="3"><title>lain · refactor — pass · 76.82s · 50,269 tok</title></rect>
-<text x="570.5" y="210.9" font-size="11" text-anchor="middle" fill="#333">77s</text>
+<rect class="bar" x="560.0" y="388.8" width="21" height="51.2" fill="#b1651f" rx="3"><title>lain · refactor — pass · 17.54s · 23,412 tok</title></rect>
+<text x="570.5" y="383.8" font-size="11" text-anchor="middle" fill="#333">18s</text>
 <text x="570.5" y="456" font-size="13" text-anchor="middle" fill="#1e8449">✓</text>
 <text x="510.0" y="478" font-size="14" font-weight="bold" text-anchor="middle" fill="#1a1a2e">lain</text>
-<text x="510.0" y="496" font-size="10.5" text-anchor="middle" fill="#666">6/6 · 162s · 19,190 tok/task</text>
+<text x="510.0" y="496" font-size="10.5" text-anchor="middle" fill="#666">6/6 · 63s · 15,384 tok/task</text>
 <rect class="bar" x="616.0" y="140.3" width="21" height="299.7" fill="#2b5aa6" rx="3"><title>claude · chat — pass · 102.75s · 15,106 tok</title></rect>
 <text x="626.5" y="135.3" font-size="11" text-anchor="middle" fill="#333">103s</text>
 <text x="626.5" y="456" font-size="13" text-anchor="middle" fill="#1e8449">✓</text>

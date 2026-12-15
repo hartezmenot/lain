@@ -61,10 +61,14 @@ function wordsOf(text) {
   return [...new Set(String(text || '').toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length >= 3 && !STOPWORDS.has(w)))];
 }
 
-/** Dictionary terms the question touches (word-level: the store's own search, per word). */
+/** Dictionary terms the question touches (word-level: the store's own search, per word).
+ *  Freshness gate (parity with evidenceHits): an entry whose location changed since
+ *  its proof stamp was taken is marked stale and rendered pointer-only by recall(),
+ *  so an aged purpose line never rides the prompt as current truth. */
 function dictHits(session, query, recent) {
+  const root = (session && session.cwd) || process.cwd();
   let dict;
-  try { dict = require('./dictionary').load((session && session.cwd) || process.cwd()); } catch { return []; }
+  try { dict = require('./dictionary').load(root); } catch { return []; }
   const dictionary = require('./dictionary');
   const seen = new Set();
   const hits = [];
@@ -73,7 +77,11 @@ function dictHits(session, query, recent) {
       if (seen.has(e.term)) continue;
       seen.add(e.term);
       if (recent.toLowerCase().includes(String(e.term).toLowerCase())) continue;   // already in context (or in the summary)
-      hits.push(e);
+      let stale = false;
+      if (e.proof && e.proof.length) {
+        try { stale = require('./freshness').ofEvidence(root, e.proof).state === 'STALE'; } catch { stale = false; }
+      }
+      hits.push(stale ? { ...e, _stale: true } : e);
       if (hits.length >= 4) return hits;
     }
   }
@@ -133,8 +141,11 @@ function memoryHits(session, query, recent) {
   return hits;
 }
 
-/** The section to append to the live tail, or '' when nothing matches. Never throws. */
-function recall(session) {
+/** The section to append to the live tail, or '' when nothing matches. Never throws.
+ *  On a LOCAL route (this PC's own model server) the tail budget is tighter: every
+ *  injected char is re-prefilled against a small local window at local speeds, so
+ *  the lean cap keeps retrieval pointers useful without crowding out the work. */
+function recall(session, pc) {
   try {
     const query = lastUserText(session);
     if (!query) return '';
@@ -143,7 +154,9 @@ function recall(session) {
     const dict = dictHits(session, query, recent);
     if (dict.length) {
       const dictionary = require('./dictionary');
-      parts.push('Project dictionary (what these words mean, and where they live):\n' + dict.map((e) => dictionary.render(e)).join('\n\n'));
+      parts.push('Project dictionary (what these words mean, and where they live):\n' + dict.map((e) => (e._stale
+        ? `TERM: ${e.term} (${e.kind})\nLOCATION: ${e.location}\nNOTE: changed since this entry was defined — re-read the location instead of trusting a purpose line.`
+        : dictionary.render(e))).join('\n\n'));
     }
     const ev = evidenceHits(session, query, recent);
     if (ev.length) {
@@ -153,7 +166,9 @@ function recall(session) {
     const mem = memoryHits(session, query, recent);
     if (mem.length) parts.push('Project memory (durable concerns):\n' + mem.map((it) => `- ${it.text}`).join('\n'));
     const text = parts.join('\n\n');
-    return text.length > MAX_CHARS ? text.slice(0, MAX_CHARS) + '\n[…]' : text;
+    const local = !!(pc && (pc.connectionId === 'local:strata' || pc.provider === 'strata' || pc.locality === 'local'));
+    const cap = local ? Math.min(MAX_CHARS, 3000) : MAX_CHARS;
+    return text.length > cap ? text.slice(0, cap) + '\n[…]' : text;
   } catch { return ''; }
 }
 
