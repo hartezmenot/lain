@@ -162,6 +162,49 @@ async function startCodex(app, s, opts = {}) {
   if (s.poll.unref) s.poll.unref();
 }
 
+// OPENCODE: `opencode auth login opencode --standalone --method device`, in a NEW XDG profile.
+// The CLI prints a URL and a device code; LAIN never sees the password or the tokens.
+async function startOpenCode(app, s, opts = {}) {
+  const oa = require('./drivers/opencodeaccount');
+  const bin = oa.binaryOf(root(app).cfg);
+  if (!bin) { fail(s, 'OpenCode is not installed on this PC — install it, then connect again.'); s.needs = 'install'; return; }
+  let home;
+  if (opts.reuse) {
+    const u = reuseOf(app, s, 'opencode', opts.reuse);
+    if (u.why) { fail(s, u.why); return; }
+    home = s.profile;
+  } else {
+    const id = `opencode-${crypto.randomBytes(3).toString('hex')}`;
+    home = oa.homeFor(id);
+    if (fs.existsSync(home)) { fail(s, 'that profile directory already exists'); return; }
+    fs.mkdirSync(home, { recursive: true });
+    const added = ai().add(app, { driver_id: 'opencode', display_name: s.name || '', id, config: { ownership: 'lain', home } });
+    if (!added.ok) { try { fs.rmSync(home, { recursive: true, force: true }); } catch { /* none */ } fail(s, added.why); return; }
+    s.target = id; s.profile = home;
+  }
+  const env = oa.envFor(home);
+  const cliexec = require('./drivers/cliexec');
+  const run = cliexec.start(bin.command, [...(bin.args || []), 'auth', 'login', 'opencode', '--standalone', '--method', 'device'], {
+    cwd: home, env, purpose: 'signin', label: 'opencode auth login',
+  });
+  s.run = run; s.pid = run.pid;
+  const take = (line) => {
+    const text = oa.stripAnsi(line);
+    const code = /(?:Enter code|code)\s*:\s*([A-Z0-9][A-Z0-9-]{3,})/i.exec(text);
+    if (code) { s.userCode = code[1]; s.state = STATE.AWAITING_BROWSER; s.note = 'Open the sign-in page and enter the code.'; }
+    const url = /(https?:\/\/\S+)/.exec(text);
+    if (url) { s.url = url[1].replace(/[.,;]+$/, ''); s.state = STATE.AWAITING_BROWSER; s.note = 'Open the sign-in page and enter the code.'; }
+  };
+  (async () => { try { for await (const l of run.lines()) take(l); } catch { /* ended */ } })();
+  run.done.then(async (d) => {
+    if (s.state === STATE.CANCELLED || s.run !== run) return;
+    clearTimeout(s.timer);
+    if (d.code !== 0) { fail(s, (d.stderr || '').trim().split(/\r?\n/).pop() || `the sign-in ended with code ${d.code}`); await cleanup(app, s); return; }
+    await verify(app, s);
+  });
+  setTimeout(() => { if (s.state === STATE.STARTING) s.state = STATE.AWAITING_BROWSER; }, URL_WAIT_MS).unref();
+}
+
 // ANTIGRAVITY: Google sign-in through the ACP server, in a NEW private profile GEMINI_HOME is the new profile; credentials are a file in it; the…
 const AGY_AUTH_PREFIX = /Open the following link to authenticate[^:]*:\s*(https?:\/\/\S+)/i;
 /** ANTIGRAVITY OVER HTTPS (2026-10-01) — the default for every NEW account. */
@@ -253,7 +296,7 @@ async function startAntigravity(app, s, opts = {}) {
 // Z.AI IS API-ONLY IN LAIN (2026-09-29) LAIN integrates Z.ai through its API (MODEL › API › Z.ai API).
 const API_ONLY = Object.freeze({ zai: 'LAIN integrates Z.ai through its API. Add your Z.ai API key under MODEL › API (Z.ai API), or run /api add zai.' });
 
-const STRATEGIES = { claude: startClaude, codex: startCodex, antigravity: startAntigravity };
+const STRATEGIES = { claude: startClaude, codex: startCodex, antigravity: startAntigravity, opencode: startOpenCode };
 /** Register a provider's login (claude, codex, antigravity …). `start(app, session)` sets s.target/s.profile and drives the state. */
 function register(family, start) { STRATEGIES[family] = start; }
 

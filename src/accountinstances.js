@@ -55,7 +55,7 @@ function remember(app, rec, snap) {
     rec.seenAt = snap.refreshedAt;
     write(d);
     // A NEW GENERATION OF THIS PROVIDER'S CATALOG, if its listing moved (modelcatalog.js): NEW / no longer reported.
-    if (r.signedIn && r.models.length) { try { const fam = { 'claude-code': 'claude', codex: 'codex', antigravity: 'antigravity' }[rec.driver_id]; if (fam) require('./modelcatalog').observeFamily(app, fam); } catch { /* recorded on the next refresh */ } }
+    if (r.signedIn && r.models.length) { try { const fam = { 'claude-code': 'claude', codex: 'codex', antigravity: 'antigravity', opencode: 'opencode' }[rec.driver_id]; if (fam) require('./modelcatalog').observeFamily(app, fam); } catch { /* recorded on the next refresh */ } }
     require('./appcatalog').invalidate();
     const ro = root(app); if (ro) ro._acctMemo = null;
     // A SIGN-IN JUST COMPLETED (Phase 8.3): the safe completion event a waiting CLI reads, and an

@@ -74,7 +74,7 @@ function accountIdForRoute(route, base) {
   const r = String(route || '');
   if (!r) return null;
   // A NATIVE CODEX ROUTE IS ITS ACCOUNT INSTANCE (one home = one ChatGPT sign-in).
-  if (base && (base.runtime === 'codex' || base.runtime === 'claude-code' || base.runtime === 'antigravity') && base.instanceId) return base.instanceId;
+  if (base && (base.runtime === 'codex' || base.runtime === 'claude-code' || base.runtime === 'antigravity' || base.runtime === 'opencode') && base.instanceId) return base.instanceId;
   if (base && isNine(base) && r.startsWith(`${base.id}:`)) {
     // AN ACCESS TIER (`cl#free`, `orca#batch`) is a way to reach the same provider, not another account.
     const prefix = r.slice(base.id.length + 1).split('#')[0];
@@ -162,13 +162,14 @@ function build(app, conns, cat) {
   let instances = [];
   try { instances = require('./accountinstances').list(app).filter((v) => v.source_type === 'runtime'); } catch { instances = []; }
   for (const v of instances) {
-    if (v.driver_id !== 'codex' && v.driver_id !== 'claude-code' && v.driver_id !== 'antigravity') continue;
+    if (v.driver_id !== 'codex' && v.driver_id !== 'claude-code' && v.driver_id !== 'antigravity' && v.driver_id !== 'opencode') continue;
     const claude = v.driver_id === 'claude-code';
     const agy = v.driver_id === 'antigravity';
+    const oc = v.driver_id === 'opencode';
     const id = v.id;
     const acct = out.get(id) || put({
-      id, kind: KIND.RUNTIME, family: claude ? 'claude' : agy ? 'antigravity' : 'codex', name: nm[id] || v.display_name,
-      auth: claude ? 'Runtime · Claude Code' : agy ? 'Runtime · Antigravity' : 'Runtime · Codex', source: claude ? 'Claude Code' : agy ? 'Antigravity' : 'Codex', base: null, pinned: true, adopted: true,
+      id, kind: KIND.RUNTIME, family: claude ? 'claude' : agy ? 'antigravity' : oc ? 'opencode' : 'codex', name: nm[id] || v.display_name,
+      auth: claude ? 'Runtime · Claude Code' : agy ? 'Runtime · Antigravity' : oc ? 'Runtime · OpenCode' : 'Runtime · Codex', source: claude ? 'Claude Code' : agy ? 'Antigravity' : oc ? 'OpenCode' : 'Codex', base: null, pinned: true, adopted: true,
     });
     acct.ownership = v.ownership || null;
     acct.name = nm[id] || v.display_name || acct.name;   // a name, never the instance id a route was first keyed by
@@ -179,7 +180,7 @@ function build(app, conns, cat) {
     acct.quota = windowsOf(v.limits);
     acct.quotaAt = (v.limits && (v.limits.observedAt || v.limits.at)) || 0;
     acct.quotaBasis = (v.limits && (v.limits.basis || v.limits.reportedBy)) || null;
-    const who = claude ? 'Claude Code' : agy ? 'Antigravity' : 'Codex';
+    const who = claude ? 'Claude Code' : agy ? 'Antigravity' : oc ? 'OpenCode' : 'Codex';
     acct.quotaNote = acct.quota ? null : (v.limits_error || `${who} has not reported limits yet`);
     // ITS ROUTE (runtime:<driver>:<id>) EXISTS once it is signed in and the runtime has listed its models.
     if (!acct.routes.length) {
@@ -223,6 +224,10 @@ function describe(app, id, route, base, adopted, nm) {
     if (rt === 'codex' && base.instanceId) {
       // THE INSTANCE LOOP BELOW FILLS IN WHO IT IS (identity, limits, state) — the same account id.
       return { id, kind: KIND.RUNTIME, family: 'codex', name: nm[id] || base.instanceId, auth: 'Runtime · Codex', source: 'Codex', base: base.id, pinned: true, adopted: true, instanceId: base.instanceId, state: 'READY' };
+    }
+    if (rt === 'opencode' && base.instanceId) {
+      // ONE OPENCODE ACCOUNT LAIN CONNECTED (its own XDG profile), not the machine-wide runtime.
+      return { id, kind: KIND.RUNTIME, family: 'opencode', name: nm[id] || base.instanceId, auth: 'Runtime · OpenCode', source: 'OpenCode', base: base.id, pinned: true, adopted: true, instanceId: base.instanceId, state: 'READY', quotaNote: 'OpenCode does not report limits for its models' };
     }
     const tele = telemetry(rt) || {};
     const ident = tele.identity || null;

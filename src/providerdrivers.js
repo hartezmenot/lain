@@ -34,7 +34,9 @@ function ensure() {
   register(require('./drivers/codex').driver);
   register(require('./drivers/claudeaccount').driver);
   register(require('./drivers/antigravity').driver);      // one private profile per Google account   // one configuration directory per Claude account
-  for (const d of require('./drivers/runtimes').DRIVERS) if (d.id !== 'claude-code') register(d);
+  // OPENCODE has its own OAuth/profile driver (like Claude and Codex); the generic runtime entry is not registered.
+  register(require('./drivers/opencodeaccount').driver);
+  for (const d of require('./drivers/runtimes').DRIVERS) if (d.id !== 'claude-code' && d.id !== 'opencode') register(d);
 }
 
 /** TESTS ONLY. */

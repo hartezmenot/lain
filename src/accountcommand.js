@@ -6,7 +6,7 @@ const { C } = require('./render');
 
 /** The families whose sign-in LAIN can start itself (authsession.js). Everything else is an API key or
  *  a runtime that keeps its own credential. */
-const SIGN_IN = Object.freeze({ claude: 'Claude', codex: 'Codex', antigravity: 'Antigravity' });
+const SIGN_IN = Object.freeze({ claude: 'Claude', codex: 'Codex', antigravity: 'Antigravity', opencode: 'OpenCode' });
 const WAIT_MS = 3 * 60 * 1000;
 
 function sleep(ms) { return new Promise((r) => setTimeout(r, ms)); }
@@ -81,10 +81,6 @@ async function terminalAdd(app, args = [], { w = (s) => app.render.write(s), lan
   if (fam.kind === 'api' || String(fam.id).startsWith('api:')) {
     w(C.dim(`  ${fam.label} is an API source — /api add ${fam.id.replace(/^api:/, '')} enters the key masked here.\n`));
     return { ok: false, why: 'api source' };
-  }
-  if (String(fam.id) === 'opencode') {
-    w(C.dim('  OpenCode keeps its own sign-in. Sign in with `opencode auth login`, then /model refresh — LAIN then serves what OpenCode lists.\n'));
-    return { ok: false, why: 'runtime-owned sign-in' };
   }
   if (!SIGN_IN[fam.id]) {
     w(C.yellow(`  LAIN cannot start a ${fam.label} sign-in itself yet.\n`) + C.dim('  Use /api add for an API key, or sign in inside that provider\'s own app.\n'));
