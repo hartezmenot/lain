@@ -23,11 +23,11 @@ Most coding tools generate text and report success. LAIN is built to prove its w
 and to keep working with you over months, on either OS, with cloud or local models.
 
 ![Animated: a user prompt enters the LAIN agent loop, which branches to the Rust runtime, auto-compaction, tools, AST fingerprints, tests, and memory, looping until tests pass](docs/media/lain-specialties.svg)
-*Animated: follow the dot — your prompt enters the agent loop. In the background it
-branches to the Rust local-model runtime and auto-compaction (top), and to tools,
-AST fingerprints, tests and memory (bottom), with results flowing back each lap —
-looping until the tests pass. If a test fails, it fixes and re-checks instead of
-declaring success.*
+*Animated live view: follow the dots — your prompt enters the agent hub, and every
+system around it is working at once: the Rust local-model runtime, the routing
+layer, tools, AST fingerprints, tests, memory and auto-compaction, plus the evidence
+ledger on the left. Results flow back each lap, looping until the tests pass.
+If a test fails, it fixes and re-checks instead of declaring success.*
 
 - **It checks its work.** A task only counts when a real test passes, and the test files are locked so they cannot be edited to fake a pass. Every change is kept as proof.
 - **It remembers.** Sessions, decisions and project memory survive closing LAIN. Long conversations are summarised with the originals still retrievable — not re-read every turn, not lost.

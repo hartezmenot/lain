@@ -1,155 +1,183 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1220 660" width="1220" height="660" role="img" aria-label="How LAIN works: a running system map — user prompt, agent loop, Rust runtime, auto-compaction, tools, AST fingerprints, tests and memory all exchanging work until tests pass">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1220 780" width="1220" height="780" role="img" aria-label="LAIN live system: agent hub with routing layer, evidence ledger, Rust runtime, auto-compaction and worker tiles looping until tests pass">
   <defs>
     <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-      <path d="M0,0 L10,5 L0,10 z" fill="#57606a"/>
+      <path d="M0,0 L10,5 L0,10 z" fill="#8b949e"/>
     </marker>
     <marker id="arrR" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-      <path d="M0,0 L10,5 L0,10 z" fill="#b3261e"/>
+      <path d="M0,0 L10,5 L0,10 z" fill="#f78166"/>
     </marker>
   </defs>
-  <rect x="0" y="0" width="1220" height="660" fill="#ffffff"/>
-  <text x="36" y="46" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="32" font-weight="700" fill="#1f2328">How LAIN works — everything running at once</text>
-  <text x="36" y="74" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16" fill="#59636e">Follow the dots: your prompt enters the agent hub; every tile around it is working and exchanging results, looping until tests pass.</text>
+  <rect x="0" y="0" width="1220" height="780" fill="#0b0e14"/>
+  <style>
+    .mono { font-family: ui-monospace, "DejaVu Sans Mono", Menlo, monospace; }
+    .bar { transition: opacity .15s ease; }
+    .bar:hover { opacity: .75; }
+  </style>
 
-  <!-- connectors -->
-  <g fill="none" stroke-width="2.5">
-    <path d="M220,318 H470" stroke="#57606a" marker-end="url(#arr)"/>
-    <path d="M545,258 L325,185" stroke="#57606a" stroke-dasharray="7 6" marker-end="url(#arr)"><animate attributeName="stroke-dashoffset" values="0;-26" dur="1s" repeatCount="indefinite"/></path>
-    <path d="M345,198 L585,270" stroke="#57606a" stroke-dasharray="7 6" marker-end="url(#arr)"><animate attributeName="stroke-dashoffset" values="0;-26" dur="1s" repeatCount="indefinite"/></path>
-    <path d="M680,258 L970,185" stroke="#57606a" stroke-dasharray="7 6" marker-end="url(#arr)"><animate attributeName="stroke-dashoffset" values="0;-26" dur="1s" repeatCount="indefinite"/></path>
-    <path d="M990,198 L720,270" stroke="#57606a" stroke-dasharray="7 6" marker-end="url(#arr)"><animate attributeName="stroke-dashoffset" values="0;-26" dur="1s" repeatCount="indefinite"/></path>
-    <path d="M750,318 H1000" stroke="#b3261e" stroke-dasharray="7 6" marker-end="url(#arrR)"><animate attributeName="stroke-dashoffset" values="0;-26" dur="1s" repeatCount="indefinite"/></path>
-    <path d="M1000,346 H750" stroke="#57606a" stroke-dasharray="7 6" marker-end="url(#arr)"><animate attributeName="stroke-dashoffset" values="0;-26" dur="1s" repeatCount="indefinite"/></path>
-    <path d="M560,384 L240,452" stroke="#57606a" stroke-dasharray="7 6" marker-end="url(#arr)"><animate attributeName="stroke-dashoffset" values="0;-26" dur="1s" repeatCount="indefinite"/></path>
-    <path d="M260,464 L590,396" stroke="#57606a" stroke-dasharray="7 6" marker-end="url(#arr)"><animate attributeName="stroke-dashoffset" values="0;-26" dur="1s" repeatCount="indefinite"/></path>
-    <path d="M610,384 L490,452" stroke="#57606a" stroke-dasharray="7 6" marker-end="url(#arr)"><animate attributeName="stroke-dashoffset" values="0;-26" dur="1s" repeatCount="indefinite"/></path>
-    <path d="M510,464 L650,396" stroke="#57606a" stroke-dasharray="7 6" marker-end="url(#arr)"><animate attributeName="stroke-dashoffset" values="0;-26" dur="1s" repeatCount="indefinite"/></path>
-    <path d="M660,384 L730,452" stroke="#57606a" stroke-dasharray="7 6" marker-end="url(#arr)"><animate attributeName="stroke-dashoffset" values="0;-26" dur="1s" repeatCount="indefinite"/></path>
-    <path d="M770,464 L700,396" stroke="#57606a" stroke-dasharray="7 6" marker-end="url(#arr)"><animate attributeName="stroke-dashoffset" values="0;-26" dur="1s" repeatCount="indefinite"/></path>
-    <path d="M700,384 L1000,452" stroke="#57606a" stroke-dasharray="7 6" marker-end="url(#arr)"><animate attributeName="stroke-dashoffset" values="0;-26" dur="1s" repeatCount="indefinite"/></path>
-    <path d="M980,464 L650,396" stroke="#57606a" stroke-dasharray="7 6" marker-end="url(#arr)"><animate attributeName="stroke-dashoffset" values="0;-26" dur="1s" repeatCount="indefinite"/></path>
-  </g>
-  <g font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="13" fill="#59636e">
-    <text x="345" y="306" text-anchor="middle">prompt</text>
-    <text x="412" y="212" text-anchor="middle">model requests</text>
-    <text x="478" y="250" text-anchor="middle">tokens streamed</text>
-    <text x="838" y="210" text-anchor="middle">over budget?</text>
-    <text x="812" y="250" text-anchor="middle">summary + stubs</text>
-    <text x="875" y="306" text-anchor="middle">run tests</text>
-    <text x="875" y="362" text-anchor="middle">pass / fail</text>
-    <text x="368" y="432" text-anchor="middle">calls tools</text>
-    <text x="408" y="462" text-anchor="middle">results</text>
-    <text x="528" y="432" text-anchor="middle">scan code</text>
-    <text x="578" y="462" text-anchor="middle">fingerprints</text>
-    <text x="688" y="420" text-anchor="start">run tests</text>
-    <text x="748" y="450" text-anchor="middle">pass / fail</text>
-    <text x="848" y="448" text-anchor="middle">store + recall</text>
-    <text x="808" y="478" text-anchor="middle">context</text>
+  <!-- header -->
+  <text x="24" y="42" class="mono" font-size="21" font-weight="700" fill="#e6edf3">LAIN · AGENT LOOP — LIVE SYSTEM</text>
+  <circle cx="1030" cy="34" r="7" fill="#3fb950">
+    <animate attributeName="opacity" values="1;0.25;1" keyTimes="0;0.5;1" dur="1.6s" repeatCount="indefinite"/>
+  </circle>
+  <text x="1046" y="40" class="mono" font-size="15" fill="#3fb950">running</text>
+  <text x="36" y="68" class="mono" font-size="14" fill="#8b949e">local-first · evidence-driven · every subsystem below is working right now</text>
+
+  <!-- connectors (behind boxes) -->
+  <g fill="none" stroke-width="1.8">
+    <path d="M274,140 H304" stroke="#8b949e" stroke-dasharray="6 5" marker-end="url(#arr)"><animate attributeName="stroke-dashoffset" values="0;-24" dur="1s" repeatCount="indefinite"/></path>
+    <path d="M304,172 H280" stroke="#8b949e" stroke-dasharray="6 5" marker-end="url(#arr)"><animate attributeName="stroke-dashoffset" values="0;-24" dur="1s" repeatCount="indefinite"/></path>
+    <path d="M870,140 H894" stroke="#8b949e" stroke-dasharray="6 5" marker-end="url(#arr)"><animate attributeName="stroke-dashoffset" values="0;-24" dur="1s" repeatCount="indefinite"/></path>
+    <path d="M900,172 H876" stroke="#8b949e" stroke-dasharray="6 5" marker-end="url(#arr)"><animate attributeName="stroke-dashoffset" values="0;-24" dur="1s" repeatCount="indefinite"/></path>
+    <path d="M590,214 V232" stroke="#8b949e" marker-end="url(#arr)"/>
+    <path d="M445,396 V444" stroke="#8b949e" stroke-dasharray="6 5" marker-end="url(#arr)"><animate attributeName="stroke-dashoffset" values="0;-24" dur="1s" repeatCount="indefinite"/></path>
+    <path d="M475,450 V402" stroke="#8b949e" stroke-dasharray="6 5" marker-end="url(#arr)"><animate attributeName="stroke-dashoffset" values="0;-24" dur="1s" repeatCount="indefinite"/></path>
+    <path d="M590,396 L735,444" stroke="#8b949e" stroke-dasharray="6 5" marker-end="url(#arr)"><animate attributeName="stroke-dashoffset" values="0;-24" dur="1s" repeatCount="indefinite"/></path>
+    <path d="M765,450 L620,402" stroke="#8b949e" stroke-dasharray="6 5" marker-end="url(#arr)"><animate attributeName="stroke-dashoffset" values="0;-24" dur="1s" repeatCount="indefinite"/></path>
+    <path d="M765,396 L1025,444" stroke="#8b949e" stroke-dasharray="6 5" marker-end="url(#arr)"><animate attributeName="stroke-dashoffset" values="0;-24" dur="1s" repeatCount="indefinite"/></path>
+    <path d="M1055,450 L795,402" stroke="#8b949e" stroke-dasharray="6 5" marker-end="url(#arr)"><animate attributeName="stroke-dashoffset" values="0;-24" dur="1s" repeatCount="indefinite"/></path>
+    <path d="M445,580 V600" stroke="#8b949e" stroke-dasharray="6 5" marker-end="url(#arr)"><animate attributeName="stroke-dashoffset" values="0;-24" dur="1s" repeatCount="indefinite"/></path>
+    <path d="M735,580 V600" stroke="#8b949e" stroke-dasharray="6 5" marker-end="url(#arr)"><animate attributeName="stroke-dashoffset" values="0;-24" dur="1s" repeatCount="indefinite"/></path>
+    <path d="M1025,580 V600" stroke="#8b949e" stroke-dasharray="6 5" marker-end="url(#arr)"><animate attributeName="stroke-dashoffset" values="0;-24" dur="1s" repeatCount="indefinite"/></path>
+    <path d="M590,606 V402" stroke="#a371f7" stroke-dasharray="7 6" marker-end="url(#arr)"><animate attributeName="stroke-dashoffset" values="0;-26" dur="1s" repeatCount="indefinite"/></path>
+    <path d="M1100,716 C1100,520 990,320 876,190" stroke="#8b949e" stroke-dasharray="6 5" marker-end="url(#arr)"><animate attributeName="stroke-dashoffset" values="0;-24" dur="1s" repeatCount="indefinite"/></path>
   </g>
 
-  <!-- tiles (each with activity bars that chase in sequence) -->
-  <g font-family="DejaVu Sans, Helvetica, Arial, sans-serif">
+  <!-- left: evidence ledger -->
+  <g class="mono">
+    <rect x="24" y="96" width="250" height="330" rx="10" fill="#0d1117" stroke="#a371f7" stroke-width="1.5"/>
+    <text x="44" y="130" font-size="16" font-weight="700" fill="#d2a8ff">EVIDENCE LEDGER</text>
+    <text x="44" y="154" font-size="14" fill="#8b949e">proof of every change</text>
+    <text x="44" y="194" font-size="14" fill="#c9d1d9">◆ every tool result kept</text>
+    <text x="44" y="222" font-size="14" fill="#c9d1d9">◆ tests locked — goalposts</text>
+    <text x="60" y="244" font-size="14" fill="#c9d1d9">cannot be edited</text>
+    <text x="44" y="284" font-size="14" fill="#c9d1d9">◆ originals retrievable</text>
+    <text x="60" y="306" font-size="14" fill="#c9d1d9">by id, sliced on demand</text>
+    <text x="44" y="346" font-size="14" fill="#c9d1d9">◆ re-reads narrowed, not</text>
+    <text x="60" y="368" font-size="14" fill="#c9d1d9">repeated</text>
+    <text x="44" y="402" font-size="14" fill="#d2a8ff">◆ before done — verify</text>
+    <animate attributeName="opacity" values="0.88;1;0.88" keyTimes="0;0.5;1" dur="5s" repeatCount="indefinite"/>
+  </g>
+
+  <!-- centre top: agent hub -->
+  <g class="mono">
+    <rect x="310" y="96" width="560" height="118" rx="10" fill="#0d1117" stroke="#f78166" stroke-width="1.5"/>
+    <text x="590" y="130" text-anchor="middle" font-size="17" font-weight="700" fill="#ffa657">LAIN AGENT · main loop</text>
+    <text x="590" y="154" text-anchor="middle" font-size="14" fill="#c9d1d9">thinks · calls tools · observes the results</text>
+    <text x="590" y="176" text-anchor="middle" font-size="14" fill="#8b949e">loops until tests pass ✓ — never just declares success</text>
+    <rect x="540" y="190" width="10" height="16" rx="2" fill="#f78166"><animate attributeName="opacity" values="0.25;1;0.25" keyTimes="0;0.5;1" dur="1.4s" begin="0s" repeatCount="indefinite"/></rect>
+    <rect x="555" y="190" width="10" height="16" rx="2" fill="#f78166"><animate attributeName="opacity" values="0.25;1;0.25" keyTimes="0;0.5;1" dur="1.4s" begin="0.35s" repeatCount="indefinite"/></rect>
+    <rect x="570" y="190" width="10" height="16" rx="2" fill="#f78166"><animate attributeName="opacity" values="0.25;1;0.25" keyTimes="0;0.5;1" dur="1.4s" begin="0.7s" repeatCount="indefinite"/></rect>
+    <rect x="585" y="190" width="10" height="16" rx="2" fill="#f78166"><animate attributeName="opacity" values="0.25;1;0.25" keyTimes="0;0.5;1" dur="1.4s" begin="1.05s" repeatCount="indefinite"/></rect>
+    <rect x="600" y="190" width="10" height="16" rx="2" fill="#f78166"><animate attributeName="opacity" values="0.25;1;0.25" keyTimes="0;0.5;1" dur="1.4s" begin="1.4s" repeatCount="indefinite"/></rect>
+  </g>
+
+  <!-- right top: rust runtime -->
+  <g class="mono">
+    <rect x="900" y="96" width="296" height="190" rx="10" fill="#0d1117" stroke="#a371f7" stroke-width="1.5"/>
+    <text x="1048" y="130" text-anchor="middle" font-size="16" font-weight="700" fill="#d2a8ff">RUSTINGSTRATA RUNTIME</text>
+    <text x="1048" y="156" text-anchor="middle" font-size="14" fill="#c9d1d9">local Qwen on GPU</text>
+    <text x="1048" y="180" text-anchor="middle" font-size="14" fill="#8b949e">127.0.0.1:8080 · no cloud bill</text>
+    <rect x="940" y="206" width="216" height="14" rx="3" fill="#21262d"/>
+    <rect class="bar" x="940" y="206" width="150" height="14" rx="3" fill="#a371f7"><title>GPU experts resident — animates as the cache adapts</title>
+      <animate attributeName="width" values="120;190;150;205;120" keyTimes="0;0.3;0.55;0.8;1" dur="7s" repeatCount="indefinite"/>
+    </rect>
+    <text x="940" y="242" font-size="13" fill="#8b949e">expert cache</text>
+    <circle cx="1096" cy="236" r="6" fill="#3fb950"><animate attributeName="opacity" values="1;0.3;1" keyTimes="0;0.5;1" dur="1.8s" repeatCount="indefinite"/></circle>
+    <text x="1108" y="242" font-size="13" fill="#3fb950">serving</text>
+    <animate attributeName="opacity" values="0.9;1;0.9" keyTimes="0;0.5;1" dur="6s" begin="1s" repeatCount="indefinite"/>
+  </g>
+
+  <!-- centre: routing layer -->
+  <g class="mono">
+    <rect x="310" y="238" width="560" height="158" rx="10" fill="#0d1117" stroke="#3fb950" stroke-width="1.5"/>
+    <text x="336" y="272" font-size="16" font-weight="700" fill="#3fb950">ROUTING LAYER</text>
+    <text x="844" y="272" text-anchor="end" font-size="14" fill="#8b949e">context budget</text>
+    <text x="336" y="312" font-size="14" fill="#c9d1d9">which tool</text>
+    <rect x="470" y="296" width="220" height="16" rx="3" fill="#21262d"/>
+    <rect class="bar" x="470" y="296" width="200" height="16" rx="3" fill="#3fb950"><title>which tool — sharp, act</title>
+      <animate attributeName="width" values="180;205;195;210;180" keyTimes="0;0.3;0.55;0.8;1" dur="6s" repeatCount="indefinite"/>
+    </rect>
+    <text x="706" y="310" font-size="14" fill="#3fb950">sharp → act</text>
+    <text x="336" y="348" font-size="14" fill="#c9d1d9">which file</text>
+    <rect x="470" y="332" width="220" height="16" rx="3" fill="#21262d"/>
+    <rect class="bar" x="470" y="332" width="185" height="16" rx="3" fill="#3fb950"><title>which file — sharp, act</title>
+      <animate attributeName="width" values="170;200;190;175;170" keyTimes="0;0.3;0.55;0.8;1" dur="7.5s" begin="-2s" repeatCount="indefinite"/>
+    </rect>
+    <text x="706" y="346" font-size="14" fill="#3fb950">sharp → act</text>
+    <text x="336" y="384" font-size="14" fill="#c9d1d9">context budget</text>
+    <rect x="470" y="368" width="220" height="16" rx="3" fill="#21262d"/>
+    <rect class="bar" x="470" y="368" width="120" height="16" rx="3" fill="#d29922"><title>context budget — auto-compaction near the threshold</title>
+      <animate attributeName="width" values="110;150;190;205;110" keyTimes="0;0.35;0.6;0.85;1" dur="9s" begin="-4s" repeatCount="indefinite"/>
+    </rect>
+    <text x="706" y="382" font-size="14" fill="#d29922">compact → summarise</text>
+  </g>
+
+  <text x="590" y="430" text-anchor="middle" class="mono" font-size="15" fill="#e6edf3">delegate to background systems</text>
+
+  <!-- delegate row -->
+  <g class="mono">
     <g>
-      <rect x="20" y="100" width="300" height="104" rx="14" fill="#f3efff" stroke="#6e5494" stroke-width="2"/>
-      <text x="170" y="138" text-anchor="middle" font-size="20" font-weight="700" fill="#1f2328">RustingStrata runtime</text>
-      <text x="170" y="166" text-anchor="middle" font-size="15" fill="#424a53">local Qwen on GPU · 127.0.0.1:8080</text>
-      <text x="170" y="190" text-anchor="middle" font-size="15" fill="#424a53">chat + messages APIs</text>
-      <rect x="262" y="172" width="8" height="18" rx="2" fill="#6e5494"><animate attributeName="opacity" values="0.25;1;0.25" keyTimes="0;0.5;1" dur="1.4s" begin="0s" repeatCount="indefinite"/></rect>
-      <rect x="274" y="172" width="8" height="18" rx="2" fill="#6e5494"><animate attributeName="opacity" values="0.25;1;0.25" keyTimes="0;0.5;1" dur="1.4s" begin="0.35s" repeatCount="indefinite"/></rect>
-      <rect x="286" y="172" width="8" height="18" rx="2" fill="#6e5494"><animate attributeName="opacity" values="0.25;1;0.25" keyTimes="0;0.5;1" dur="1.4s" begin="0.7s" repeatCount="indefinite"/></rect>
-      <rect x="298" y="172" width="8" height="18" rx="2" fill="#6e5494"><animate attributeName="opacity" values="0.25;1;0.25" keyTimes="0;0.5;1" dur="1.4s" begin="1.05s" repeatCount="indefinite"/></rect>
-      <animate attributeName="opacity" values="0.55;1;0.55" keyTimes="0;0.5;1" dur="2s" begin="-0.6s" repeatCount="indefinite"/>
+      <rect x="310" y="450" width="270" height="130" rx="10" fill="#0d1117" stroke="#58a6ff" stroke-width="1.5"/>
+      <text x="330" y="486" font-size="17" font-weight="700" fill="#58a6ff">TOOLS</text>
+      <text x="565" y="486" text-anchor="end" font-size="13" fill="#8b949e">bash · edit · web</text>
+      <rect x="330" y="506" width="230" height="14" rx="3" fill="#21262d"/>
+      <rect class="bar" x="330" y="506" width="40" height="14" rx="3" fill="#58a6ff"><title>tools — running</title>
+        <animate attributeName="width" values="30;230;230;30" keyTimes="0;0.7;0.92;1" dur="8s" repeatCount="indefinite"/>
+      </rect>
+      <text x="330" y="550" font-size="14" fill="#3fb950">● running</text>
+      <text x="565" y="550" text-anchor="end" font-size="14" fill="#8b949e">proof saved</text>
     </g>
     <g>
-      <rect x="900" y="100" width="300" height="104" rx="14" fill="#f6f8fa" stroke="#d0d7de"/>
-      <text x="1050" y="138" text-anchor="middle" font-size="20" font-weight="700" fill="#1f2328">Auto-compaction</text>
-      <text x="1050" y="166" text-anchor="middle" font-size="15" fill="#424a53">summarise head · elide bulk</text>
-      <text x="1050" y="190" text-anchor="middle" font-size="15" fill="#424a53">retrievable by id</text>
-      <rect x="1142" y="172" width="8" height="18" rx="2" fill="#1f7a6d"><animate attributeName="opacity" values="0.25;1;0.25" keyTimes="0;0.5;1" dur="1.4s" begin="0.4s" repeatCount="indefinite"/></rect>
-      <rect x="1154" y="172" width="8" height="18" rx="2" fill="#1f7a6d"><animate attributeName="opacity" values="0.25;1;0.25" keyTimes="0;0.5;1" dur="1.4s" begin="0.75s" repeatCount="indefinite"/></rect>
-      <rect x="1166" y="172" width="8" height="18" rx="2" fill="#1f7a6d"><animate attributeName="opacity" values="0.25;1;0.25" keyTimes="0;0.5;1" dur="1.4s" begin="1.1s" repeatCount="indefinite"/></rect>
-      <rect x="1178" y="172" width="8" height="18" rx="2" fill="#1f7a6d"><animate attributeName="opacity" values="0.25;1;0.25" keyTimes="0;0.5;1" dur="1.4s" begin="1.45s" repeatCount="indefinite"/></rect>
-      <animate attributeName="opacity" values="0.55;1;0.55" keyTimes="0;0.5;1" dur="2s" begin="3.8s" repeatCount="indefinite"/>
+      <rect x="600" y="450" width="270" height="130" rx="10" fill="#0d1117" stroke="#3fb950" stroke-width="1.5"/>
+      <text x="620" y="486" font-size="17" font-weight="700" fill="#3fb950">AST + TESTS</text>
+      <text x="855" y="486" text-anchor="end" font-size="13" fill="#8b949e">codemodel · hashes</text>
+      <text x="620" y="518" font-size="14" fill="#c9d1d9">symbol scan · drift alarms</text>
+      <circle cx="628" cy="548" r="6" fill="#3fb950"><animate attributeName="opacity" values="1;0.3;1" keyTimes="0;0.5;1" dur="1.8s" begin="0.6s" repeatCount="indefinite"/></circle>
+      <text x="642" y="554" font-size="14" fill="#3fb950">drift checked</text>
+      <text x="855" y="554" text-anchor="end" font-size="14" fill="#8b949e">re-check</text>
     </g>
     <g>
-      <rect x="20" y="272" width="200" height="92" rx="14" fill="#f6f8fa" stroke="#d0d7de"/>
-      <text x="120" y="310" text-anchor="middle" font-size="20" font-weight="700" fill="#1f2328">You</text>
-      <text x="120" y="338" text-anchor="middle" font-size="15" fill="#424a53">task prompt</text>
-      <animate attributeName="opacity" values="0.55;1;0.55" keyTimes="0;0.5;1" dur="2s" begin="-1s" repeatCount="indefinite"/>
-    </g>
-    <g>
-      <rect x="470" y="252" width="280" height="132" rx="18" fill="#eef6ff" stroke="#2b5aa6" stroke-width="2"/>
-      <text x="610" y="296" text-anchor="middle" font-size="23" font-weight="700" fill="#1f2328">LAIN Agent</text>
-      <text x="610" y="326" text-anchor="middle" font-size="16" fill="#424a53">thinks · calls tools · observes</text>
-      <text x="610" y="352" text-anchor="middle" font-size="16" fill="#424a53">until tests pass <tspan fill="#1e8449" font-weight="700">✓</tspan></text>
-      <rect x="682" y="358" width="9" height="18" rx="2" fill="#2b5aa6"><animate attributeName="opacity" values="0.25;1;0.25" keyTimes="0;0.5;1" dur="1.4s" begin="0.2s" repeatCount="indefinite"/></rect>
-      <rect x="695" y="358" width="9" height="18" rx="2" fill="#2b5aa6"><animate attributeName="opacity" values="0.25;1;0.25" keyTimes="0;0.5;1" dur="1.4s" begin="0.55s" repeatCount="indefinite"/></rect>
-      <rect x="708" y="358" width="9" height="18" rx="2" fill="#2b5aa6"><animate attributeName="opacity" values="0.25;1;0.25" keyTimes="0;0.5;1" dur="1.4s" begin="0.9s" repeatCount="indefinite"/></rect>
-      <rect x="721" y="358" width="9" height="18" rx="2" fill="#2b5aa6"><animate attributeName="opacity" values="0.25;1;0.25" keyTimes="0;0.5;1" dur="1.4s" begin="1.25s" repeatCount="indefinite"/></rect>
-      <animate attributeName="opacity" values="0.55;1;0.55" keyTimes="0;0.5;1" dur="2s" begin="0.2s" repeatCount="indefinite"/>
-    </g>
-    <g>
-      <rect x="1000" y="272" width="200" height="92" rx="14" fill="#eef6ff" stroke="#2b5aa6" stroke-width="2"/>
-      <text x="1100" y="310" text-anchor="middle" font-size="20" font-weight="700" fill="#1f2328">Tests verify</text>
-      <text x="1100" y="338" text-anchor="middle" font-size="15" fill="#424a53">real tests must pass</text>
-      <animate attributeName="opacity" values="0.55;1;0.55" keyTimes="0;0.5;1" dur="2s" begin="9.4s" repeatCount="indefinite"/>
-    </g>
-    <g>
-      <rect x="20" y="452" width="280" height="100" rx="14" fill="#f6f8fa" stroke="#d0d7de"/>
-      <text x="160" y="490" text-anchor="middle" font-size="20" font-weight="700" fill="#1f2328">Tools act</text>
-      <text x="160" y="518" text-anchor="middle" font-size="15" fill="#424a53">read · edit · bash · web</text>
-      <text x="160" y="542" text-anchor="middle" font-size="15" fill="#424a53">results flow back</text>
-      <rect x="242" y="524" width="8" height="18" rx="2" fill="#b1651f"><animate attributeName="opacity" values="0.25;1;0.25" keyTimes="0;0.5;1" dur="1.4s" begin="0.15s" repeatCount="indefinite"/></rect>
-      <rect x="254" y="524" width="8" height="18" rx="2" fill="#b1651f"><animate attributeName="opacity" values="0.25;1;0.25" keyTimes="0;0.5;1" dur="1.4s" begin="0.5s" repeatCount="indefinite"/></rect>
-      <rect x="266" y="524" width="8" height="18" rx="2" fill="#b1651f"><animate attributeName="opacity" values="0.25;1;0.25" keyTimes="0;0.5;1" dur="1.4s" begin="0.85s" repeatCount="indefinite"/></rect>
-      <rect x="278" y="524" width="8" height="18" rx="2" fill="#b1651f"><animate attributeName="opacity" values="0.25;1;0.25" keyTimes="0;0.5;1" dur="1.4s" begin="1.2s" repeatCount="indefinite"/></rect>
-      <animate attributeName="opacity" values="0.55;1;0.55" keyTimes="0;0.5;1" dur="2s" begin="6.2s" repeatCount="indefinite"/>
-    </g>
-    <g>
-      <rect x="320" y="452" width="280" height="100" rx="14" fill="#f6f8fa" stroke="#d0d7de"/>
-      <text x="460" y="490" text-anchor="middle" font-size="20" font-weight="700" fill="#1f2328">AST + fingerprints</text>
-      <text x="460" y="518" text-anchor="middle" font-size="15" fill="#424a53">symbol scan · content hashes</text>
-      <text x="460" y="542" text-anchor="middle" font-size="15" fill="#424a53">drift alarms</text>
-      <rect x="542" y="524" width="8" height="18" rx="2" fill="#8a5a2b"><animate attributeName="opacity" values="0.25;1;0.25" keyTimes="0;0.5;1" dur="1.4s" begin="0.3s" repeatCount="indefinite"/></rect>
-      <rect x="554" y="524" width="8" height="18" rx="2" fill="#8a5a2b"><animate attributeName="opacity" values="0.25;1;0.25" keyTimes="0;0.5;1" dur="1.4s" begin="0.65s" repeatCount="indefinite"/></rect>
-      <rect x="566" y="524" width="8" height="18" rx="2" fill="#8a5a2b"><animate attributeName="opacity" values="0.25;1;0.25" keyTimes="0;0.5;1" dur="1.4s" begin="1s" repeatCount="indefinite"/></rect>
-      <rect x="578" y="524" width="8" height="18" rx="2" fill="#8a5a2b"><animate attributeName="opacity" values="0.25;1;0.25" keyTimes="0;0.5;1" dur="1.4s" begin="1.35s" repeatCount="indefinite"/></rect>
-      <animate attributeName="opacity" values="0.55;1;0.55" keyTimes="0;0.5;1" dur="2s" begin="8.1s" repeatCount="indefinite"/>
-    </g>
-    <g>
-      <rect x="620" y="452" width="280" height="100" rx="14" fill="#f6f8fa" stroke="#d0d7de"/>
-      <text x="760" y="490" text-anchor="middle" font-size="20" font-weight="700" fill="#1f2328">Memory &amp; context</text>
-      <text x="760" y="518" text-anchor="middle" font-size="15" fill="#424a53">sessions · project memory</text>
-      <text x="760" y="542" text-anchor="middle" font-size="15" fill="#424a53">retrieval by id</text>
-      <rect x="842" y="524" width="8" height="18" rx="2" fill="#1f7a6d"><animate attributeName="opacity" values="0.25;1;0.25" keyTimes="0;0.5;1" dur="1.4s" begin="0.45s" repeatCount="indefinite"/></rect>
-      <rect x="854" y="524" width="8" height="18" rx="2" fill="#1f7a6d"><animate attributeName="opacity" values="0.25;1;0.25" keyTimes="0;0.5;1" dur="1.4s" begin="0.8s" repeatCount="indefinite"/></rect>
-      <rect x="866" y="524" width="8" height="18" rx="2" fill="#1f7a6d"><animate attributeName="opacity" values="0.25;1;0.25" keyTimes="0;0.5;1" dur="1.4s" begin="1.15s" repeatCount="indefinite"/></rect>
-      <rect x="878" y="524" width="8" height="18" rx="2" fill="#1f7a6d"><animate attributeName="opacity" values="0.25;1;0.25" keyTimes="0;0.5;1" dur="1.4s" begin="1.5s" repeatCount="indefinite"/></rect>
-      <animate attributeName="opacity" values="0.55;1;0.55" keyTimes="0;0.5;1" dur="2s" begin="11.1s" repeatCount="indefinite"/>
+      <rect x="890" y="450" width="270" height="130" rx="10" fill="#0d1117" stroke="#a371f7" stroke-width="1.5"/>
+      <text x="910" y="486" font-size="16" font-weight="700" fill="#d2a8ff">MEMORY + COMPACTION</text>
+      <rect x="910" y="506" width="230" height="14" rx="3" fill="#21262d"/>
+      <rect class="bar" x="910" y="506" width="60" height="14" rx="3" fill="#a371f7"><title>memory — compacting when over budget</title>
+        <animate attributeName="width" values="60;210;225;60" keyTimes="0;0.6;0.9;1" dur="11s" begin="-3s" repeatCount="indefinite"/>
+      </rect>
+      <text x="910" y="550" font-size="14" fill="#3fb950">● compacting</text>
+      <text x="1145" y="550" text-anchor="end" font-size="14" fill="#8b949e">by id</text>
     </g>
   </g>
 
-  <!-- one dot per spoke, travelling hub <-> tile out and back, staggered -->
-  <circle cx="545" cy="258" r="7" fill="#6e5494" stroke="#ffffff" stroke-width="2.5">
-    <animateMotion dur="3s" begin="0s" repeatCount="indefinite" path="M545,258 L325,185 L545,258"/>
+  <!-- return bar -->
+  <g class="mono">
+    <rect x="310" y="606" width="560" height="56" rx="10" fill="#0d1117" stroke="#a371f7" stroke-width="1.5"/>
+    <text x="590" y="632" text-anchor="middle" font-size="16" font-weight="700" fill="#d2a8ff">back to Agent · review + verify ✓</text>
+    <text x="590" y="654" text-anchor="middle" font-size="13" fill="#8b949e">only a passing test ends the loop</text>
+  </g>
+
+  <!-- travelling dots -->
+  <circle cx="590" cy="317" r="7" fill="#f78166" stroke="#0b0e14" stroke-width="2">
+    <animateMotion dur="12s" repeatCount="indefinite" path="M590,214 L590,396 L445,515 L590,396 L735,515 L590,396 L1025,515 L590,396 L590,634 L590,155"/>
+    <animate attributeName="opacity" values="1;1;0;0;1" keyTimes="0;0.96;0.98;0.99;1" dur="12s" repeatCount="indefinite"/>
   </circle>
-  <circle cx="680" cy="258" r="7" fill="#1f7a6d" stroke="#ffffff" stroke-width="2.5">
-    <animateMotion dur="3s" begin="0.5s" repeatCount="indefinite" path="M680,258 L970,185 L680,258"/>
+  <circle cx="590" cy="317" r="7" fill="#d2a8ff" stroke="#0b0e14" stroke-width="2">
+    <animateMotion dur="12s" begin="-6s" repeatCount="indefinite" path="M590,214 L590,396 L445,515 L590,396 L735,515 L590,396 L1025,515 L590,396 L590,634 L590,155"/>
+    <animate attributeName="opacity" values="1;1;0;0;1" keyTimes="0;0.96;0.98;0.99;1" dur="12s" begin="-6s" repeatCount="indefinite"/>
   </circle>
-  <circle cx="750" cy="318" r="7" fill="#b3261e" stroke="#ffffff" stroke-width="2.5">
-    <animateMotion dur="3s" begin="1s" repeatCount="indefinite" path="M750,318 L1000,330 L750,346 L750,318"/>
-  </circle>
-  <circle cx="560" cy="384" r="7" fill="#b1651f" stroke="#ffffff" stroke-width="2.5">
-    <animateMotion dur="3s" begin="1.5s" repeatCount="indefinite" path="M560,384 L240,452 L560,384"/>
-  </circle>
-  <circle cx="610" cy="384" r="7" fill="#8a5a2b" stroke="#ffffff" stroke-width="2.5">
-    <animateMotion dur="3s" begin="2s" repeatCount="indefinite" path="M610,384 L495,455 L610,384"/>
-  </circle>
-  <circle cx="700" cy="384" r="7" fill="#1f7a6d" stroke="#ffffff" stroke-width="2.5">
-    <animateMotion dur="3s" begin="2.5s" repeatCount="indefinite" path="M700,384 L1000,455 L700,384"/>
+  <circle cx="870" cy="150" r="7" fill="#a371f7" stroke="#0b0e14" stroke-width="2">
+    <animateMotion dur="3s" repeatCount="indefinite" path="M870,150 L900,150 L900,180 L870,180 L870,150"/>
   </circle>
 
-  <!-- supervisor bar -->
-  <rect x="20" y="592" width="1180" height="48" rx="12" fill="#f6f8fa" stroke="#d0d7de"/>
-  <text x="610" y="623" text-anchor="middle" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="15" fill="#424a53">Supervisor keeps background work alive · sessions saved in ~/.lain — close LAIN and resume anytime</text>
+  <!-- session log + cli line -->
+  <g class="mono" font-size="13">
+    <text x="36" y="700" fill="#8b949e">session log</text>
+    <text x="36" y="726" fill="#7ee787" opacity="0.9">03:41:02 agent   prompt received · lane coding · strata/qwen4-heretic-q4</text>
+    <text x="36" y="748" fill="#7ee787" opacity="0.9">03:41:20 tools   3 edits applied · evidence saved · hashes stamped</text>
+    <text x="36" y="770" fill="#7ee787" opacity="0.9">03:41:31 verify  tests running…</text>
+  </g>
+  <text x="830" y="726" class="mono" font-size="13" fill="#8b949e">~/proj $ lain-cli -p "fix the tests"</text>
+  <rect x="1158" y="712" width="9" height="16" fill="#8b949e">
+    <animate attributeName="opacity" values="1;0;1" keyTimes="0;0.5;1" dur="1s" repeatCount="indefinite"/>
+  </rect>
+  <text x="830" y="748" class="mono" font-size="13" fill="#3fb950">● supervisor on · bg work alive · ~/.lain</text>
 </svg>
