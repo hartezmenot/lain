@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 472" width="980" height="472" role="img" aria-label="Average cost per task">
+  <rect x="0" y="0" width="980" height="472" fill="#ffffff"/>
+  <text x="36" y="40" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="26" font-weight="700" fill="#1f2328">Average cost per task</text>
+  <text x="36" y="66" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="14" fill="#59636e">Mean tokens per task, failed attempts included. Same order as cost per pass here — every task passes.</text>
+  <style>
+    .bar { transition: opacity .15s ease; }
+    .bar:hover { opacity: .75; }
+  </style>
+  <text x="196" y="148" text-anchor="end" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16" fill="#1f2328">01 pi</text>
+  <rect class="bar" x="210" y="118" width="55.8" height="34" rx="6" fill="#6e5494"><title>pi: 6,303 tok</title></rect>
+  <text x="277.8" y="142" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16" font-weight="700" fill="#1f2328">6,303 tok</text>
+  <text x="196" y="206" text-anchor="end" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16" fill="#1f2328">02 lain</text>
+  <rect class="bar" x="210" y="176" width="169.8" height="34" rx="6" fill="#b1651f"><title>lain: 19,190 tok</title></rect>
+  <text x="391.8" y="200" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16" font-weight="700" fill="#1f2328">19,190 tok</text>
+  <text x="196" y="264" text-anchor="end" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16" fill="#1f2328">03 codex</text>
+  <rect class="bar" x="210" y="234" width="294.6" height="34" rx="6" fill="#8a3324"><title>codex: 33,293 tok</title></rect>
+  <text x="516.6" y="258" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16" font-weight="700" fill="#1f2328">33,293 tok</text>
+  <text x="196" y="322" text-anchor="end" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16" fill="#1f2328">04 opencode</text>
+  <rect class="bar" x="210" y="292" width="302.4" height="34" rx="6" fill="#1f7a6d"><title>opencode: 34,173 tok</title></rect>
+  <text x="524.4" y="316" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16" font-weight="700" fill="#1f2328">34,173 tok</text>
+  <text x="196" y="380" text-anchor="end" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16" fill="#1f2328">05 claude</text>
+  <rect class="bar" x="210" y="350" width="620.0" height="34" rx="6" fill="#2b5aa6"><title>claude: 70,069 tok</title></rect>
+  <text x="842.0" y="374" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16" font-weight="700" fill="#1f2328">70,069 tok</text>
+  <text x="36" y="454" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="14" fill="#59636e">In plain words: pi re-reads ≈16 pages per task; Claude Code ≈175 pages (a novel).</text>
+</svg>
