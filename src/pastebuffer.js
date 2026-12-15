@@ -79,4 +79,29 @@ function open(r) {
   return true;
 }
 
-module.exports = { PASTE_START, PASTE_END, partialSuffix, absorb, open, lf };
+/** A PASTE WITHOUT BRACKETED PASTE MODE — one burst with an internal line break.
+ *  A single trailing Enter (or a plain control code) is still Enter and is left
+ *  to the normal consumer. */
+function burst(r) {
+  if (!r || !r.isTTY || r.pasting || !r.buf) return false;
+  if (r.buf.includes('\x1b')) return false;
+  if (!/[\r\n]/.test(r.buf)) return false;
+  const withoutTrailing = r.buf.replace(/(?:\r\n|\r|\n)$/, '');
+  if (!/[\r\n]/.test(withoutTrailing)) return false;
+  const text = lf(r.buf).replace(/\n$/, '');
+  r.buf = '';
+  r._pushUndo('paste');
+  if (r.hasSelection()) r._deleteSelectionRaw();
+  r.line = r.line.slice(0, r.cursor) + text + r.line.slice(r.cursor);
+  r.cursor += text.length;
+  r.pastedInLine = r.pastedInLine || Boolean(text);
+  if (text && Array.isArray(r.pastesInLine)) {
+    r.pastesInLine.push(text);
+    if (r.pastesInLine.length > 16) r.pastesInLine.shift();
+  }
+  r.histIndex = r.history.length;
+  r.emit('edit', r.line, { pasted: true });
+  return true;
+}
+
+module.exports = { PASTE_START, PASTE_END, partialSuffix, absorb, open, burst, lf };

@@ -60,7 +60,11 @@ class Input extends EventEmitter {
   start() {
     if (this.isTTY) {
       try { this.stdin.setRawMode(true); } catch { /* not a real tty */ }
-      this.stdout.write('\x1b[?2004h'); // enable bracketed paste
+      // BRACKETED PASTE + THE KEYBOARD PROTOCOLS THAT MAKE SHIFT+ENTER REPORTABLE.
+      // Terminals ignore the sequences they do not know; those that know kitty
+      // (CSI > 1 u) or xterm modifyOtherKeys (CSI > 4 ; 2 m) can then tell us
+      // Shift+Enter/Ctrl+Enter as CSI-u / 27;mod;13~ instead of a bare Enter.
+      this.stdout.write('\x1b[?2004h\x1b[>1u\x1b[>4;2m');
       this._mouseOn();
     }
     this.stdin.setEncoding('utf8');
@@ -75,7 +79,9 @@ class Input extends EventEmitter {
     if (this.closed) return;
     this.closed = true;
     if (this.isTTY) {
-      this.stdout.write('\x1b[?2004l');
+      // DISABLE IN THE REVERSE ORDER. A terminal left in kitty/modifyOtherKeys
+      // mode would hand the next shell CSI-u bytes for ordinary keys.
+      try { this.stdout.write('\x1b[<u\x1b[>4;0m\x1b[?2004l'); } catch { /* gone */ }
       this._mouseOff();
       try { this.stdin.setRawMode(false); } catch { /* already restored */ }
     }
@@ -384,6 +390,10 @@ class Input extends EventEmitter {
 
   _onData(chunk) {
     this.buf += chunk;
+    // A TERMINAL WITHOUT BRACKETED PASTE sends a pasted block as one burst with
+    // internal line breaks. A bare trailing Enter is still Enter; an internal
+    // break followed by more content is a paste, not several submissions.
+    if (!this.pasting && paste.burst(this)) return;
 
     for (;;) {
       // BRACKETED PASTE IS A PROTOCOL ON THE BYTE STREAM, and it is framed in src/pastebuffer.js - see the note there for why it is not editing, and for the…
@@ -474,6 +484,7 @@ class Input extends EventEmitter {
     if (ch === '\x04') {                          // ctrl-d
       this.buf = this.buf.slice(1);
       if (!this.line) { this._close(); return false; }
+      this.deleteForward();
       return true;
     }
     if (ch === ESC) {
@@ -486,7 +497,19 @@ class Input extends EventEmitter {
       this.buf = this.buf.slice(d.take);
       if (d.mouse) { this._emitMouse(d.mouse.button, d.mouse.x, d.mouse.y, d.mouse.final); return true; }
       if (d.action === 'deleteWord') { this.deleteWord(); return true; }
+      if (d.action === 'deleteWordForward') { this.deleteWordForward(); return true; }
       if (d.action === 'newline') { this.newline(); return true; }
+      if (d.control) { this.buf = d.control + this.buf; return true; }
+      if (d.text) { this._insert(d.text); if (this._echoing) this.stdout.write(d.text); return true; }
+      if (d.key === 'clipboard-paste' || d.key === 'ctrl-shift-v') { this.emit('clipboard', { action: 'paste' }); return true; }
+      if (d.key === 'clipboard-copy' || d.key === 'ctrl-shift-c') {
+        if (this.hasSelection()) this.emit('clipboard', { action: 'copy', text: this.selectedText() });
+        return true;
+      }
+      if (d.key === 'clipboard-cut') {
+        if (this.hasSelection()) { this.emit('clipboard', { action: 'cut', text: this.selectedText() }); this.deleteSelection(); }
+        return true;
+      }
       if (d.key) this.emit('key', d.key);
       return true;
     }
