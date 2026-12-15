@@ -99,9 +99,27 @@ function callsThisTurn(session) {
   return n;
 }
 
+/** BATCH STRATEGY (runstrategy BATCH; smoke in batchsmoke.js submitted via submitclose).
+ *  The supervisor keeps the write set (the todo list = what to write/remove/edit);
+ *  the model reads only what the change needs, applies the whole set, then stops
+ *  for the supervisor's smoke-all. In the LIVE tail: a strategy switch mid-session
+ *  must take effect next request, and the cached stable half would miss it. */
+function batchSection(session) {
+  try {
+    if (!session || require('./runstrategy').get(session).kind !== 'BATCH') return '';
+  } catch { return ''; }
+  return '# Batch strategy — supervisor-held plan\n'
+    + 'Work in three beats:\n'
+    + '1. READ only what this change needs (orientation/index first, then targeted files). No edits in this beat.\n'
+    + '2. PLAN + WRITE ALL: record the write set with todo_write — one item per write/remove/edit, the important points only. That list is the checkpoint the supervisor keeps. Then apply the whole set.\n'
+    + '3. STOP after the writes. Do not run the suite yourself: the supervisor smoke-runs the whole suite at the checkpoint. If it fails, you get the failure back and fix in small steps (small read, small fix, targeted test).';
+}
+
 /** The live tail: the todo list and the working tree, when there is one. */
 function live(session, app = null) {
   const parts = [];
+  const batch = batchSection(session);
+  if (batch) parts.push(batch);
   const todos = session && Array.isArray(session.todos) ? session.todos : [];
   if (todos.length) {
     const mark = { completed: '[x]', in_progress: '[>]', failed: '[!]', pending: '[ ]' };
@@ -135,4 +153,4 @@ function of(app, { session = null } = {}) {
   return { stable: s._simplePrompt.stable, live: live(s, app) };
 }
 
-module.exports = { of, base, rules, live, stable, effortLine, EFFORT_LINE, callsThisTurn };
+module.exports = { of, base, rules, live, stable, effortLine, EFFORT_LINE, callsThisTurn, batchSection };

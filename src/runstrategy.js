@@ -4,9 +4,9 @@
 
 const wb = require('./workbench');
 
-const KINDS = Object.freeze(['NORMAL', 'PHASED', 'LONG_CONTEXT']);
+const KINDS = Object.freeze(['NORMAL', 'PHASED', 'LONG_CONTEXT', 'BATCH']);
 const REVIEW = Object.freeze(['AUTOMATIC', 'EVERY_PHASE', 'EVERY_3', 'ONLY_PROBLEMS']);
-const LABEL = Object.freeze({ NORMAL: 'Normal', PHASED: 'Phased', LONG_CONTEXT: 'Long Context Phasing' });
+const LABEL = Object.freeze({ NORMAL: 'Normal', PHASED: 'Phased', LONG_CONTEXT: 'Long Context Phasing', BATCH: 'Batch' });
 
 function norm(k) {
   const v = String(k || '').toUpperCase().replace(/[\s-]+/g, '_');
