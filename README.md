@@ -11,8 +11,8 @@ You can close it and come back later. Your work is still there.
 
 ## Pictures
 
-![LAIN IDE collage: Home, IDE, Chat, Model, Usage, MCP and Skills, Settings, and the LAIN logo](docs/media/ide-collage.png)
-*The IDE in one view. Top row: Home, IDE, Chat, Model. Bottom row: Usage, MCP & Skills, Settings.
+![LAIN IDE collage: Home, IDE, Chat, and Model screens](docs/media/ide-collage.png)
+*The IDE in one view. Top row: Home, IDE. Bottom row: Chat, Model.
 Home searches projects, files and models. The IDE keeps files on the left, code in the middle,
 the agent on the right and a terminal at the bottom. Chat talks and plans; the Coding Agent
 writes code in a project folder. The lists are empty in these pictures. No account is connected.*
