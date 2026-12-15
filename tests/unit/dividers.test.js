@@ -193,7 +193,7 @@ module.exports = async function () {
             liveUser: null, extras: [], current: null,
           };
           s.draw();
-          s.workspaceScroll = 0;
+          s.workspaceScroll = anchors.rowsIn(s.lastFeedLines)[0] + 1;
           s.stickToBottom = false;
           out.buf.length = 0;
           s.draw();
@@ -206,7 +206,7 @@ module.exports = async function () {
           const body = rule[2];
           // The row owns its whole line (ui/frameout.js): an erase follows the address.
           const seen = strip(body).replace(new RegExp(String.fromCharCode(27) + '\\[2?K', 'g'), '');
-          assert.match(seen, /USER · request number 6/, 'the anchor previews the newest prompt');
+          assert.match(seen, /USER · request number 1/, 'the anchor previews the prompt scrolled past');
           // ONE ROW, INSIDE THE FRAME, and never to the physical edge.
           assert.strictEqual(col, s.rowMap.contentCol, 'the anchor starts at the frame');
           assert.ok(T.width(seen) <= s.rowMap.contentWidth,
