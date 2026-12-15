@@ -12,7 +12,7 @@ Quota limits surface as honest tool errors, verbatim.
 |---|---|
 | `opencode_models` | Lists the free models `opencode models` offers (read-only). |
 | `opencode_ask` | One prompt through a read-only **plan** agent in a scratch folder. Cannot edit. |
-| `opencode_code` | One prompt through the **build** agent in a folder you choose. Edits files (`--auto` inside OpenCode) — destructive; LAIN asks before running unless this server is TRUSTED. |
+| `opencode_code` | One prompt through the **build** agent in a folder you choose, under **batch discipline**: the prompt is prefixed with the supervisor-held-plan rule (read only what the change needs → write ALL of it → stop, do not test), and **this server smoke-runs the whole suite itself** afterwards (`npm test` from `package.json`, or `smokeCommand`). Smoke pass/fail is appended to the result; failure returns as an error for small-step fixing. Edits files (`--auto` inside OpenCode) — destructive; LAIN asks before running unless this server is TRUSTED. |
 
 Each run is `opencode run -m <model> --format json --archived …`, answers parsed
 from the JSON event stream. A call is capped at 110 s (LAIN's MCP client allows

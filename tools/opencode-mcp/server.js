@@ -127,7 +127,7 @@ const TOOLS = [
   },
   {
     name: 'opencode_code',
-    description: 'Hand one coding prompt to a free OpenCode model\u2019s BUILD agent in a folder: it may READ AND EDIT files there (permissions auto-approved inside OpenCode). Returns what it did. Destructive — LAIN asks before running unless the server is TRUSTED.',
+    description: 'Hand one coding prompt to a free OpenCode model\u2019s BUILD agent in a folder, under BATCH discipline: it reads only what the change needs, writes the whole change set, then STOPS — this server then smoke-runs the whole suite itself and reports pass/fail (failure comes back as an error for small-step fixing). It may READ AND EDIT files (permissions auto-approved inside OpenCode). Destructive — LAIN asks before running unless the server is TRUSTED.',
     inputSchema: {
       type: 'object',
       required: ['prompt'],
@@ -135,6 +135,8 @@ const TOOLS = [
         prompt: { type: 'string', description: 'The coding instruction.' },
         model: { type: 'string', description: 'provider/model id (default opencode-go/muse-ember-1.1-free).' },
         cwd: { type: 'string', description: 'Folder to work in (default: the server\u2019s working directory).' },
+        smoke: { type: 'boolean', description: 'Run the smoke suite after the writes (default true). Set false to skip.' },
+        smokeCommand: { type: 'string', description: 'Exact smoke command (default: discovered — package.json scripts.test via npm test).' },
       },
       additionalProperties: false,
     },
@@ -144,6 +146,45 @@ const TOOLS = [
 
 function textResult(text, isError = false) {
   return { content: [{ type: 'text', text: String(text).slice(0, OUT_CAP) }], ...(isError ? { isError: true } : {}) };
+}
+
+/** THE BATCH RULE, imposed on opencode_code (mirrors LAIN's BATCH strategy):
+ *  read only what the change needs → write ALL of it → stop. No interleaved
+ *  test runs by the build agent: the SERVER smoke-runs the suite afterwards,
+ *  so pass/fail is the supervisor's verdict, not the model's narration. */
+const BATCH_PREAMBLE = [
+  'Batch discipline (supervisor-held plan) — follow exactly:',
+  '1. READ only what this change needs. No edits yet.',
+  '2. WRITE ALL of it: apply the complete change set (every write/remove/edit this task needs).',
+  '3. STOP. Do NOT run tests or the suite — the supervisor smoke-runs everything after you finish; if it fails you will get the failure back for small fixes.',
+  '',
+].join('\n');
+
+/** Discover the smoke command for a folder: package.json scripts.test → `npm test`. */
+function discoverSmoke(cwd) {
+  try {
+    const pkg = JSON.parse(fs.readFileSync(path.join(cwd, 'package.json'), 'utf8'));
+    if (pkg && pkg.scripts && pkg.scripts.test) return 'npm test';
+  } catch { /* no package.json — no discovered smoke */ }
+  return null;
+}
+
+/** Run the smoke suite in `cwd` (shell command), bounded by the call deadline. */
+async function runSmoke(cwd, command, timeoutMs) {
+  return new Promise((resolve) => {
+    let settled = false;
+    const done = (v) => { if (!settled) { settled = true; clearTimeout(timer); resolve(v); } };
+    let child;
+    try { child = spawn(command, { cwd, shell: true, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] }); }
+    catch (e) { return done({ ok: false, output: `could not start smoke: ${e.message}` }); }
+    let out = '';
+    const timer = setTimeout(() => { try { child.kill('SIGKILL'); } catch { /* gone */ } done({ ok: false, output: `${out.slice(-3000)}\n[smoke timed out]` }); }, timeoutMs);
+    if (timer.unref) timer.unref();
+    child.stdout.on('data', (d) => { out = (out + d.toString('utf8')).slice(-200_000); });
+    child.stderr.on('data', (d) => { out = (out + d.toString('utf8')).slice(-200_000); });
+    child.on('error', (e) => done({ ok: false, output: `${out.slice(-3000)}\n[smoke start failed: ${e.code || e.message}]` }));
+    child.on('close', (code) => done({ ok: code === 0, code, output: out.slice(-3000) }));
+  });
 }
 
 async function callTool(name, args = {}) {
@@ -159,14 +200,34 @@ async function callTool(name, args = {}) {
     if (!prompt) return textResult('a prompt is required', true);
     const isCode = name === 'opencode_code';
     const cwd = isCode ? (args.cwd ? path.resolve(String(args.cwd)) : process.cwd()) : scratchDir();
-    const runArgs = ['run', '-m', model, '--format', 'json', '--archived', ...(isCode ? ['--auto'] : ['--agent', 'plan']), prompt];
-    const r = await run(binary(), runArgs, { cwd });
+    const startedAt = Date.now();
+    // Deadline discipline: LAIN's MCP client allows 120 s per call. The build run
+    // gets at most 75 s when a smoke follows, so the smoke always has its share.
+    const smokeCommand = isCode
+      ? (args.smoke === false ? null : (String(args.smokeCommand || '').trim() || discoverSmoke(cwd)))
+      : null;
+    const runTimeout = smokeCommand ? Math.min(RUN_TIMEOUT_MS, 75_000) : RUN_TIMEOUT_MS;
+    const effectivePrompt = isCode ? `${BATCH_PREAMBLE}\n${prompt}` : prompt;
+    const runArgs = ['run', '-m', model, '--format', 'json', '--archived', ...(isCode ? ['--auto'] : ['--agent', 'plan']), effectivePrompt];
+    const r = await run(binary(), runArgs, { cwd, timeoutMs: runTimeout });
     const parsed = parseRun(r.stdout);
     if (parsed.errors.length) return textResult(`OpenCode (${model}) refused: ${parsed.errors.join('; ')}`, true);
     if (!r.ok && !parsed.text) return textResult(`opencode run failed (${r.error || `exit ${r.code}`}): ${(r.stderr || '').slice(0, 800)}`, true);
     const tail = parsed.text || '(no text output)';
-    const toolNote = parsed.tools.length ? `\n\n[tools used: ${[...new Set(parsed.tools)].join(', ')}]` : '';
-    return textResult(tail + toolNote);
+    const toolsUsed = parsed.tools.length ? [...new Set(parsed.tools)] : [];
+    let body = tail + (toolsUsed.length ? `\n\n[tools used: ${toolsUsed.join(', ')}]` : '');
+    let failed = false;
+    if (isCode) {
+      if (!smokeCommand) {
+        body += `\n\nSMOKE: no test command discovered in ${cwd} (pass smokeCommand, or set scripts.test) — not run.`;
+      } else {
+        const budget = Math.max(5_000, 115_000 - (Date.now() - startedAt));
+        const smoke = await runSmoke(cwd, smokeCommand, budget);
+        if (smoke.ok) body += `\n\nSMOKE (${smokeCommand}): PASSED`;
+        else { failed = true; body += `\n\nSMOKE (${smokeCommand}): FAILED — fix in small steps (small read, small fix, targeted test).\n${smoke.output}`; }
+      }
+    }
+    return textResult(body, failed);
   }
   throw Object.assign(new Error(`unknown tool ${name}`), { rpcCode: -32602 });
 }

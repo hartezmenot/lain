@@ -28,6 +28,7 @@ function fakeOpencode() {
     "  process.exit(0);",
     '}',
     "if (args[0] === 'run') {",
+    "  if (process.env.OPENCODE_FAKE_LOG) require('fs').writeFileSync(process.env.OPENCODE_FAKE_LOG, JSON.stringify(args));",
     "  const prompt = args[args.length - 1] || '';",
     "  const ev = (o) => console.log(JSON.stringify(o));",
     "  ev({ type: 'step_start', part: { type: 'step-start' } });",
@@ -74,10 +75,33 @@ module.exports = async function () {
     });
 
     await test('OCMCP CODE: build agent run carries a tools-used note', async () => {
-      const r = await server.callTool('opencode_code', { prompt: 'edit it', cwd: os_tmp() });
+      const r = await server.callTool('opencode_code', { prompt: 'edit it', cwd: os_tmp(), smoke: false });
       assert.strictEqual(r.isError, undefined);
       assert.match(r.content[0].text, /hello from shim edited\./);
       assert.match(r.content[0].text, /tools used: edit_file/);
+    });
+
+    await test('OCMCP BATCH RULE: preamble imposes read→write-all→stop; the SERVER smoke-runs after', async () => {
+      const dir = tmpdir('ocmcp-batch-');
+      const log = path.join(dir, 'args.json');
+      process.env.OPENCODE_FAKE_LOG = log;
+      try {
+        const pass = await server.callTool('opencode_code', { prompt: 'rename the thing', cwd: dir, smokeCommand: 'true' });
+        assert.strictEqual(pass.isError, undefined);
+        assert.match(pass.content[0].text, /SMOKE \(true\): PASSED/);
+        const seen = JSON.parse(fs.readFileSync(log, 'utf8'));
+        const sent = seen.join(' ');
+        assert.match(sent, /Batch discipline \(supervisor-held plan\)/, 'the batch preamble reaches the build agent');
+        assert.match(sent, /READ only what this change needs/);
+        assert.match(sent, /WRITE ALL/);
+        assert.match(sent, /STOP\. Do NOT run tests/, 'the build agent is told not to test — the server smokes');
+        assert.ok(seen.includes('--auto'), 'build agent runs auto-approved');
+
+        const fail = await server.callTool('opencode_code', { prompt: 'rename the thing', cwd: dir, smokeCommand: 'false' });
+        assert.strictEqual(fail.isError, true, 'a failed smoke is an error result for small-step fixing');
+        assert.match(fail.content[0].text, /SMOKE \(false\): FAILED/);
+        assert.match(fail.content[0].text, /small steps/);
+      } finally { delete process.env.OPENCODE_FAKE_LOG; }
     });
 
     await test('OCMCP PARSE: step/tool/error events classify correctly', async () => {
