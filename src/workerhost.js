@@ -4,11 +4,14 @@
 
 const crypto = require('crypto');
 const fs = require('fs');
-const net = require('net');
 const path = require('path');
 const { spawn } = require('child_process');
 
 const TIMEOUT_MS = 3000;
+/** The wire version this client speaks — MUST match `VERSION` in workerhostmain.js
+ *  (bump both together). A host announcing a different version is stale: endpoint()
+ *  hides it and ensure() retires it, instead of speaking a protocol it may not have. */
+const PROTOCOL_VERSION = 1;
 
 function dir() {
   if (process.env.LAIN_WORKERHOST_DIR) return path.resolve(process.env.LAIN_WORKERHOST_DIR);
@@ -23,57 +26,49 @@ function pipeName(d = dir()) {
 
 function alive(pid) { if (!pid) return false; try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } }
 
-/** The live host's record, or null. The pid is the truth; the file is a hint. */
+/** The live host's record, or null. The pid is the truth; the file is a hint.
+ *  A record announcing another wire version is stale and reads as absent. */
 function endpoint(d = dir()) {
   try {
     const v = JSON.parse(fs.readFileSync(path.join(d, 'endpoint.json'), 'utf8'));
-    return v && v.pid && alive(v.pid) ? v : null;
+    if (!v || !v.pid || !alive(v.pid)) return null;
+    if (v.version != null && v.version !== PROTOCOL_VERSION) return null;
+    return v;
   } catch { return null; }
 }
 
-/** One request, one reply. `{ok:false, error}` when nothing answers — never an exception. */
+/** One request, one reply (framing: pipeclient.js, shared with the supervisor).
+ *  `{ok:false, error}` when nothing answers — never an exception. */
 function send(msg, { timeoutMs = TIMEOUT_MS, d = dir() } = {}) {
-  return new Promise((resolve) => {
-    let settled = false;
-    const done = (v) => { if (!settled) { settled = true; clearTimeout(timer); resolve(v); } };
-    const sock = net.connect(pipeName(d));
-    let buf = '';
-    const timer = setTimeout(() => { try { sock.destroy(); } catch { /* gone */ } done({ ok: false, error: 'worker host timed out' }); }, timeoutMs);
-    if (timer.unref) timer.unref();
-    sock.on('connect', () => sock.write(JSON.stringify({ client: process.pid, ...msg }) + '\n'));
-    sock.on('data', (x) => {
-      buf += x.toString('utf8');
-      const nl = buf.indexOf('\n');
-      if (nl < 0) return;
-      let v; try { v = JSON.parse(buf.slice(0, nl)); } catch { v = { ok: false, error: 'unreadable reply' }; }
-      try { sock.end(); } catch { /* closing */ }
-      done(v);
-    });
-    sock.on('error', (e) => done({ ok: false, error: `worker host unreachable: ${e.code || e.message}` }));
-    sock.on('close', () => done({ ok: false, error: 'worker host closed the connection' }));
-  });
+  return require('./pipeclient').send({ socket: pipeName(d) }, { client: process.pid, ...msg }, { timeoutMs, label: 'worker host' });
 }
 
-/** MAKE SURE A HOST IS RUNNING. */
+function spawnHost(d) {
+  const child = spawn(process.execPath, [require.resolve('./workerhostmain'), '--dir', d], {
+    detached: true, stdio: 'ignore', windowsHide: true, env: { ...process.env, LAIN_WORKERHOST_DIR: d },
+  });
+  child.on('error', () => { /* reported by the readiness poll */ });
+  child.unref();
+}
+
+/** MAKE SURE A HOST IS RUNNING. A host on another wire version is retired and replaced. */
 const starting = new Map();
 function ensure({ d = dir(), startTimeoutMs = 8000 } = {}) {
   if (starting.has(d)) return starting.get(d);
   const p = (async () => {
     const first = await send({ op: 'ping' }, { d, timeoutMs: 800 });
-    if (first.ok) return { running: true, pid: first.pid, started: false };
+    if (first.ok && first.version === PROTOCOL_VERSION) return { running: true, pid: first.pid, started: false };
+    if (first.ok) await send({ op: 'shutdown', why: 'stale wire version' }, { d, timeoutMs: 1500 }).catch(() => null);
     try { fs.mkdirSync(d, { recursive: true }); } catch { /* reported below */ }
-    let child;
-    try {
-      child = spawn(process.execPath, [require.resolve('./workerhostmain'), '--dir', d], {
-        detached: true, stdio: 'ignore', windowsHide: true, env: { ...process.env, LAIN_WORKERHOST_DIR: d },
-      });
-      child.on('error', () => { /* reported by the readiness poll */ });
-      child.unref();
-    } catch (e) { return { running: false, why: `could not start the worker host: ${e.message}` }; }
+    try { spawnHost(d); } catch (e) { return { running: false, why: `could not start the worker host: ${e.message}` }; }
     const until = Date.now() + startTimeoutMs;
     while (Date.now() < until) {
       const pong = await send({ op: 'ping' }, { d, timeoutMs: 500 });
-      if (pong.ok) return { running: true, pid: pong.pid, started: true };
+      if (pong.ok && pong.version === PROTOCOL_VERSION) return { running: true, pid: pong.pid, started: true };
+      if (pong.ok) {   // a stale host answered first (or the old one is still closing down)
+        await send({ op: 'shutdown', why: 'stale wire version' }, { d, timeoutMs: 1500 }).catch(() => null);
+        try { spawnHost(d); } catch { /* the poll reports it */ }
+      }
       await new Promise((r) => setTimeout(r, 60));
     }
     return { running: false, why: 'the worker host did not answer in time' };
@@ -104,4 +99,4 @@ function shutdown(why = 'requested') { return send({ op: 'shutdown', why }); }
 /** Every start this process has in flight — for teardown, which must not race a host that is still booting. */
 function pending() { return Promise.all([...starting.values()]); }
 
-module.exports = { dir, pipeName, endpoint, send, ensure, load, wait, call, status, unload, shutdown, alive, pending };
+module.exports = { dir, pipeName, endpoint, send, ensure, load, wait, call, status, unload, shutdown, alive, pending, PROTOCOL_VERSION };

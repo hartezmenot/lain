@@ -191,14 +191,25 @@ class Harness {
       else if (configured) bridgeWhy = 'a desktop bridge is configured; no live handshake has been observed';
     } catch (e) { bridgeWhy = `the bridge module could not be read: ${(e && e.message) || e}`; }
     opt('Optional', 'desktop bridge', bridge, bridgeWhy);
-    let remote = false;
-    let remoteWhy = 'the supervisor is not running — background work will not outlive this process';
+    // SUPERVISION, ONE ANSWER (supervisor.js + workerhost.js over pipeclient.js): the
+    // Rust supervisor (shell jobs, bot) and the worker host (hot model workers) are
+    // two daemons on one transport with one version discipline — doctor reads both
+    // endpoint files (pid-alive + wire version) and says so in one group.
     try {
       const sup = require('../supervisor');
-      remote = Boolean(sup.binary());
-      if (remote) remoteWhy = 'the supervisor binary is present';
-    } catch { /* keep the honest default */ }
-    opt('Optional', 'supervisor binary', remote, remoteWhy);
+      const pr = sup.probe();
+      const supWhy = !pr.binary && !pr.running
+        ? 'the supervisor binary is not built — background work will not outlive this process'
+        : pr.running
+          ? `running (pid ${pr.endpoint.pid}, wire ${pr.version || '?'})${pr.versionOk ? '' : ' — STALE wire version, will retire on next use'}`
+          : 'binary present, not running — background work will not outlive this process';
+      opt('Supervision', 'supervisor', pr.running, supWhy);
+    } catch (e) { opt('Supervision', 'supervisor', false, `the supervisor module could not be read: ${(e && e.message) || e}`); }
+    try {
+      const wh = require('../workerhost');
+      const ep = wh.endpoint();
+      opt('Supervision', 'worker host', Boolean(ep), ep ? `running (pid ${ep.pid}, wire ${ep.version})` : 'not running — model workers start on first use');
+    } catch (e) { opt('Supervision', 'worker host', false, `the worker host module could not be read: ${(e && e.message) || e}`); }
     // LOCAL-MODEL CALIBRATION (local/calibrate.js): the cached Strata refresh carries
     // the engine's own verdict. Cache-only — a doctor must not create or probe anew.
     try {
