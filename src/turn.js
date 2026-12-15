@@ -166,6 +166,13 @@ async function* runTurn(session, userInput, opts = {}) {
     // ANNOUNCED BEFORE THE AWAIT, not after it.
     const live = progress.begin(); live.model = pc.canonicalModel || pc.model || '';   // the live row: `Waiting for GLM 5.3`
     status(opts, PHASE.WAITING_MODEL, { step: step + 1, live });
+    // PREFILL PROGRESS (#3): the live row names what the server is doing with the
+    // silence — while nothing has arrived it is reading the prompt, and the size
+    // of that read is known here (the fitted audit, else the wire estimate). Set
+    // after the announcement: the phase holds `live` by reference and renders on
+    // the next tick, which is after this line runs.
+    live.promptTokens = (fitted.audit && fitted.audit.estTokens && fitted.audit.estTokens.total)
+      || Math.ceil(JSON.stringify(wire).length / (Number(require('./session').CHARS_PER_TOKEN) || 3.6));
 
     // THE REQUEST BOUNDARY: the runtime admits BEFORE the wire; a denial means the provider is never called.
     const shut = require('./providerhealth').routeShut(connId);

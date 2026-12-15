@@ -55,14 +55,16 @@ function due(session, pc, cfg) {
   return (session.contextChars() / perToken) >= usable * at;
 }
 
-/** Compact now (force) or when due. */
-async function maybe(session, cfg, { force = false, signal = null } = {}) {
+/** The usable window in tokens for a route, as `due` measures it. */
+function usableTokens(pc) {
+  const ctx = Number(pc && pc.ctx) || 128000;
+  const out = Number(pc && pc.maxTokens) || 4096;
+  return Math.max(4000, ctx - out - 4000);
+}
+
+/** Run the summariser over `head` messages; resolves to the summary text or null. Never throws. */
+async function summarise(cfg, head, { signal = null } = {}) {
   const provider = require('./provider');
-  const pc = provider.resolve(cfg || {});
-  if (!session || !Array.isArray(session.messages) || (!force && !due(session, pc, cfg))) return null;
-  const cut = cutIndex(session.messages);
-  if (cut < 2) return null;
-  const head = session.messages.slice(0, cut);
   const cheap = { ...cfg, model: (cfg && cfg.compactModel) || cfg.model, effort: cfg && cfg.compactModel ? cfg.effort : 'low' };
   const cpc = provider.resolve(cheap);
   if (!cpc.protocol) return null;
@@ -80,15 +82,84 @@ async function maybe(session, cfg, { force = false, signal = null } = {}) {
     }
   } catch { return null; }
   summary = summary.trim();
-  if (!summary) return null;
+  return summary || null;
+}
+
+/** Splice a finished background summary in. Safe only at a turn boundary (no send in
+ *  flight): the snapshot's tail-head object must still be in the live list — appends
+ *  during the turn keep it there by reference; a reload/replace drops the pending. */
+function applyPending(session) {
+  const p = session._pendingCompaction;
+  if (!p || !p.ready || !p.summary) return null;
+  session._pendingCompaction = null;
+  const idx = session.messages.indexOf(p.tailHead);
+  if (idx < 0) return null;   // history was replaced under us — drop it; the next due pass re-summarises
   const before = session.contextChars();
-  const tail = session.messages.slice(cut);
-  const first = { ...tail[0], content: `<summary of the earlier conversation>\n${summary}\n</summary>\n\n${String(tail[0].content || '')}` };
-  session.messages = [first, ...tail.slice(1)];
+  const first = { ...session.messages[idx], content: `<summary of the earlier conversation>\n${p.summary}\n</summary>\n\n${String(session.messages[idx].content || '')}` };
+  session.messages = [first, ...session.messages.slice(idx + 1)];
   const after = session.contextChars();
-  (session.compactions = session.compactions || []).push({ at: new Date().toISOString(), before, after, model: cpc.model || null });
+  (session.compactions = session.compactions || []).push({ at: new Date().toISOString(), before, after, model: p.model || null });
   try { session.save(); } catch { /* the next save takes it */ }
-  return { before, after, model: cpc.model || null };
+  return { before, after, model: p.model || null };
+}
+
+/** Compact now (force) or when due.
+ *  OFF THE MAIN LANE: when merely due (not forced, not critical), the summariser runs
+ *  in the background and its result is applied at the next turn boundary — the user's
+ *  turn never waits on a summary, and on a single-request local server the summarise
+ *  call never preempts a coding turn. `contextfit` elision covers the window meanwhile.
+ *  Forced, or within 3% of the usable window, still compacts synchronously. */
+async function maybe(session, cfg, { force = false, signal = null } = {}) {
+  const provider = require('./provider');
+  const pc = provider.resolve(cfg || {});
+  if (!session || !Array.isArray(session.messages)) return null;
+
+  const applied = applyPending(session);
+  if (applied) return applied;
+
+  const perToken = Number(require('./session').CHARS_PER_TOKEN) || 3.6;
+  const critical = (session.contextChars() / perToken) >= usableTokens(pc) * 0.97;
+  if (!force && !critical && !due(session, pc, cfg)) return null;
+
+  // A background summarise is already running: await it only when forced/critical.
+  if (session._pendingCompaction && !session._pendingCompaction.ready) {
+    if (!force && !critical) return null;
+    await session._pendingCompaction.promise.catch(() => null);
+    const done = applyPending(session);
+    if (done) return done;
+    if (!force && !critical) return null;
+  }
+
+  const cut = cutIndex(session.messages);
+  if (cut < 2) return null;
+  const head = session.messages.slice(0, cut);
+  const tailHead = session.messages[cut];
+
+  if (!force && !critical) {
+    // Background: snapshot the head, summarise off-lane, apply at the next boundary.
+    const cheapModel = (cfg && cfg.compactModel) || cfg.model;
+    session._pendingCompaction = {
+      tailHead, ready: false, summary: null, model: cheapModel || null,
+      promise: summarise(cfg, head, {}).then((s) => {
+        const p = session._pendingCompaction;
+        if (p) { p.summary = s; p.ready = true; }
+        return s;
+      }).catch(() => null),
+    };
+    return null;
+  }
+
+  const before = session.contextChars();
+  const summary = await summarise(cfg, head, { signal });
+  if (!summary) return null;
+  const idx = session.messages.indexOf(tailHead);
+  if (idx < 0) return null;
+  const first = { ...session.messages[idx], content: `<summary of the earlier conversation>\n${summary}\n</summary>\n\n${String(session.messages[idx].content || '')}` };
+  session.messages = [first, ...session.messages.slice(idx + 1)];
+  const after = session.contextChars();
+  (session.compactions = session.compactions || []).push({ at: new Date().toISOString(), before, after, model: ((cfg && cfg.compactModel) || cfg.model) || null });
+  try { session.save(); } catch { /* the next save takes it */ }
+  return { before, after, model: ((cfg && cfg.compactModel) || cfg.model) || null };
 }
 
 /** `Compacted · 142k → 18k` */
