@@ -89,14 +89,16 @@ module.exports = async function () {
   await test('CLI-ONLY: both installers ship a lain-cli launcher beside lain (unix and Windows shims)', () => {
     const unix = require('../../distribution/platform/unix');
     const us = unix.shims('/x/bin/lain.js', 'node');
-    assert.deepStrictEqual(Object.keys(us).sort(), ['lain', 'lain-cli']);
+    assert.deepStrictEqual(Object.keys(us).sort(), ['lain', 'lain-cli', 'lain-ide']);
     assert.match(us['lain-cli'], /lain-cli\.js/);
-    assert.deepStrictEqual(unix.executable, ['lain', 'lain-cli']);
+    assert.match(us['lain-ide'], /lain-ide\.js/);
+    assert.deepStrictEqual(unix.executable, ['lain', 'lain-cli', 'lain-ide']);
     const win = require('../../distribution/platform/windows');
     const ws = win.shims('C:\\lain\\bin\\lain.js', 'node');
-    for (const k of ['lain-cli.cmd', 'lain-cli.ps1', 'lain-cli']) assert.ok(ws[k], k);
+    for (const k of ['lain-cli.cmd', 'lain-cli.ps1', 'lain-cli', 'lain-ide.cmd', 'lain-ide.ps1', 'lain-ide']) assert.ok(ws[k], k);
     assert.match(ws['lain-cli.cmd'], /lain-cli\.js/);
     assert.match(ws['lain-cli.ps1'], /lain-cli\.js/);
-    assert.deepStrictEqual(win.executable, ['lain', 'lain-cli']);
+    assert.match(ws['lain-ide.cmd'], /lain-ide\.js/);
+    assert.deepStrictEqual(win.executable, ['lain', 'lain-cli', 'lain-ide']);
   });
 };

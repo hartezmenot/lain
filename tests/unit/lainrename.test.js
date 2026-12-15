@@ -136,7 +136,7 @@ module.exports = async function () {
 
   await test('RENAME command: `lain` is the one command — no `noema` command, no Noema notice, even with an old LAIN_VIA mark', () => {
     const pkg = require('../../package.json');
-    assert.deepStrictEqual(Object.keys(pkg.bin), ['lain', 'lain-cli'], 'lain plus its CLI-only split entrypoint (same program, no second CLI)');
+    assert.deepStrictEqual(Object.keys(pkg.bin), ['lain', 'lain-cli', 'lain-ide'], 'lain plus its CLI-only and IDE-first entrypoints (same program, no second CLI)');
     assert.ok(fs.existsSync(path.join(ROOT, 'bin', 'lain-cli.js')), 'bin/lain-cli.js exists');
     assert.ok(!fs.existsSync(path.join(ROOT, 'bin', 'noema.js')));
     const profile = tmpdir('lain-profile-');

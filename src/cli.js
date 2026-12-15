@@ -12,6 +12,7 @@ Usage
   lain --doctor             Report what works on this machine, and exit
   lain --desktop            Open LAIN Desktop (starts LAIN, or shows the running one);
                             on Linux this is the native GTK/WebKit IDE window
+  lain-ide                  The same IDE, directly (no --desktop needed)
   lain --browser            The IDE page in your browser (any OS; refused under lain-cli)
   lain --open <path>        Open a file or folder in LAIN's IDE (what Windows' "Open with LAIN" runs)
   lain --register-open-with / --unregister-open-with

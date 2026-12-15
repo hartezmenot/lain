@@ -1202,6 +1202,7 @@ chooses which of its signed-in accounts serves it.
 /account add            open the Model Dashboard to sign in
 /account codex pin 1    the same verbs for another provider
 /account add claude     CLI-only: start Claude's own sign-in here, URL printed
+/account add opencode   CLI-only: OpenCode's own device sign-in; the URL and code are printed here
 /account status|cancel  CLI-only: the sign-in in progress, or stop it
 
 /api                    open the Model Dashboard at API

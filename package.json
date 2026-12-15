@@ -5,7 +5,8 @@
   "license": "MIT",
   "bin": {
     "lain": "bin/lain.js",
-    "lain-cli": "bin/lain-cli.js"
+    "lain-cli": "bin/lain-cli.js",
+    "lain-ide": "bin/lain-ide.js"
   },
   "main": "src/cli.js",
   "engines": {
@@ -60,6 +61,7 @@
     "build:supervisor": "cargo build --release --manifest-path rust/lain-supervisor/Cargo.toml",
     "build:installer": "node distribution/release.js --unsigned",
     "release": "node distribution/release.js",
-    "dist": "node distribution/release.js"
+    "dist": "node distribution/release.js",
+    "start:ide": "node bin/lain-ide.js"
   }
 }

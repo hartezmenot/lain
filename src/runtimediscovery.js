@@ -18,7 +18,10 @@ const REAL = () => process.env.LAIN_ISOLATED !== '1';
 const HOMES = {
   codex: () => [process.env.CODEX_HOME, REAL() ? path.join(os.homedir(), '.codex') : null].filter(Boolean).map((h) => ({ home: h, signIn: 'auth.json', sessions: 'sessions' })),
   'claude-code': () => [process.env.CLAUDE_CONFIG_DIR, REAL() ? path.join(os.homedir(), '.claude') : null].filter(Boolean).map((h) => ({ home: h, signIn: '.credentials.json', sessions: 'projects' })),
-  opencode: () => [REAL() ? path.join(os.homedir(), '.local', 'share', 'opencode') : null].filter(Boolean).map((h) => ({ home: h, signIn: 'auth.json', sessions: 'storage' })),
+  opencode: () => [
+    process.env.XDG_DATA_HOME ? path.join(process.env.XDG_DATA_HOME, 'opencode') : null,
+    REAL() ? path.join(os.homedir(), '.local', 'share', 'opencode') : null,
+  ].filter(Boolean).filter((h, i, a) => a.findIndex((x) => norm(x) === norm(h)) === i).map((h) => ({ home: h, signIn: 'opencode.db', sessions: null })),
   'cursor-agent': () => [REAL() ? path.join(os.homedir(), '.cursor') : null].filter(Boolean).map((h) => ({ home: h, signIn: null, sessions: null })),
   zcode: () => [],
 };
@@ -67,7 +70,10 @@ function adopt(app, { driver, home, name = '' } = {}) {
   if (!h) return { ok: false, why: 'that home was not found on this machine' };
   if (h.adoptedBy) return { ok: false, why: `already registered as ${h.adoptedBy}` };
   // A profile the person made is THEIRS: external_native — LAIN may run the runtime through it and may detach it, never sign it out.
-  const config = driver === 'codex' ? { home_mode: 'direct', codex_home: h.home } : driver === 'claude-code' ? { home: h.home, ownership: 'external_native' } : { home: h.home };
+  const config = driver === 'codex' ? { home_mode: 'direct', codex_home: h.home }
+    : driver === 'claude-code' ? { home: h.home, ownership: 'external_native' }
+      : driver === 'opencode' ? { home: h.home, ownership: 'external_native' }
+        : { home: h.home };
   const r = require('./accountinstances').add(app, { driver_id: driver, display_name: name || `${row.displayName} (${path.basename(h.home)})`, config });
   cache = null;
   return r;
