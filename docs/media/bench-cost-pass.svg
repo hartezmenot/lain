@@ -10,8 +10,8 @@
   <rect class="bar" x="210" y="118" width="55.8" height="34" rx="6" fill="#6e5494"><title>pi: 6,303 tok</title></rect>
   <text x="277.8" y="142" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16" font-weight="700" fill="#1f2328">6,303 tok</text>
   <text x="196" y="206" text-anchor="end" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16" fill="#1f2328">02 lain</text>
-  <rect class="bar" x="210" y="176" width="136.1" height="34" rx="6" fill="#1f7a6d"><title>lain: 15,384 tok</title></rect>
-  <text x="358.1" y="200" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16" font-weight="700" fill="#1f2328">15,384 tok</text>
+  <rect class="bar" x="210" y="176" width="150.9" height="34" rx="6" fill="#1f7a6d"><title>lain: 17,053 tok</title></rect>
+  <text x="372.9" y="200" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16" font-weight="700" fill="#1f2328">17,053 tok</text>
   <text x="196" y="264" text-anchor="end" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16" fill="#1f2328">03 codex</text>
   <rect class="bar" x="210" y="234" width="294.6" height="34" rx="6" fill="#8a3324"><title>codex: 33,293 tok</title></rect>
   <text x="516.6" y="258" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16" font-weight="700" fill="#1f2328">33,293 tok</text>

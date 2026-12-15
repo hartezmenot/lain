@@ -153,6 +153,32 @@ module.exports = async function () {
       'and the old one is gone — an index that answered `saveSettings` here is the V1 bug');
   });
 
+  await test('INDEX: reuse is proven by content fingerprint — a same-size, same-mtime edit is still seen', () => {
+    // size+mtime reuse missed this class entirely: `cp -p` or a same-length
+    // checkout preserves both stamps. The entry now carries `fp` (the sha256-16
+    // of the scanned bytes, codemodel/readreceipts format) and refresh compares
+    // content. The mirror case matters too: a bare `touch` must REUSE, not rescan.
+    const { root } = project();
+    const file = path.join(root, 'src', 'settings.js');
+    pi.refresh(root);
+    const before = fs.readFileSync(file, 'utf8');
+    const st = fs.statSync(file);
+    const after = before.replace('saveSettings', 'saveSettingz');   // same length, same shape
+    assert.strictEqual(after.length, before.length);
+    fs.writeFileSync(file, after);
+    fs.utimesSync(file, st.atime, st.mtime);   // both stamps preserved — the stealth case
+    let r = pi.refresh(root);
+    assert.strictEqual(pi.definitionsOf(r.index, 'saveSettingz').length, 1, 'the stealth edit is seen by content, not stamps');
+    assert.strictEqual(pi.definitionsOf(r.index, 'saveSettings').length, 0, 'and the old name does not survive on size+mtime trust');
+    const st2 = fs.statSync(file);
+    const later = new Date(st2.mtimeMs + 60_000);
+    fs.utimesSync(file, later, later);   // touch only: stamps move, content does not
+    r = pi.refresh(root);
+    assert.strictEqual(r.changed, 0, 'a touch is not a change');
+    assert.ok(r.reused >= 1, 'content-identical files are reused');
+    assert.ok(r.index.files['src/settings.js'].fp, 'the entry carries its content fingerprint');
+  });
+
   await test('INDEX: a read-only project still answers, and says the index was not kept', () => {
     // Refusing to work because a directory cannot be written would be a worse
     // trade than being slower.

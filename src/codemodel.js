@@ -2,6 +2,7 @@
 
 /** THE PROJECT AS SYMBOLS, not as text. */
 
+const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const { tokenize, lineAt, matchBracket, supports, T } = require('./jsscan');
@@ -147,10 +148,18 @@ function declaratorsAfter(tokens, from, bindings, add, container) {
   }
 }
 
+/** The content fingerprint of a scan's source — sha256, 16 hex, the same stamp
+ *  readreceipts/freshness use, so every layer compares equal. A scan thus proves
+ *  WHICH BYTES it describes without re-reading the file. */
+function fingerprintOf(source) {
+  return crypto.createHash('sha256').update(String(source), 'utf8').digest('hex').slice(0, 16);
+}
+
 /** Read one file into symbols, bindings, references and imports. */
 function scan(source, file = '') {
+  const fingerprint = fingerprintOf(source);
   if (file && !supports(file)) {
-    return { supported: false, why: `${path.extname(file) || 'this file type'} is not JavaScript`, symbols: [], bindings: new Set(), used: [], imports: [] };
+    return { supported: false, why: `${path.extname(file) || 'this file type'} is not JavaScript`, symbols: [], bindings: new Set(), used: [], imports: [], fingerprint };
   }
   const { tokens, lineStarts } = tokenize(String(source));
   const symbols = [];
@@ -374,14 +383,14 @@ function scan(source, file = '') {
     } else if (before && before.type === T.NAME) bindings.add(before.value);
   }
 
-  return { supported: true, symbols, bindings, used, imports, tokens, lineStarts };
+  return { supported: true, symbols, bindings, used, imports, tokens, lineStarts, fingerprint };
 }
 
 /** Read a file from disk and scan it. Never throws for an unreadable file. */
 function scanFile(abs) {
   let source;
   try { source = fs.readFileSync(abs, 'utf8'); } catch (e) {
-    return { supported: false, why: `could not read ${abs}: ${e.message}`, symbols: [], bindings: new Set(), used: [], imports: [] };
+    return { supported: false, why: `could not read ${abs}: ${e.message}`, symbols: [], bindings: new Set(), used: [], imports: [], fingerprint: null };
   }
   return { ...scan(source, abs), source };
 }
@@ -392,4 +401,4 @@ function find(model, name, { container = null } = {}) {
     && (container == null || s.container === container));
 }
 
-module.exports = { scan, scanFile, find, KIND, GLOBALS, NOT_A_REFERENCE, statementEnd };
+module.exports = { scan, scanFile, find, fingerprintOf, KIND, GLOBALS, NOT_A_REFERENCE, statementEnd };

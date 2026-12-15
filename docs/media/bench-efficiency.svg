@@ -43,9 +43,9 @@
   <line x1="875.2" y1="132" x2="875.2" y2="470" stroke="#eef1f4" stroke-width="1"/>
   <text x="875.2" y="494" text-anchor="middle" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="13" fill="#59636e">100s</text>
   <g class="pt">
-  <circle cx="171.8" cy="132.0" r="10" fill="#1f7a6d" stroke="#ffffff" stroke-width="2"/>
-  <text class="lab" x="187.8" y="114.0" text-anchor="start" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="15" fill="#1f2328">lain</text>
-  <text class="tip" x="200.0" y="198.0" text-anchor="middle" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#1f7a6d">lain: 100% pass · 10s/task · 15,384 tok/task</text>
+  <circle cx="179.1" cy="132.0" r="10" fill="#1f7a6d" stroke="#ffffff" stroke-width="2"/>
+  <text class="lab" x="195.1" y="114.0" text-anchor="start" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="15" fill="#1f2328">lain</text>
+  <text class="tip" x="200.0" y="198.0" text-anchor="middle" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#1f7a6d">lain: 100% pass · 11s/task · 17,053 tok/task</text>
   </g>
   <g class="pt">
   <circle cx="228.5" cy="132.0" r="10" fill="#6e5494" stroke="#ffffff" stroke-width="2"/>
