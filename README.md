@@ -39,7 +39,18 @@ same model, same tasks, only the tool changes.
 
 ![Chart: pass rate versus average cost per task, hover a point in the SVG for its numbers](docs/media/bench-cli.svg)
 
-[Same chart as PNG](docs/media/bench-cli.png) ·
+*How to read it: each dot is one CLI, coloured by the legend at the top.
+Left is cheaper (fewer tokens per task; the axis is logarithmic), top is a
+higher pass rate. Hover a dot in the SVG for its exact numbers; the PNG is
+static. All five CLIs pass every task here, so the ranking is cost and time.*
+
+![Bar chart: wall time per task for each CLI](docs/media/bench-cli-bars.svg)
+
+*Wall time per task, grouped by CLI in the same colours. Bars left to right:
+chat, code, wc, bugfix, feature, refactor. A tick under a bar means that task
+passed. Shorter is faster.*
+
+[Same charts as PNG](docs/media/bench-cli.png) · [Bars as PNG](docs/media/bench-cli-bars.png) ·
 [Full test details](docs/BENCHMARKS-CLI.md)
 
 - All five CLIs pass all six tasks on this local model — the separation is cost and time, not pass rate.
