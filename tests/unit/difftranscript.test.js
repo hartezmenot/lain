@@ -166,6 +166,36 @@ module.exports = async function () {
     } finally { if (prev === undefined) delete process.env.LAIN_FORCE_COLOR; else process.env.LAIN_FORCE_COLOR = prev; }
   });
 
+  await test('DIFF: a rewritten line is cyan-blue on the ordinary ground — never a blue block', () => {
+    const prev = process.env.LAIN_FORCE_COLOR;
+    process.env.LAIN_FORCE_COLOR = '1';
+    try {
+      const { P } = require('../../src/ui/paint');
+      const panes = require('../../src/ui/panes');
+      const pal = require('../../src/ui/palette');
+      const has = (text, tok, layer) => text.includes(`\x1b[${pal.sgr(tok, layer)}m`);
+      const lines = panes.unified('const x = 1;\nkeep\n', 'const x = 2;\nkeep\n');
+      const rw = panes.rewrites(lines);
+      assert.strictEqual(rw.size, 2, 'both halves of the pair are marked');
+      const delAt = lines.findIndex((l) => l.slice(5, 6) === '-');
+      const addAt = lines.findIndex((l) => l.slice(5, 6) === '+');
+
+      const del = panes.diffRow(lines[delAt], 80, P, rw.has(delAt));
+      assert.ok(has(del, 'rewriteFg', 38), 'the rewrite ink is its own light cyan-blue');
+      assert.ok(has(del, 'raised', 48), 'on the ordinary diff ground');
+      assert.ok(!has(del, 'delBg', 48) && !has(del, 'delFg', 38), 'not removal red');
+
+      const add = panes.diffRow(lines[addAt], 80, P, rw.has(addAt));
+      assert.ok(has(add, 'rewriteFg', 38) && !has(add, 'addFg', 38), 'not addition green either');
+
+      const split = panes.diffSplit(lines, 80).join('\n');
+      assert.ok(has(split, 'rewriteFg', 38), 'side by side uses the same meaning');
+      assert.ok(!has(split, 'delFg', 38) && !has(split, 'addFg', 38), 'neither side of the pair is red or green');
+
+      assert.ok(String(P.rewrite('x')).includes(`\x1b[${pal.sgr('rewriteFg')}m`), 'the inspector paints the same token');
+    } finally { if (prev === undefined) delete process.env.LAIN_FORCE_COLOR; else process.env.LAIN_FORCE_COLOR = prev; }
+  });
+
   await test('DIFF: a turn touching many files shows only the most RECENT diffs; older rows stay one line and open on click', () => {
     const files = Array.from({ length: 6 }, (_, i) => [`f${i}.js`, `old${i}\n`, `new${i}\n`]);
     const w = workspace(files);

@@ -21,7 +21,7 @@ function planShape(session) {
   const p = session && session.plan;
   const ST = require('./plan').STATUS;
   const steps = p && Array.isArray(p.steps) ? p.steps.filter((s) => s.status !== ST.DROPPED) : [];
-  return { total: steps.length, done: steps.filter((s) => s.status === ST.DONE).length, remaining: steps.filter((s) => s.status !== ST.DONE) };
+  return { total: steps.length, done: steps.filter((s) => s.status === ST.DONE).length, remaining: steps.filter((s) => s.status !== ST.DONE && s.status !== ST.FAILED) };
 }
 
 /** THE USAGE ESTIMATE, or an honest "high" when LAIN cannot compute one. */

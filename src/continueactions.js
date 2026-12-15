@@ -34,7 +34,7 @@ function pendingStep(plan) {
   const { STATUS } = require('./plan');
   const active = plan.steps.find((s) => s.status === STATUS.ACTIVE);
   if (active) return active;
-  return plan.steps.find((s) => s.status !== STATUS.DONE && s.status !== STATUS.DROPPED) || null;
+  return plan.steps.find((s) => s.status !== STATUS.DONE && s.status !== STATUS.FAILED && s.status !== STATUS.DROPPED) || null;
 }
 
 /** THE INSTRUCTION, BUILT FROM WHAT IS ALREADY KNOWN. */

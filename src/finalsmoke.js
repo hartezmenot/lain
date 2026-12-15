@@ -135,9 +135,11 @@ function reopen(plan, failureText) {
   }
   for (const s of plan.steps) if (s.status === 'active' && s !== step) s.status = 'todo';
   step.status = 'active';
+  step.startedAt = new Date().toISOString();
   step.completedAt = null;
+  step.failedAt = null;
   step.reopened = (step.reopened || 0) + 1;
-  if (smoke && smoke.status !== 'todo') smoke.status = 'todo';
+  if (smoke && smoke.status !== 'todo') { smoke.status = 'todo'; smoke.completedAt = null; smoke.failedAt = null; }
   plan.retiredAt = null;
   return `FINAL SMOKE FAILED — reopened step ${step.n} "${String(step.text).slice(0, 80)}" (its change ${step.files.join(', ')} appears in the failure). `
     + 'Other completed steps stand. Repair that step, run its targeted test, then run the final smoke again as the last step.';
@@ -167,8 +169,8 @@ function settleBackground(app, session, r) {
   const plan = session.plan;
   const smokeStep = plan && plan.steps.find((x) => x.origin === ORIGIN && x.status !== 'dropped');
   if (r.ok && current) {
-    const rest = plan ? plan.steps.filter((x) => x !== smokeStep && x.status !== 'done' && x.status !== 'dropped') : [];
-    if (smokeStep && !rest.length) { smokeStep.status = 'done'; smokeStep.completedAt = new Date().toISOString(); smokeStep.note = 'final smoke passed (background)'; }
+    const rest = plan ? plan.steps.filter((x) => x !== smokeStep && x.status !== 'done' && x.status !== 'failed' && x.status !== 'dropped') : [];
+    if (smokeStep && !rest.length) { smokeStep.status = 'done'; smokeStep.completedAt = new Date().toISOString(); smokeStep.failedAt = null; smokeStep.note = 'final smoke passed (background)'; }
     // (the completion screen is gone, S10: the strip reads the state)
     return { passed: true };
   }

@@ -20,12 +20,15 @@ function progressOf(plan) {
   const total = steps.length;
   const completed = steps.filter((s) => s.status === 'done').length;
   const activeIdx = steps.findIndex((s) => s.status === 'active');
-  const current = activeIdx >= 0 ? activeIdx + 1 : Math.min(completed + 1, total);
+  // A FAILED STEP IS NOT THE STEP IN HAND. The place to resume is the first
+  // step still open; only when every step is settled does the count sit at the end.
+  const openIdx = steps.findIndex((s) => s.status === 'active' || s.status === 'todo');
+  const current = activeIdx >= 0 ? activeIdx + 1 : openIdx >= 0 ? openIdx + 1 : total;
   return {
     known: true,
     completed,
     total,
-    current: completed >= total ? total : current,
+    current,
     percent: Math.round((completed / total) * 100),
   };
 }

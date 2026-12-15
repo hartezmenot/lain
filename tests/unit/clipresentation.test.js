@@ -109,7 +109,7 @@ module.exports = async function () {
     const collapsed = box.rows({ ...base, phase: { phase: 'RUNNING_TOOL', tool: 'read_file', target: 'x.js' } });
     const expanded = box.rows({ ...base, activityExpanded: true, phase: { phase: 'RUNNING_TOOL', tool: 'read_file', target: 'x.js' } });
     // ONE ACTIVITY LINE (2026-10-01): the status strip says what is happening; the box takes rows only for what the
-    // line cannot carry — the model's own visible words, agents, and the Ctrl+O detail.
+    // line cannot carry — the live checklist, the model's own visible words, agents, and the Ctrl+O detail.
     assert.strictEqual(collapsed, 0, 'a tool acting is said once, on the activity line — no box');
     assert.ok(expanded > collapsed, 'Ctrl+O still expands it');
     const thinking = box.rows({ ...base, phaseSince: now - 5000, phase: { phase: 'WAITING_MODEL' } }, 99, now);

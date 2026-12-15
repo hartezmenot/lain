@@ -21,6 +21,8 @@ const TOKENS = Object.freeze({
   // Diff
   delFg: '#FF7E88', delBg: '#35171D', delHi: '#4A2028',
   addFg: '#72E6A2', addBg: '#103638', addHi: '#12494A',
+  // THE SAME LINE, REWRITTEN — light cyan-blue on the ordinary ground, never a blue block.
+  rewriteFg: '#7CC7E8',
   ctx: '#BEC5CB', lineNo: '#747D84', separator: '#293035',
 });
 

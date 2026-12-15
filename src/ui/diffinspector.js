@@ -57,13 +57,14 @@ function detailFrame(state, files, index) {
       if (!f) return [{ label: 'That file no longer differs from where it started.', selectable: false }];
       const rows = panes.unified(f.before, f.after, 2000);
       if (!rows.length) return [{ label: '(no line-level diff was captured for this file)', selectable: false }];
-      return rows.map((line) => {
+      const rw = panes.rewrites(rows);
+      return rows.map((line, i) => {
         const mark = line.slice(5, 6);
         return {
           label: line,
           selectable: false,
-          // THE LINE'S OWN SEMANTICS: added green, removed red, context neutral.
-          paint: mark === '+' ? (b) => P.ok(b) : mark === '-' ? (b) => P.bad(b) : (b) => P.plain(b),
+          // THE LINE'S OWN SEMANTICS: added green, removed red, rewritten cyan-blue, context neutral.
+          paint: rw.has(i) ? (b) => P.rewrite(b) : mark === '+' ? (b) => P.ok(b) : mark === '-' ? (b) => P.bad(b) : (b) => P.plain(b),
         };
       });
     },
