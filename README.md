@@ -22,9 +22,10 @@ writes code in a project folder. The lists are empty in these pictures. No accou
 Most coding tools generate text and report success. LAIN is built to prove its work —
 and to keep working with you over months, on either OS, with cloud or local models.
 
-![Animated: you give a task, the agent writes code, real tests must pass, evidence is saved, memory is updated](docs/media/lain-specialties.svg)
-*Animated: follow the dot — task, code, real tests, evidence, memory.
-If a test fails, the dashed loop fixes and re-checks instead of declaring success.*
+![Animated: a user prompt enters the LAIN agent loop, which branches to tools, tests, and memory in the background, looping until tests pass](docs/media/lain-specialties.svg)
+*Animated: follow the dot — your prompt enters the agent loop; tools, tests and
+memory branch off it in the background and results flow back, looping until the
+tests pass. If a test fails, it fixes and re-checks instead of declaring success.*
 
 - **It checks its work.** A task only counts when a real test passes, and the test files are locked so they cannot be edited to fake a pass. Every change is kept as proof.
 - **It remembers.** Sessions, decisions and project memory survive closing LAIN. Long conversations are summarised with the originals still retrievable — not re-read every turn, not lost.
