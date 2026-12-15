@@ -82,12 +82,27 @@ function execution(app, tele) {
   return { chat: { ok: true, how: 'an OpenCode session through opencode serve (side effects denied)' }, agent: { ok: true, how: 'an OpenCode session (build agent) in the project folder, through opencode serve' } };
 }
 
+/** The instance a route names: runtime:opencode:<id>, else null (the machine-wide OpenCode). */
+function instanceOf(pc) {
+  const m = /^runtime:opencode:(.+)$/.exec(String((pc && (pc.instanceId || pc.connectionId)) || ''));
+  return m ? m[1] : (pc && pc.instanceId) || null;
+}
+
+/** An account's own XDG profile, or {} for the machine-wide OpenCode. */
+function envFor(app, instanceId) {
+  if (!instanceId) return {};
+  const h = require('../accountinstances').handle(app, instanceId);
+  if (!h) { const e = new Error('that OpenCode account is no longer connected'); e.status = 409; throw e; }
+  return h.env();
+}
+
 /** THE BRIDGE: one prompt through a real OpenCode session on LAIN's own `opencode serve`. */
-async function* runStream(app, { prompt, model, mode = 'chat', cwd = null, signal = null } = {}) {
+async function* runStream(app, { prompt, model, mode = 'chat', cwd = null, signal = null, instanceId = null } = {}) {
   const bin = binary(app);
   if (!bin) { const e = new Error('OpenCode is not installed'); e.status = 503; throw e; }
   const upstream = String(model || '').replace(/^opencode\//, '');
-  const s = await srv().ensure(bin);
+  const env = envFor(app, instanceId);
+  const s = await srv().ensure(bin, { env, key: instanceId ? `account:${instanceId}` : 'default' });
   let ok = false;
   try {
     for await (const ev of srv().prompt(s, { text: prompt, model: upstream, mode, cwd: cwd || srv().scratchDir(), signal, title: mode === 'chat' ? 'LAIN · BOT' : 'LAIN · Agent', agentShell: Boolean(settings(app).agentShell) })) {
@@ -104,11 +119,11 @@ function remember(app, r) {
 async function* chat(pc, messages, opts = {}) {
   const { system, prompt } = flatten(messages, { max: 24000 });
   const full = system ? `${system.slice(0, 6000)}\n\n---\n\n${prompt}` : prompt;
-  yield* runStream(opts.app || null, { prompt: full, model: pc.model, mode: 'chat', cwd: null, signal: opts.signal });
+  yield* runStream(opts.app || null, { prompt: full, model: pc.model, mode: 'chat', cwd: null, signal: opts.signal, instanceId: instanceOf(pc) });
 }
 
-async function* agent(app, { prompt, model, cwd, signal }) {
-  yield* runStream(app, { prompt, model, mode: 'agent', cwd, signal });
+async function* agent(app, { prompt, model, cwd, signal, instanceId = null }) {
+  yield* runStream(app, { prompt, model, mode: 'agent', cwd, signal, instanceId });
 }
 
 /** OpenCode's own sessions (read through its API; never its storage). */
@@ -130,4 +145,5 @@ module.exports = {
   source: 'OpenCode Runtime', authentication: 'OpenCode keeps its own provider credentials',
   install: { docs: 'https://opencode.ai/docs' },
   binary, discover, telemetry, execution, chat, agent, runStream, entitlement, parseModels, parseAuth, listSessions, readSession, row,
+  instanceOf, envFor,
 };

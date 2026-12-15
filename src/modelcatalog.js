@@ -132,8 +132,8 @@ function sourceAt(source) { const s = read().sources[String(source || '')]; retu
 
 // ---------------------------------------------------------------- discovery --
 
-const FAMILY_OF_DRIVER = Object.freeze({ 'claude-code': 'claude', codex: 'codex', antigravity: 'antigravity' });
-const LABEL = Object.freeze({ claude: 'Claude', codex: 'Codex', antigravity: 'Antigravity' });
+const FAMILY_OF_DRIVER = Object.freeze({ 'claude-code': 'claude', codex: 'codex', antigravity: 'antigravity', opencode: 'opencode' });
+const LABEL = Object.freeze({ claude: 'Claude', codex: 'Codex', antigravity: 'Antigravity', opencode: 'OpenCode' });
 
 /** A FAMILY'S LISTING: the union of what every one of its accounts reported (a disabled account still counts — it is kept), plus Claude Code's default… */
 function observeFamily(app, family) {
@@ -182,7 +182,7 @@ async function refresh(app, { family = null } = {}) {
   const enabled = (instId) => {
     try { const a = require('./fabric/index').families(app).flatMap((f) => f.accounts).find((x) => x.instanceId === instId || x.id === instId); return !a || a.enabled !== false; } catch { return true; }
   };
-  const fams = family ? [family] : ['codex', 'claude', 'antigravity', 'api'];
+  const fams = family ? [family] : ['codex', 'claude', 'antigravity', 'opencode', 'api'];
   // WHAT THIS REFRESH CHANGED: a generation may be recorded on the way (an account's refresh observes its family), so
   // the answer is every source whose generation moved between here and the end.
   const genBefore = Object.fromEntries(Object.entries(read().sources).map(([k, s]) => [k, s.gen || 0]));

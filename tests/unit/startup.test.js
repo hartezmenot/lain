@@ -145,6 +145,6 @@ module.exports = async function () {
     assert.ok(/LAIN_NO_DESKTOP\s*=\s*'1'/.test(code('lain-cli.js')), 'lain-cli sets CLI-only (no IDE) before boot');
     const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'package.json'), 'utf8'));
     assert.strictEqual(pkg.name, 'lain');
-    assert.deepStrictEqual(pkg.bin, { lain: 'bin/lain.js', 'lain-cli': 'bin/lain-cli.js' }, 'lain is the command; lain-cli is the same Core with the IDE split off');
+    assert.deepStrictEqual(pkg.bin, { lain: 'bin/lain.js', 'lain-cli': 'bin/lain-cli.js', 'lain-ide': 'bin/lain-ide.js' }, 'lain is the command; lain-cli splits the IDE off; lain-ide puts the IDE first');
   });
 };

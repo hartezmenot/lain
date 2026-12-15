@@ -11,8 +11,10 @@ const path = require('path');
 const IDLE_MS = 10 * 60 * 1000;
 const CHAT_DENY = ['edit', 'write', 'patch', 'bash', 'webfetch', 'task'];
 
-let exitHooked = false;   // one exit hook: LAIN's server never outlives the process that started it
-let server = null;   // { bin, port, password, child, recordId, startedAt, lastUsed, ready }
+let exitHooked = false;   // one exit hook: LAIN's servers never outlive the process that started it
+let server = null;        // the machine-wide/default server (kept for the existing global runtime route)
+const servers = new Map(); // key -> { bin, port, password, child, recordId, startedAt, lastUsed, ready }
+function keyOf(key) { return String(key || 'default'); }
 
 function freePort() {
   return new Promise((resolve, reject) => { const s = net.createServer(); s.unref(); s.on('error', reject); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => resolve(p)); }); });
@@ -34,15 +36,18 @@ async function call(s, method, p, { body, directory, signal, timeoutMs = 30000 }
   } finally { clearTimeout(t); }
 }
 
-/** START (or reuse) the owned server. Returns the server record or throws with a reason. */
-async function ensure(bin, { spawnFn, startTimeoutMs = 30000 } = {}) {
-  if (server && server.bin === bin && server.child && server.child.exitCode === null) { server.lastUsed = Date.now(); await server.ready; return server; }
-  if (server) stop();
+/** START (or reuse) an owned server. `key` names an account's own XDG profile; the default is the
+ *  machine-wide OpenCode. Returns the server record or throws with a reason. */
+async function ensure(bin, { spawnFn, startTimeoutMs = 30000, env = {}, key = 'default' } = {}) {
+  const k = keyOf(key);
+  const current = servers.get(k) || (k === 'default' ? server : null);
+  if (current && current.bin === bin && current.child && current.child.exitCode === null) { current.lastUsed = Date.now(); await current.ready; return current; }
+  if (current) stop(k);
   const port = await freePort();
   const password = crypto.randomBytes(24).toString('base64url');
   const sh = require('./cliexec').resolveShim(bin);
   const { spawn } = require('child_process');
-  const child = (spawnFn || spawn)(sh.command, [...sh.prefix, 'serve', '--hostname', '127.0.0.1', '--port', String(port)], { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, OPENCODE_SERVER_PASSWORD: password } });
+  const child = (spawnFn || spawn)(sh.command, [...sh.prefix, 'serve', '--hostname', '127.0.0.1', '--port', String(port)], { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, ...env, OPENCODE_SERVER_PASSWORD: password } });
   child.on('error', () => {});
   // The server prints its password; LAIN set it and never needs to read it back.
   if (child.stdout) child.stdout.resume();
@@ -54,8 +59,9 @@ async function ensure(bin, { spawnFn, startTimeoutMs = 30000 } = {}) {
   for (const st of [child.stdout, child.stderr]) if (st && st.unref) st.unref();
   if (!exitHooked) { exitHooked = true; process.once('exit', () => { try { stop(); } catch { /* already gone */ } }); }
   const recordId = require('../runtimeregistry').register(child, { purpose: 'runtime:opencode-server', label: 'opencode serve (LAIN)', command: `${bin} serve --hostname 127.0.0.1 --port ${port}`, policy: { onOwnerExit: 'stop' } });
-  const s = { bin, port, password, child, recordId, startedAt: Date.now(), lastUsed: Date.now() };
-  server = s;
+  const s = { bin, key: k, port, password, child, recordId, startedAt: Date.now(), lastUsed: Date.now() };
+  servers.set(k, s);
+  if (k === 'default') server = s;
   s.ready = (async () => {
     const deadline = Date.now() + startTimeoutMs;
     while (Date.now() < deadline) {
@@ -66,7 +72,7 @@ async function ensure(bin, { spawnFn, startTimeoutMs = 30000 } = {}) {
     }
     throw new Error('opencode serve did not answer in time');
   })();
-  s.ready.catch(() => { if (server === s) stop(); });
+  s.ready.catch(() => { if (servers.get(k) === s) stop(k); });
   scheduleIdle();
   await s.ready;
   return s;
@@ -75,20 +81,34 @@ async function ensure(bin, { spawnFn, startTimeoutMs = 30000 } = {}) {
 let idleTimer = null;
 function scheduleIdle() {
   if (idleTimer) clearInterval(idleTimer);
-  idleTimer = setInterval(() => { if (server && Date.now() - server.lastUsed > IDLE_MS && !server.busy) stop(); }, 60000);
+  idleTimer = setInterval(() => {
+    for (const [k, s] of servers) if (s && Date.now() - s.lastUsed > IDLE_MS && !s.busy) stop(k);
+  }, 60000);
   if (idleTimer.unref) idleTimer.unref();
 }
 
-function stop() {
-  const s = server;
+/** Stop one keyed server, or every one when no key is given. */
+function stop(key = null) {
+  if (key != null) {
+    const k = keyOf(key);
+    const s = servers.get(k);
+    servers.delete(k);
+    if (server === s) server = null;
+    if (!s) return { ok: true, already: true };
+    const r = s.recordId ? require('../runtimeregistry').stop(s.recordId) : { ok: true };
+    if (!r.ok && s.child && s.child.exitCode === null) { try { s.child.kill(); } catch { /* gone */ } }
+    return { ok: true, pid: s.child && s.child.pid };
+  }
+  const all = [...servers.keys()];
+  const out = all.map((k) => stop(k));
   server = null;
   if (idleTimer) { clearInterval(idleTimer); idleTimer = null; }
-  if (!s) return { ok: true, already: true };
-  const r = s.recordId ? require('../runtimeregistry').stop(s.recordId) : { ok: true };
-  if (!r.ok && s.child && s.child.exitCode === null) { try { s.child.kill(); } catch { /* gone */ } }
-  return { ok: true, pid: s.child && s.child.pid };
+  return { ok: true, stopped: out.length, pids: out.map((x) => x.pid).filter(Boolean) };
 }
-function status() { return server ? { running: server.child && server.child.exitCode === null, port: server.port, pid: server.child && server.child.pid, startedAt: server.startedAt, lastUsed: server.lastUsed } : { running: false }; }
+function status(key = null) {
+  const s = key != null ? servers.get(keyOf(key)) : server;
+  return s ? { running: s.child && s.child.exitCode === null, port: s.port, pid: s.child && s.child.pid, startedAt: s.startedAt, lastUsed: s.lastUsed, key: s.key } : { running: false };
+}
 
 /** The models OpenCode serves, as it lists them (retries while the server is still loading providers).
  *  The first non-empty answer can be OpenCode's raw catalog before its configured/authenticated providers
@@ -211,4 +231,4 @@ function scratchDir() {
   return scratch;
 }
 
-module.exports = { ensure, stop, status, call, models, sessions, messages, prompt, scratchDir, CHAT_DENY, _server: () => server };
+module.exports = { ensure, stop, status, call, models, sessions, messages, prompt, scratchDir, CHAT_DENY, _server: () => server, _servers: () => servers };

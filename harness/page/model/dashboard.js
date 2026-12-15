@@ -814,7 +814,7 @@ function client() {
     ['claude', 'Claude', 'Claude subscription or an Anthropic API key', 'OAuth · API'],
     ['antigravity', 'Antigravity', 'Google sign-in through Antigravity', 'OAuth'],
     ['zai', 'Z.ai', 'LAIN integrates Z.ai through its API', 'API'],
-    ['opencode', 'OpenCode', 'OpenCode keeps its own sign-in', 'Runtime'],
+    ['opencode', 'OpenCode', 'OpenCode Go / Zen, through OpenCode’s own sign-in', 'OAuth'],
   ];
   /**
    * HOW EACH PROVIDER CONNECTS IN LAIN (2026-09-30): both ways (a chooser — they are different sources with
@@ -825,6 +825,7 @@ function client() {
     codex: { oauth: 'Your ChatGPT subscription, through Codex’s own sign-in in your browser. Its 5-hour and weekly windows are the subscription’s.', api: ['openai', 'An OpenAI API key — billed per token by OpenAI. Its limits are the API’s, never the subscription’s.'] },
     claude: { oauth: 'Your Claude subscription (Pro or Max), signed in through Claude’s own flow in a private profile.', api: ['anthropic', 'An Anthropic API key — billed per token by Anthropic. Its limits are the API’s, never the subscription’s.'] },
     antigravity: { oauth: 'Google sign-in through Antigravity’s own server.' },
+    opencode: { oauth: 'Your OpenCode account (Go or Zen), signed in through OpenCode’s own device flow in a private profile. LAIN never sees the password or the tokens.' },
     zai: { api: ['zai', 'LAIN integrates Z.ai through its API.'] },
   };
   /** OAuth or API key? A small dialog of two choices; resolves 'oauth', 'api' or null. */
@@ -874,7 +875,6 @@ function client() {
   }
   /** "+ Account" / "Add account": every provider is the same action; the provider-specific part is inside the flow. */
   async function connect(fid) {
-    if (fid === 'opencode') return L.dialog({ title: 'OpenCode', text: 'OpenCode keeps its own sign-in (opencode auth login) and serves its models inside OpenCode. Sign in there, then Refresh here.', ok: 'OK', cancel: null });
     // WHICH WAY: API-only providers go straight to the key (Z.ai is an API in LAIN — never a ZCode sign-in);
     // providers with both ask; OAuth-only ones go straight to their sign-in.
     var m = METHODS[fid] || { oauth: '' };
@@ -909,7 +909,7 @@ function client() {
       if (!s2) return;
       var was = D.auth && D.auth.state;
       D.auth = s2;
-      if (s2.url && !D.opened[s2.id] && (fid === 'codex' || fid === 'antigravity') && L.openExternal) { D.opened[s2.id] = true; L.openExternal(s2.url); }
+      if (s2.url && !D.opened[s2.id] && (fid === 'codex' || fid === 'antigravity' || fid === 'opencode') && L.openExternal) { D.opened[s2.id] = true; L.openExternal(s2.url); }
       if (!s2.active) {
         clearInterval(D.authTimer);
         if (s2.state === 'CONNECTED') { L.toast((LABEL[fid] || fid) + ' account connected.'); await load(true); L.poll(); D.auth = null; go('accts'); return; }
