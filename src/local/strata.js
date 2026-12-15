@@ -71,6 +71,23 @@ async function refresh(app, { fetchFn = fetch } = {}) {
   const list = models.body && Array.isArray(models.body.data) ? models.body.data : [];
   out.models = list.slice(0, 200).map(mapModel);
   out.loaded = out.models.map((m) => ({ name: m.name, modelId: m.id }));
+  // CALIBRATION STATE (local/calibrate.js): RustingStrata's native API on the same
+  // origin reports whether the loaded model is calibrated on this machine. Other
+  // Strata servers 404 it — calibrated stays null (unknown), never guessed.
+  out.calibrated = null;
+  out.calibrationModel = null;
+  try {
+    const origin = ep.url.replace(/\/v1\/?$/, '');
+    const r = await fetchFn(`${origin}/api/models`, { signal: AbortSignal.timeout(2500) });
+    if (r.ok) {
+      const body = await r.json();
+      if (body && body.options && typeof body.options.calibrated === 'boolean') {
+        out.calibrated = body.options.calibrated;
+        const loaded = ((body.models) || []).find((m) => m && m.loaded);
+        out.calibrationModel = (loaded && loaded.id) || null;
+      }
+    }
+  } catch { /* unknown state */ }
   writeCache(out);
   return out;
 }

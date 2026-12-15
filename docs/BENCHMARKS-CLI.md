@@ -183,6 +183,15 @@ Notes:
   model load while the re-run hit an already-warm server. The other four rows
   are unchanged from the original run; per-task prompt tokens remain the
   robust comparison (LAIN 18,893 → 15,139 average).
+- **Since that re-run (same lean-lane pass):** compaction now summarises in the
+  background and applies at the next turn boundary (`src/compactor.js`) — a turn
+  never waits on a summary, and on a single-request local server the summarise
+  call never preempts coding work; forced/critical compaction stays synchronous.
+  The status row names the prefill while a long local prompt is being read
+  (`Reading prompt · ~12k tok`, `src/ui/liverow.js`). And `lain calibrate`
+  (`src/local/calibrate.js`) runs the RustingStrata engine's own one-time
+  tuner for the loaded model; `lain --doctor` reports whether the model is
+  calibrated on this machine.
 - **Verifier correction (this run):** the `code` task initially reported 4/5
   FAIL — a verifier bug, not model failures. Four CLIs exported the function
   directly (`module.exports = fibonacci`); the checker only accepted the named

@@ -20,6 +20,13 @@ function modelRow(phase, now, steerQueued, actor) {
   const latest = Math.max(live.lastToolAt || 0, live.lastTextAt || 0, live.lastReasoningAt || 0);
   let word = `Waiting for ${model}`;
   let what = '';
+  // PREFILL: nothing has arrived yet, so the server is reading the prompt (on a
+  // local model this is most of the wait for a long context). Name it, with the
+  // size of the read — only when the prompt is big enough to take noticeable time.
+  if (!live.lastDataAt && live.promptTokens >= 2000) {
+    word = 'Reading prompt';
+    what = `~${require('./activityline').tok(live.promptTokens)} tok`;
+  }
   if (live.lastDataAt && live.tool && latest === live.lastToolAt) { word = 'Writing'; what = `${live.tool.name || 'a tool'} call · ${progress.size(live.tool.bytes)}`; }
   else if (live.lastDataAt && latest && latest === live.lastTextAt) word = 'Writing';
   else if (live.lastDataAt && latest && latest === live.lastReasoningAt) word = 'Thinking';
