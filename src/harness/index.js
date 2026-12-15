@@ -199,6 +199,16 @@ class Harness {
       if (remote) remoteWhy = 'the supervisor binary is present';
     } catch { /* keep the honest default */ }
     opt('Optional', 'supervisor binary', remote, remoteWhy);
+    // LOCAL-MODEL CALIBRATION (local/calibrate.js): the cached Strata refresh carries
+    // the engine's own verdict. Cache-only — a doctor must not create or probe anew.
+    try {
+      const strata = require('../local/strata').cached();
+      if (strata && strata.running) {
+        if (strata.calibrated === true) opt('Local models', 'engine calibration', true, `calibrated on this machine${strata.calibrationModel ? ` for ${require('path').basename(String(strata.calibrationModel).replace(/-0*1-of-.*$/, ''))}` : ''}`);
+        else if (strata.calibrated === false) opt('Local models', 'engine calibration', false, 'not calibrated — generic defaults run slower; tune once with `lain calibrate`');
+        else opt('Local models', 'engine calibration', false, 'this server does not report calibration state');
+      }
+    } catch { /* no local server probed yet — no row */ }
     let remoteStatus = null;
     try { remoteStatus = await require('../remotecontrol').status(); } catch { /* no runtime answered */ }
     opt('Remote', 'remote control', Boolean(remoteStatus && remoteStatus.available),
