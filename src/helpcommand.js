@@ -6,10 +6,14 @@
 const NL = String.fromCharCode(10);
 
 const KEYS = [
-  ['Shift+Enter, Alt+Enter', 'new line in the prompt — if your terminal reports it'],
+  ['Shift+Enter, Alt+Enter', 'new line in the prompt'],
   ['Ctrl+J', 'new line in the prompt — works in every terminal'],
   ['Enter', 'send the prompt'],
   ['↑ ↓', 'move within a multi-line prompt, then through history'],
+  ['Ctrl+← / Ctrl+→', 'move by word inside the prompt'],
+  ['Ctrl+U / Ctrl+K', 'delete to the start / end of the current line'],
+  ['Ctrl+A, Delete, Ctrl+W', 'select all; delete forward; delete the previous word'],
+  ['Ctrl+Z / Ctrl+Y', 'undo / redo the prompt line'],
   ['PgUp/PgDn, Home/End', 'scroll the conversation'],
   ['Ctrl+PgDn', 'jump straight to the newest output, and keep following it'],
   ['Alt+↑ Alt+↓', 'jump to the previous or next thing YOU said'],
