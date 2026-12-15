@@ -5,7 +5,7 @@
 const { newRecord } = require('./turnrecord');
 const turnclose = require('./turnclose');
 
-const AGENT_RUNTIMES = Object.freeze({ 'claude-code': () => require('./drivers/claudecode'), opencode: () => require('./drivers/opencoderun') });
+const AGENT_RUNTIMES = Object.freeze({ 'claude-code': () => require('./drivers/claudecode'), opencode: () => require('./drivers/opencoderun'), codex: () => require('./drivers/codexexec') });
 
 /** The Coding selection, when it is a runtime model that does agent work. */
 function target(app) {
