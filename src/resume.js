@@ -91,18 +91,36 @@ async function runCommand(app, { args, rest } = {}, { C } = {}) {
   }
 
   // THE RESUME SHELF (ui/shelf.js): recent sessions as choices, one action.
+  // LIVE SEARCH: typing in the input filters the shelf as you type — the same
+  // ui.setModelFilter hook the model picker uses (menus.js feeds it input text).
+  // It searches the rows already loaded for this scope (sessionIndex.search over
+  // objective/project/last messages/id/state); clearing the text restores them.
   const { shelf } = require('./ui/shelf');
   const clip = (s, n) => { const t = String(s || '').replace(/\s+/g, ' '); return t.length > n ? `${t.slice(0, n - 1)}…` : t; };
   let cursor = 0;
+  let liveQuery = '';
+  const build = (rows) => shelf({
+    title: liveQuery ? `Resume session · matching "${liveQuery}"` : scoped ? `Resume session · matching "${scoped}"` : scopeAll ? 'Resume session · all folders' : 'Resume session',
+    context: rows.length ? [] : [`No sessions match "${liveQuery}"`],
+    choices: rows.map((s) => ({ label: `${clip(s.project, 18)} · ${clip(sessionIndex.headline(s), 44)}`, value: s.id, detail: `${s.when && s.when.text} · ${clip(s.cwd, 38)}` })),
+    cursor,
+    actions: [{ label: 'Continue', value: 'continue' }, { label: 'Details', value: 'details' }],
+    toggleAll: true,
+    searchable: true,
+    footer: (scopeAll ? 'Ctrl+A this folder' : 'Ctrl+A all folders') + ' · type to search · ↑↓ choose · ←→ action · Enter · Esc close',
+  });
+  const setLiveFilter = (fn) => { if (typeof app.ui.setModelFilter === 'function') app.ui.setModelFilter(fn); };
   for (;;) {
-    const picked = await app.ui.ask(shelf({
-      title: query ? `Resume session · matching "${query}"` : scopeAll ? 'Resume session · all folders' : 'Resume session',
-      choices: list.map((s) => ({ label: `${clip(s.project, 18)} · ${clip(sessionIndex.headline(s), 44)}`, value: s.id, detail: `${s.when && s.when.text} · ${clip(s.cwd, 38)}` })),
-      cursor,
-      actions: [{ label: 'Continue', value: 'continue' }, { label: 'Details', value: 'details' }],
-      toggleAll: true,
-      footer: scopeAll ? 'Ctrl+A this folder · ↑↓ choose · ←→ action · Enter · Esc close' : 'Ctrl+A all folders · ↑↓ choose · ←→ action · Enter · Esc close',
-    }));
+    setLiveFilter((text) => {
+      if (app.ui.panel.stack.length !== 1) return;   // not inside a drill-down (Details)
+      liveQuery = String(text || '').trim();
+      cursor = 0;
+      app.ui.panel.replace(build(sessionIndex.search(all, liveQuery)));
+      app.ui.refresh();
+    });
+    const picked = await app.ui.ask(build(list));
+    setLiveFilter(null);
+    liveQuery = '';
     if (app.input) app.input.setLine('');
     if (picked && picked.action === '__toggle_all') {
       const keepId = picked.choice;
