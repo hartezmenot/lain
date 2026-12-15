@@ -41,11 +41,18 @@ function render(messages) {
   return text.length > TRANSCRIPT_CAP ? `…\n${text.slice(-TRANSCRIPT_CAP)}` : text;
 }
 
-/** Should this request compact first? */
+/** Should this request compact first? The trigger share applies to the USABLE window
+ *  (ctx minus output and system reserves, as session.budgetChars measures it) at the
+ *  session estimator (CHARS_PER_TOKEN), so summarising fires before elision and inside
+ *  the model's real context — for a 32k local model the old chars/4-vs-full-window math
+ *  overshot the window entirely (autocompact calibration). */
 function due(session, pc, cfg) {
-  const window = Number(pc && pc.ctx) || 128000;
+  const ctx = Number(pc && pc.ctx) || 128000;
+  const out = Number(pc && pc.maxTokens) || 4096;
+  const usable = Math.max(4000, ctx - out - 4000);
   const at = require('./profile').compactAt(cfg && cfg.executionProfile, pc && pc.lainEffort);   // LAIN effort Low compacts earlier, Max later
-  return tokensOf(session.contextChars()) >= window * at;
+  const perToken = Number(require('./session').CHARS_PER_TOKEN) || 3.6;
+  return (session.contextChars() / perToken) >= usable * at;
 }
 
 /** Compact now (force) or when due. */
@@ -59,9 +66,16 @@ async function maybe(session, cfg, { force = false, signal = null } = {}) {
   const cheap = { ...cfg, model: (cfg && cfg.compactModel) || cfg.model, effort: cfg && cfg.compactModel ? cfg.effort : 'low' };
   const cpc = provider.resolve(cheap);
   if (!cpc.protocol) return null;
+  // The summariser's own window bounds the transcript: render()'s fixed 240k-char cap can
+  // exceed a local model's context outright, so cap by the compacting route's usable window
+  // (keeping the newest chars, as render's own tail-slice does) in addition to that ceiling.
+  const perToken = Number(require('./session').CHARS_PER_TOKEN) || 3.6;
+  const capChars = Math.max(8000, Math.floor(((Number(cpc.ctx) || 128000) - 6000) * perToken));
+  const transcript = render(head);
+  const capped = transcript.length > capChars ? transcript.slice(-capChars) : transcript;
   let summary = '';
   try {
-    for await (const ev of provider.chat(cpc, [{ role: 'system', content: PROMPT }, { role: 'user', content: render(head) }], { tools: [], signal, trace: { turn: null, step: null, reason: 'compaction' } })) {
+    for await (const ev of provider.chat(cpc, [{ role: 'system', content: PROMPT }, { role: 'user', content: capped }], { tools: [], signal, trace: { turn: null, step: null, reason: 'compaction' } })) {
       if (ev && ev.type === 'text') summary += ev.chunk || '';
     }
   } catch { return null; }

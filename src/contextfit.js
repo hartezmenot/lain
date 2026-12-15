@@ -34,12 +34,18 @@ function fit(session, pc, { systemPrompt = '', live = '', cfg = {}, surface = 'C
   const authority = session.contextAuthority;
   if (!authority) throw new Error('session has no context authority');
 
-  // PASS ONE: both budgets, before the array is built  THE BUDGET, NOT THE CEILING
-  const firstDecision = { result: null };   // compaction is compactor.js (S8), before the fit
-  const first = firstDecision.result || {
+  // PASS ONE: deterministic elision/fold (contextauthority -> session.compact) before the
+  // array is built. Edge-triggered: a no-op under budget, so calling it on every send is
+  // safe. Summarise-compaction (compactor.js, S8) runs before the fit in turn.js; this is
+  // the other half, previously stubbed out here so elision never engaged per-step.
+  let first = {
     compacted: false, before: session.contextChars(), after: session.contextChars(),
     elided: 0, folded: 0, beforeMessages: session.messages.length, afterMessages: session.messages.length,
   };
+  try {
+    const r = authority.compact(pc, cfg);
+    if (r && r.result) first = r.result;
+  } catch { /* authority unavailable: pass through uncompacted */ }
   if (first.compacted) {
     compactions += 1;
     // WHAT IT DID, then WHAT SURVIVED — the second is the question a person actually has when their context is rewritten mid-task.
