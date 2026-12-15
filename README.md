@@ -17,16 +17,22 @@ Home searches projects, files and models. The IDE keeps files on the left, code 
 the agent on the right and a terminal at the bottom. Chat talks and plans; the Coding Agent
 writes code in a project folder. The lists are empty in these pictures. No account is connected.*
 
-## What makes LAIN different
+## Why LAIN is better than the others
 
-![What makes LAIN different: evidence, memory, one Core, every model, long context, both systems](docs/media/lain-specialties.svg)
+Most coding tools generate text and report success. LAIN is built to prove its work —
+and to keep working with you over months, on either OS, with cloud or local models.
 
-- **Evidence, not promises** — a task passes only when a real test passes. Every change is kept as proof.
-- **Remembers your work** — sessions and decisions live in `~/.lain`. Close LAIN, come back later.
-- **One LAIN, not two** — a second launch finds the running one and opens there, instead of starting a duplicate.
-- **Every model, one list** — Codex, Claude, Antigravity, OpenCode and local models (Strata). Keys stay in the secret store.
-- **Long context, kept usable** — long chats are summarised, bulky tool results are stubbed, and the originals stay retrievable by id.
-- **Equal on both systems** — a native IDE on Windows and on Linux, split downloads per platform, and computer control that asks permission first.
+![Animated: you give a task, the agent writes code, real tests must pass, evidence is saved, memory is updated](docs/media/lain-specialties.svg)
+*Animated: follow the dot — task, code, real tests, evidence, memory.
+If a test fails, the dashed loop fixes and re-checks instead of declaring success.*
+
+- **It checks its work.** A task only counts when a real test passes, and the test files are locked so they cannot be edited to fake a pass. Every change is kept as proof.
+- **It remembers.** Sessions, decisions and project memory survive closing LAIN. Long conversations are summarised with the originals still retrievable — not re-read every turn, not lost.
+- **Every model, one list — including yours.** Codex, Claude, Antigravity, OpenCode and a local model (Strata) on this PC, each signed in privately; keys never enter chat. No cloud bill is required for local models.
+- **An IDE and a terminal, one brain.** A native window on Windows and on Linux (split downloads per platform) plus `lain-cli`, sharing the same sessions.
+- **It can use your computer — with permission.** Screen, mouse, keyboard and clipboard for this session only, kill switch included, every step recorded. Other tools offer no computer control, or no permission system at all.
+- **Only one LAIN runs at a time.** A second launch finds the first and opens there — never a duplicate fighting over your files.
+- **Honest about cost.** In the benchmark below it ranks second of five on cost and speed on the same local model — and publishes the method and numbers instead of marketing claims. Pi is leaner today; LAIN trades a little overhead for verification, memory and safety.
 
 ## Benchmark
 
