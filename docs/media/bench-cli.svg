@@ -46,9 +46,9 @@
   <text class="tip" x="200.0" y="198.0" text-anchor="middle" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#6e5494">pi: 100% pass · 6,303 tok/task · 6,303 tok/pass · 18s/pass</text>
   </g>
   <g class="pt">
-  <circle cx="432.1" cy="132.0" r="10" fill="#1f7a6d" stroke="#ffffff" stroke-width="2"/>
-  <text class="lab" x="448.1" y="114.0" text-anchor="start" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="15" fill="#1f2328">lain 100% · 15,384</text>
-  <text class="tip" x="432.1" y="198.0" text-anchor="middle" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#1f7a6d">lain: 100% pass · 15,384 tok/task · 15,384 tok/pass · 10s/pass</text>
+  <circle cx="463.7" cy="132.0" r="10" fill="#1f7a6d" stroke="#ffffff" stroke-width="2"/>
+  <text class="lab" x="479.7" y="114.0" text-anchor="start" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="15" fill="#1f2328">lain 100% · 17,053</text>
+  <text class="tip" x="463.7" y="198.0" text-anchor="middle" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#1f7a6d">lain: 100% pass · 17,053 tok/task · 17,053 tok/pass · 11s/pass</text>
   </g>
   <g class="pt">
   <circle cx="668.9" cy="132.0" r="10" fill="#8a3324" stroke="#ffffff" stroke-width="2"/>

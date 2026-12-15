@@ -85,6 +85,49 @@ async function summarise(cfg, head, { signal = null } = {}) {
   return summary || null;
 }
 
+/** EVIDENCE SYNC for the dropped head — the summarise path's missing half.
+ *  Deterministic elision (session.compact) preserves each stubbed original
+ *  (rememberToolResult) and retracts its claim (_forgetElided → evidence.elide +
+ *  readcoverage.noteElided), so a later whole-file re-read is NARROWED instead of
+ *  repeated whole. Summarising dropped the same bodies with no sync: claims stayed
+ *  standing on text no longer in context, and re-reads repeated in full. Do the
+ *  same two things here, for exactly the messages being dropped. */
+function syncDropped(session, dropped) {
+  try {
+    const toolFor = new Map();
+    for (const m of dropped) {
+      for (const tc of (m && m.tool_calls) || []) {
+        if (tc && tc.id) toolFor.set(String(tc.id), tc);
+      }
+    }
+    const { rememberToolResult } = require('./session');
+    for (const m of dropped) {
+      if (!m || m.role !== 'tool') continue;
+      const tc = toolFor.get(String(m.tool_call_id));
+      if (!tc) continue;
+      rememberToolResult(session, {
+        id: m.tool_call_id || tc.id, tool: tc.name, arguments: tc.arguments,
+        content: String(m.content || ''), origChars: m.origChars || String(m.content || '').length,
+      });
+      if (typeof session._forgetElided === 'function') session._forgetElided(tc);
+    }
+  } catch { /* the sync is best-effort; the splice below is the contract */ }
+}
+
+/** Replace everything before `tailHead` with [summary + tailHead, ...rest]. */
+function spliceSummary(session, tailHead, summary, model) {
+  const idx = session.messages.indexOf(tailHead);
+  if (idx < 0) return null;
+  syncDropped(session, session.messages.slice(0, idx));
+  const before = session.contextChars();
+  const first = { ...session.messages[idx], content: `<summary of the earlier conversation>\n${summary}\n</summary>\n\n${String(session.messages[idx].content || '')}` };
+  session.messages = [first, ...session.messages.slice(idx + 1)];
+  const after = session.contextChars();
+  (session.compactions = session.compactions || []).push({ at: new Date().toISOString(), before, after, model: model || null });
+  try { session.save(); } catch { /* the next save takes it */ }
+  return { before, after, model: model || null };
+}
+
 /** Splice a finished background summary in. Safe only at a turn boundary (no send in
  *  flight): the snapshot's tail-head object must still be in the live list — appends
  *  during the turn keep it there by reference; a reload/replace drops the pending. */
@@ -92,15 +135,7 @@ function applyPending(session) {
   const p = session._pendingCompaction;
   if (!p || !p.ready || !p.summary) return null;
   session._pendingCompaction = null;
-  const idx = session.messages.indexOf(p.tailHead);
-  if (idx < 0) return null;   // history was replaced under us — drop it; the next due pass re-summarises
-  const before = session.contextChars();
-  const first = { ...session.messages[idx], content: `<summary of the earlier conversation>\n${p.summary}\n</summary>\n\n${String(session.messages[idx].content || '')}` };
-  session.messages = [first, ...session.messages.slice(idx + 1)];
-  const after = session.contextChars();
-  (session.compactions = session.compactions || []).push({ at: new Date().toISOString(), before, after, model: p.model || null });
-  try { session.save(); } catch { /* the next save takes it */ }
-  return { before, after, model: p.model || null };
+  return spliceSummary(session, p.tailHead, p.summary, p.model);
 }
 
 /** Compact now (force) or when due.
@@ -149,17 +184,9 @@ async function maybe(session, cfg, { force = false, signal = null } = {}) {
     return null;
   }
 
-  const before = session.contextChars();
   const summary = await summarise(cfg, head, { signal });
   if (!summary) return null;
-  const idx = session.messages.indexOf(tailHead);
-  if (idx < 0) return null;
-  const first = { ...session.messages[idx], content: `<summary of the earlier conversation>\n${summary}\n</summary>\n\n${String(session.messages[idx].content || '')}` };
-  session.messages = [first, ...session.messages.slice(idx + 1)];
-  const after = session.contextChars();
-  (session.compactions = session.compactions || []).push({ at: new Date().toISOString(), before, after, model: ((cfg && cfg.compactModel) || cfg.model) || null });
-  try { session.save(); } catch { /* the next save takes it */ }
-  return { before, after, model: ((cfg && cfg.compactModel) || cfg.model) || null };
+  return spliceSummary(session, tailHead, summary, ((cfg && cfg.compactModel) || cfg.model) || null);
 }
 
 /** `Compacted · 142k → 18k` */

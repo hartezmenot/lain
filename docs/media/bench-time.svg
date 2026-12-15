@@ -7,8 +7,8 @@
     .bar:hover { opacity: .75; }
   </style>
   <text x="196" y="148" text-anchor="end" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16" fill="#1f2328">01 lain</text>
-  <rect class="bar" x="210" y="118" width="68.6" height="34" rx="6" fill="#1f7a6d"><title>lain: 10s</title></rect>
-  <text x="290.6" y="142" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16" font-weight="700" fill="#1f2328">10s</text>
+  <rect class="bar" x="210" y="118" width="74.7" height="34" rx="6" fill="#1f7a6d"><title>lain: 11s</title></rect>
+  <text x="296.7" y="142" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16" font-weight="700" fill="#1f2328">11s</text>
   <text x="196" y="206" text-anchor="end" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16" fill="#1f2328">02 pi</text>
   <rect class="bar" x="210" y="176" width="116.2" height="34" rx="6" fill="#6e5494"><title>pi: 18s</title></rect>
   <text x="338.2" y="200" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16" font-weight="700" fill="#1f2328">18s</text>
