@@ -191,6 +191,10 @@ function liveState(s = {}, now = Date.now()) {
   if (pendingCompletion) {
     return { actor: 'LAIN', word: 'VERIFYING', detail: String(pendingCompletion), colour: 'warn' };
   }
+  // A TURN STARTED BUT HAS NOT ANNOUNCED A PHASE YET — never show the previous turn's DONE.
+  if (s.busy) {
+    return { actor: 'LAIN', word: 'WORKING', detail: 'starting…', colour: 'info', spin: true };
+  }
   if (lastTurn) {
     const bits = [];
     if (lastTurn.filesChanged) bits.push(`${lastTurn.filesChanged} file${lastTurn.filesChanged === 1 ? '' : 's'} changed`);

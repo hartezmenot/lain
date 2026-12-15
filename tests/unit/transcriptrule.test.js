@@ -286,7 +286,7 @@ module.exports = async function () {
 
   // ------------------------------------------------------- the turn anchor --
 
-  await test('ANCHOR: it appears only when the message is off screen', () => {
+  await test('ANCHOR: it names the prompt you scrolled past, not always the newest', () => {
     const anchors = require('../../src/ui/anchors');
     const lines = ['a', 'b', 'c', 'd', 'e', 'f'];
     Object.defineProperty(lines, 'userAt', {
@@ -294,11 +294,21 @@ module.exports = async function () {
     });
     // Window [3,6): the newest message at row 4 is visible.
     assert.strictEqual(anchors.scrollAnchor(lines, 3, 3), null, 'nothing to anchor to');
-    // Window [0,3): it has fallen off the bottom.
-    const a = anchors.scrollAnchor(lines, 0, 3);
+    // Window [0,3): the oldest message is visible, so it needs no anchor.
+    assert.strictEqual(anchors.scrollAnchor(lines, 0, 3), null, 'the oldest is on screen');
+    // Window [1,4): the newest has fallen off the bottom, and the oldest is
+    // scrolled past above the viewport — it names the one you scrolled past.
+    const a = anchors.scrollAnchor(lines, 1, 3);
     assert.ok(a, 'the anchor appears');
-    assert.strictEqual(a.row, 4, 'and names the row the feed recorded');
-    assert.strictEqual(a.label, 'USER · fix the continuation bug');
+    assert.strictEqual(a.row, 0, 'and names the row the feed recorded');
+    assert.strictEqual(a.label, 'USER · the first thing');
+    // With only one message and nothing above the viewport, the newest below
+    // is still the fallback.
+    const one = ['a', 'b', 'c', 'd', 'e', 'f'];
+    Object.defineProperty(one, 'userAt', { value: { 4: 'fix the continuation bug' }, enumerable: false });
+    const b = anchors.scrollAnchor(one, 0, 3);
+    assert.ok(b, 'the newest is still reachable');
+    assert.strictEqual(b.row, 4);
   });
 
   await test('ANCHOR: a long prompt is shortened in the anchor ONLY', () => {
@@ -331,11 +341,15 @@ module.exports = async function () {
       // AT THE BOTTOM the message is on screen, so there is no anchor.
       assert.strictEqual(s.rowMap.anchorRow, 0, 'no anchor while the message is visible');
 
-      s.workspaceScroll = 0;
+      // Scroll just past the FIRST user prompt: the anchor should name that
+      // older prompt, not stay on the newest one.
+      const promptRows = require('../../src/ui/anchors').rowsIn(s.lastFeedLines);
+      s.workspaceScroll = promptRows[0] + 1;
       s.stickToBottom = false;
       s.draw();
       assert.ok(s.rowMap.anchorRow > 0, 'scrolled away, the anchor is drawn');
       assert.ok(s.rowMap.anchorTarget >= 0, 'and knows which row it means');
+      assert.strictEqual(s.rowMap.anchorTarget, promptRows[0], 'it names the prompt you scrolled past');
       // AND IT IS NOT A SECOND PANEL: the anchor rides the header's rule, which
       // is row 2. Read before the click, because the click is what takes it away.
       assert.strictEqual(s.rowMap.anchorRow, 2, 'one row, shared with the rule');
@@ -343,7 +357,7 @@ module.exports = async function () {
       const ui = { enabled: true, screen: s, panel: { visible: false }, refresh() {}, app: { input: null } };
       const target = s.rowMap.anchorTarget;
       assert.strictEqual(mouse.handleMouse(ui, { kind: 'press', x: 8, y: s.rowMap.anchorRow }), true);
-      assert.ok(target >= s.workspaceScroll, 'the message is now in view');
+      assert.strictEqual(s.workspaceScroll, target, 'the message is now in view');
       // AND THE ANCHOR STANDS DOWN, because there is nothing left to reach.
       assert.strictEqual(s.rowMap.anchorRow, 0, 'it does not compete with the message itself');
     } finally { s.leave(); }

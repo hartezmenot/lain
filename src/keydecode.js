@@ -62,21 +62,77 @@ const NAMED = Object.freeze({
   '\x1b[3;2~': 'clipboard-cut',
 });
 
+/** Arrow/Home/End/F1-F4 CSI final bytes. */
+const CSI_FUNCTIONAL = Object.freeze({
+  A: 'up', B: 'down', C: 'right', D: 'left', H: 'home', F: 'end',
+  P: 'f1', Q: 'f2', R: 'f3', S: 'f4',
+});
+
+/** Tilde-style functional key numbers. */
+const TILDE_FUNCTIONAL = Object.freeze({
+  1: 'home', 2: 'insert', 3: 'delete', 4: 'end', 5: 'pageup', 6: 'pagedown', 7: 'home', 8: 'end',
+  11: 'f1', 12: 'f2', 13: 'f3', 14: 'f4', 15: 'f5', 17: 'f6', 18: 'f7', 19: 'f8',
+  20: 'f9', 21: 'f10', 23: 'f11', 24: 'f12',
+});
+
+/** Kitty's private-use functional-key codepoints in CSI-u form. */
+const PUA_FUNCTIONAL = Object.freeze({
+  57348: 'insert', 57349: 'delete', 57350: 'left', 57351: 'right',
+  57352: 'up', 57353: 'down', 57354: 'pageup', 57355: 'pagedown',
+  57356: 'home', 57357: 'end',
+  57364: 'f1', 57365: 'f2', 57366: 'f3', 57367: 'f4', 57368: 'f5',
+  57369: 'f6', 57370: 'f7', 57371: 'f8', 57372: 'f9', 57373: 'f10',
+  57374: 'f11', 57375: 'f12',
+});
+
 /** True while the buffer could still become a longer sequence. */
-const PARTIAL = /^\x1b(?:\[<?[0-9;:]*)?$/;
+const PARTIAL = /^\x1b(?:O[0-9;]*|\[<?[0-9;:]*)?$/;
+
+/** The live modifier bits. Ghostty and some Linux terminals include Caps Lock (64)
+ *  and Num Lock (128) in the report; those are locks, not deliberate modifiers. */
+function liveBits(modParam) {
+  const bits = Math.max(1, Number(modParam) || 1) - 1;
+  return bits & 0x3F;
+}
+
+/** A functional key's name with the live modifiers applied. */
+function withModifiers(base, bits) {
+  if (!bits) return base;
+  const shift = (bits & 1) !== 0;
+  const alt = (bits & 2) !== 0;
+  const ctrl = (bits & 4) !== 0;
+  if (base === 'left' || base === 'right') {
+    if (ctrl && shift && !alt) return `shift-word-${base}`;
+    if (ctrl && !shift && !alt) return `word-${base}`;
+  }
+  if (base === 'up' || base === 'down') {
+    if (alt && !ctrl && !shift) return `alt-${base}`;
+    if (shift && !ctrl && !alt) return `shift-${base}`;
+  }
+  if (base === 'home' || base === 'end') {
+    if (shift && !ctrl && !alt) return `shift-${base}`;
+    if (ctrl && !shift && !alt) return `ctrl-${base}`;
+  }
+  const parts = [];
+  if (ctrl) parts.push('ctrl');
+  if (alt) parts.push('alt');
+  if (shift) parts.push('shift');
+  return `${parts.join('-')}-${base}`;
+}
 
 /** One CSI-u / modifyOtherKeys key report. */
 function decodeKeyCode(code, modParam, event) {
-  const mod = Math.max(1, Number(modParam) || 1) - 1;
-  const shift = (mod & 1) !== 0; const alt = (mod & 2) !== 0; const ctrl = (mod & 4) !== 0;
+  const bits = liveBits(modParam);
+  const shift = (bits & 1) !== 0; const alt = (bits & 2) !== 0; const ctrl = (bits & 4) !== 0;
   if (event === 3) return { consumed: true };   // a release event, not a second keypress
-  if (code === 13) return mod === 0 ? { control: '\r' } : { action: 'newline' };
-  if (code === 9) return { key: shift && !ctrl && !alt ? 'shift-tab' : 'tab' };
+  if (code === 13) return bits === 0 ? { control: '\r' } : { action: 'newline' };
+  if (code === 9) return shift && !ctrl && !alt ? { key: 'shift-tab' } : { key: 'tab' };
   if (code === 27) return { key: 'escape' };
   if (code === 127 || code === 8) {
     if (ctrl || alt) return { action: 'deleteWord' };
     return { control: String.fromCharCode(127) };
   }
+  if (PUA_FUNCTIONAL[code]) return { key: withModifiers(PUA_FUNCTIONAL[code], bits) };
   // Ctrl+letter keeps its control-byte meaning: copy/cut/paste, undo, kill-line,
   // word movement and every other shortcut remain the same bytes the line
   // editor has always read.
@@ -130,9 +186,10 @@ function decodeEscape(buf) {
   if (/^\x1b\x7f/.test(s)) return { take: 2, action: 'deleteWord' };
 
   // KITTY / CSI-u key reports — Shift+Enter, Alt+Enter, Ctrl+Enter, modified
-  // letters and Backspace. The kitty keyboard protocol (enabled in input.js)
-  // reports these as ESC [ code ; modifier [: event] u.
-  const csiU = /^\x1b\[([0-9]+)(?:;([0-9]+)(?::([0-9]+))?)?u/.exec(s);
+  // letters, arrow keys with private-use codes, and lock-bit reports such as
+  // Ghostty's ESC [ 13 ; 129 u. The kitty keyboard protocol (enabled in
+  // input.js) reports these as ESC [ code ; modifier [: event] u.
+  const csiU = /^\x1b\[(\d+)(?::\d+)*(?:;(\d+)(?::(\d+))?)?u/.exec(s);
   if (csiU) {
     const code = Number(csiU[1]); const mod = csiU[2] || '1'; const ev = csiU[3] ? Number(csiU[3]) : 1;
     const d = decodeKeyCode(code, mod, ev);
@@ -141,22 +198,32 @@ function decodeEscape(buf) {
 
   // XTERM modifyOtherKeys — ESC [ 27 ; modifier ; code ~ (Shift+Enter is
   // 27;2;13~ on xterm; Alt+letter and Ctrl+letter arrive the same way).
-  const mok = /^\x1b\[27;([0-9]+);([0-9]+)(?::([0-9]+))?~/.exec(s);
+  const mok = /^\x1b\[27;([0-9]+)(?::([0-9]+))?;([0-9]+)(?::([0-9]+))?~/.exec(s);
   if (mok) {
-    const d = decodeKeyCode(Number(mok[2]), mok[1], mok[3] ? Number(mok[3]) : 1);
+    const ev = mok[2] || mok[4] ? Number(mok[2] || mok[4]) : 1;
+    const d = decodeKeyCode(Number(mok[3]), mok[1], ev);
     return { take: mok[0].length, ...(d.consumed ? {} : d) };
   }
 
   // SHIFT+ENTER AND ALT+ENTER — a new line of prompt, not a submission.
   // Includes terminals that spell it ESC [ 13 ; modifier ~ (without `u`).
-  const soft = /^\x1b(?:\[(?:13;[0-9]+(?:~|(?::[0-9]+)?u)|27;[0-9]+;13~)|[\r\n])/.exec(s);
-  if (soft) return { take: soft[0].length, action: 'newline' };
+  const soft13 = /^\x1b\[13(?:;([0-9]+)(?::([0-9]+))?)?~/.exec(s);
+  if (soft13) {
+    const d = decodeKeyCode(13, soft13[1] || '1', soft13[2] ? Number(soft13[2]) : 1);
+    return { take: soft13[0].length, ...(d.consumed ? {} : d) };
+  }
+  if (/^\x1b[\r\n]/.test(s)) return { take: 2, action: 'newline' };
 
   // ALT+DIGIT — ESC then the digit, which is what a terminal sends.
   const alt = /^\x1b([1-9])/.exec(s);
   if (alt) return { take: 2, key: `alt-${alt[1]}` };
 
   if (s.startsWith('\x1b[6^')) return { take: 4, key: 'ctrl-pagedown' };   // rxvt's Ctrl+PgDn
+
+  // SS3 arrows/Home/End (DECCKM application mode: ESC O A/B/C/D).
+  const ss3 = /^\x1bO([A-DHFPS])/.exec(s);
+  if (ss3) return { take: ss3[0].length, key: CSI_FUNCTIONAL[ss3[1]] };
+
   const csi = /^\x1b\[[0-9;:]*[A-Za-z~]/.exec(s);
   if (!csi) {
     if (PARTIAL.test(s)) return { wait: true };
@@ -166,9 +233,26 @@ function decodeEscape(buf) {
   // release) after a modifier; the named table has the press form only.
   const clean = csi[0].replace(/:([0-9]+)/g, '');
   const named = NAMED[clean] || NAMED[csi[0]];
+  if (named) return { take: csi[0].length, key: named };
+
+  // GENERIC CSI FUNCTIONAL KEYS — CSI 1 ; modifiers A/B/C/D/H/F, CSI 1 ; 129 A
+  // (Ghostty with Num Lock), and modifier forms of Insert/Delete/PageUp/PageDown.
+  const fn = /^\x1b\[(\d*)(?:;(\d+)(?::(\d+))?)?([ABCDEFHPQRS~])/.exec(csi[0]);
+  if (fn) {
+    const ev = fn[3] ? Number(fn[3]) : 1;
+    if (ev === 3) return { take: csi[0].length };   // release event
+    const bits = liveBits(fn[2] || '1');
+    if (fn[4] === '~') {
+      const base = TILDE_FUNCTIONAL[fn[1]];
+      if (base) return { take: csi[0].length, key: withModifiers(base, bits) };
+    } else if (fn[1] === '' || fn[1] === '1') {
+      const base = CSI_FUNCTIONAL[fn[4]];
+      if (base) return { take: csi[0].length, key: withModifiers(base, bits) };
+    }
+  }
   // A recognised CSI sequence with no name is CONSUMED, not typed: rendering
   // `[200~` into the prompt as literal characters is worse than ignoring it.
-  return named ? { take: csi[0].length, key: named } : { take: csi[0].length };
+  return { take: csi[0].length };
 }
 
 module.exports = { decodeEscape, mouseEvent, NAMED, PARTIAL, decodeKeyCode };

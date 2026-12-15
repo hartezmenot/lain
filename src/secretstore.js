@@ -5,7 +5,7 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
-const { spawnSync } = require('child_process');
+const { spawnSync, spawn } = require('child_process');
 
 const NAME = /^[a-z0-9][a-z0-9._-]{0,80}$/i;
 
@@ -49,13 +49,65 @@ let libsecretOk = null;
 /** Tests only: spawn `secret-tool` through this instead of the real binary. */
 let libsecretSpawn = null;
 
-function secretTool(args, input) {
-  const spawn = libsecretSpawn || spawnSync;
+function secretTool(args, input, timeoutMs = 10000) {
+  const run = libsecretSpawn || spawnSync;
   try {
-    return spawn('secret-tool', args, { input, encoding: 'utf8', timeout: 10000, maxBuffer: 1024 * 1024 }) || { status: null, stdout: '', stderr: '' };
+    return run('secret-tool', args, { input, encoding: 'utf8', timeout: timeoutMs, maxBuffer: 1024 * 1024 }) || { status: null, stdout: '', stderr: '' };
   } catch (e) {
     return { error: e, status: null, stdout: '', stderr: String((e && e.message) || e) };
   }
+}
+
+/** Per-process lookup cache: a redraw must never spawn secret-tool.
+ *  found/secret is filled by a lookup (sync for a request's own key, async for everything else). */
+const lookupCache = new Map();   // name -> { found, secret }
+const lookupsRunning = new Map(); // name -> Promise (dedupes concurrent warmups)
+function cacheLookup(name, found, secret) {
+  lookupCache.set(name, { found: Boolean(found), secret: found ? secret : null });
+}
+/** Read a cached result, or start an ASYNC lookup (never blocks a keystroke/render). */
+function warmLookup(name) {
+  if (lookupCache.has(name) || lookupsRunning.has(name) || libsecretOk === false) return lookupsRunning.get(name) || Promise.resolve({ found: false, secret: null });
+  if (libsecretSpawn) {   // tests: the fake spawner is synchronous by design
+    const r = libsecretLookup(name);
+    return Promise.resolve(r);
+  }
+  let child;
+  const done = new Promise((resolve) => {
+    let finished = false;
+    let timer = null;
+    const finish = (r) => {
+      if (finished) return;
+      finished = true;
+      if (timer) clearTimeout(timer);
+      lookupsRunning.delete(name);
+      if (!r.error && r.status === 0) {
+        cacheLookup(name, true, r.stdout);
+        try { require('./appcatalog').invalidate(); } catch { /* not loaded */ }
+        resolve({ found: true, secret: lookupCache.get(name).secret });
+      } else if (!r.error && r.status === 1) {
+        if (libsecretOk === null) libsecretOk = true;
+        cacheLookup(name, false, null);
+        resolve({ found: false, secret: null });
+      } else {
+        if (libsecretUnavailable(r) || r.error || r.status === null) libsecretOk = false;
+        cacheLookup(name, false, null);
+        resolve({ found: false, secret: null });
+      }
+    };
+    timer = setTimeout(() => { try { child && child.kill(); } catch { /* gone */ } finish({ error: new Error('secret-tool timed out'), status: null, stdout: '', stderr: '' }); }, 4000);
+    let out = ''; let err = '';
+    try {
+      child = spawn('secret-tool', ['lookup', 'service', LIBSECRET_SERVICE, 'account', libsecretAccount(name)], { stdio: ['ignore', 'pipe', 'pipe'] });
+    } catch (e) { finish({ error: e, status: null, stdout: '', stderr: '' }); return; }
+    child.stdout.setEncoding('utf8'); child.stderr.setEncoding('utf8');
+    child.stdout.on('data', (d) => { out += d; });
+    child.stderr.on('data', (d) => { err += d; });
+    child.on('error', (e) => finish({ error: e, status: null, stdout: out, stderr: err }));
+    child.on('close', (code) => finish({ status: code == null ? null : code, stdout: out, stderr: err }));
+  });
+  lookupsRunning.set(name, done);
+  return done;
 }
 
 /** Did the tool say no Secret Service is there to ask? A spawn failure is the same answer:
@@ -73,38 +125,45 @@ function libsecretAvailable() {
   // Isolated runs (tests, throwaway homes) never touch the REAL keyring: per-home file backend only.
   // (A test seam spawn is not the real keyring, so it still probes — that is what it is for.)
   if (!libsecretSpawn && (process.env.LAIN_ISOLATED === '1' || process.env.NOEMA_ISOLATED === '1')) { libsecretOk = false; return false; }
-  const r = secretTool(['search', 'service', LIBSECRET_SERVICE]);
+  const r = secretTool(['search', 'service', LIBSECRET_SERVICE], undefined, 2000);
   libsecretOk = !r.error && r.status === 0;
   return libsecretOk;
 }
 
 function libsecretPut(name, secret) {
   const r = secretTool(['store', '--label', `lain:${name}`, 'service', LIBSECRET_SERVICE, 'account', libsecretAccount(name)], String(secret));
-  if (!r.error && r.status === 0) return true;
+  if (!r.error && r.status === 0) { cacheLookup(name, true, String(secret)); return true; }
   if (libsecretUnavailable(r)) libsecretOk = false;
+  cacheLookup(name, false, null);
   return false;
 }
 
 /** `{found, secret}` — found-but-empty is told apart from not-found, because the file
  *  fallback must only be consulted for the second. */
 function libsecretLookup(name) {
+  const cached = lookupCache.get(name);
+  if (cached && lookupCache.has(name)) return cached;
   const r = secretTool(['lookup', 'service', LIBSECRET_SERVICE, 'account', libsecretAccount(name)]);
   if (!r.error && r.status === 0) {
     let s = String(r.stdout || '');
     if (s.endsWith('\r\n')) s = s.slice(0, -2); else if (s.endsWith('\n')) s = s.slice(0, -1);
+    cacheLookup(name, true, s);
     return { found: true, secret: s };
   }
   // Exit 1, silent: no such item, service fine, caller falls back to the file. Anything
   // else — a spawn failure, a complaint, an unexpected status — means the service is not
   // answering in this process any more, so stop asking it (the cache is per-process).
   if (r.error || r.status !== 1 || libsecretUnavailable(r)) libsecretOk = false;
+  cacheLookup(name, false, null);
   return { found: false, secret: null };
 }
 
 function libsecretClear(name) {
   const r = secretTool(['clear', 'service', LIBSECRET_SERVICE, 'account', libsecretAccount(name)]);
-  if (!r.error && r.status === 0) return true;
+  if (!r.error && r.status === 0) { cacheLookup(name, false, null); return true; }
   if (libsecretUnavailable(r)) libsecretOk = false;
+  // A failed clear (item absent, or service down): nothing is known to be there.
+  cacheLookup(name, false, null);
   return false;
 }
 
@@ -195,7 +254,10 @@ function get(name) {
   if (process.platform === 'linux') {
     // Service first, file second: a secret stored before the preference existed lives
     // only in the file, and a lookup miss there is exactly the not-found case above.
-    if (libsecretAvailable()) {
+    if (lookupCache.has(name)) {
+      const hit = lookupCache.get(name);
+      if (hit.found) return hit.secret;
+    } else if (libsecretAvailable()) {
       const hit = libsecretLookup(name);
       if (hit.found) return hit.secret;
     }
@@ -218,7 +280,7 @@ function linuxGetMany(names, out) {
   for (const n of names || []) {
     let s = null;
     if (libsecretAvailable()) {
-      const hit = libsecretLookup(n);
+      const hit = lookupCache.get(n) || libsecretLookup(n);
       if (hit.found) s = hit.secret;
     }
     out[n] = s === null ? unixGet(n) : s;
@@ -250,9 +312,25 @@ function getManyAsync(names) {
     out[n] = null;
     try { want.push({ n, blob: fs.readFileSync(fileOf(n), 'utf8').trim() }); } catch { /* none */ }
   }
-  // Linux stays synchronous inside the promise: each lookup is a short-lived tool call, and
-  // the async Windows path's whole point was avoiding a PowerShell spawn at startup.
-  if (process.platform === 'linux' && available().ok) return Promise.resolve(linuxGetMany(names, out));
+  // Linux: the lookups run as child processes, never spawnSync — a locked keyring must
+  // not freeze the event loop during launch or a redraw.
+  if (process.platform === 'linux') {
+    if (libsecretOk === false) return Promise.resolve(out);
+    if (libsecretSpawn) {
+      if (available().ok) return Promise.resolve(linuxGetMany(names, out));
+    }
+    return Promise.all((names || []).map(async (n) => {
+      let s = null;
+      if (libsecretOk !== false) {
+        const hit = await warmLookup(n);
+        if (hit && hit.found) s = hit.secret;
+      }
+      return s === null ? unixGet(n) : s;
+    })).then((list) => {
+      (names || []).forEach((n, i) => { out[n] = list[i]; });
+      return out;
+    });
+  }
   if (!want.length || !available().ok) return Promise.resolve(out);
   return new Promise((resolve) => {
     let text = '';
@@ -278,8 +356,15 @@ function getManyAsync(names) {
  *  missing. (On Windows this stays the file check it always was.) */
 function has(name) {
   try {
-    if (process.platform === 'linux' && libsecretAvailable() && libsecretLookup(name).found) return true;
-    return fs.existsSync(fileOf(name));
+    if (fs.existsSync(fileOf(name))) return true;
+    if (process.platform !== 'linux') return false;
+    const cached = lookupCache.get(name);
+    if (cached) return cached.found;
+    // Never spawn secret-tool here: has() runs on the redraw path. Ask in the
+    // background; appcatalog is invalidated when the answer arrives, so the
+    // next frame is right.
+    warmLookup(name);
+    return false;
   } catch { return false; }
 }
 
@@ -297,6 +382,8 @@ function remove(name) {
 function _useSpawnForTest(fn) {
   libsecretSpawn = fn || null;
   libsecretOk = null;
+  lookupCache.clear();
+  lookupsRunning.clear();
 }
 
 module.exports = { available, put, get, getMany, getManyAsync, has, remove, dir, _useSpawnForTest, libsecretAccount };
