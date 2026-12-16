@@ -178,7 +178,7 @@ module.exports = async function () {
           assert.ok(!('reasoning_effort' in s.body) && !('enable_thinking' in s.body) && !('thinking' in s.body), 'nothing undeclared on the wire');
         }
         const tailOf = (e) => seen.find((s) => s.prof === 'NORMAL' && s.e === e).tail;
-        assert.match(tailOf('low'), /Effort: low\. Standard route: reproduce or trap/);
+        assert.match(tailOf('low'), /Effort: low\. Standard route: restate what .+done.+ means from the assignment/);
         assert.match(tailOf('medium'), /Effort: medium\. Standard route plus fitting depth/);
         assert.match(tailOf('high'), /Effort: high\. Standard route plus root-cause depth/);
         assert.match(tailOf('xhigh'), /Effort: xhigh\. Standard route plus prevention where it fits/);
