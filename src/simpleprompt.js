@@ -155,6 +155,7 @@ function live(session, app = null) {
 /** LAIN EFFORT'S ONE LINE (S12a), in the live tail — never the cached prefix. High says nothing. */
 const EFFORT_LINE = Object.freeze({
   low: 'Effort: low. Answer directly, keep exploration minimal, run only the targeted check.',
+  xhigh: 'Effort: xhigh. Investigate thoroughly and verify broadly; spend the depth where the task is hard.',
   max: 'Effort: max. Investigate thoroughly, consider alternatives before editing, verify with a broader check.',
 });
 function effortLine(lainEffort) { return EFFORT_LINE[String(lainEffort || '').toLowerCase()] || ''; }

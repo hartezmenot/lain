@@ -96,6 +96,35 @@ function resumeSummary(session, app = null) {
   return out;
 }
 
+/**
+ * TURN-END STATUS (shown after DONE / pause, in the same ✓ voice as the resume
+ * summary — reported live: the resume block stayed glued at the top of the screen
+ * forever while the per-turn state had nowhere durable to be said).
+ * Only MEANINGFUL endings speak: a plan step completed this turn, or files changed.
+ * Quiet turns (pure chat) print nothing — status every turn would be glue of another kind.
+ */
+function turnEndRows(session, record) {
+  const out = [];
+  if (!session || !record) return out;
+  const ts = (v) => { const n = Date.parse(v); return Number.isFinite(n) ? n : (Number(v) || 0); };
+  const plan = session.plan;
+  const steps = plan && Array.isArray(plan.steps) ? plan.steps : [];
+  const doneCount = steps.filter((s) => s.status === 'done').length;
+  const completedThisTurn = steps.some((s) => s.status === 'done' && ts(s.completedAt) >= ts(record.startedAt));
+  const mutations = Array.isArray(record.mutations) ? record.mutations : [];
+  if (steps.length && (completedThisTurn || mutations.length)) {
+    out.push({ ok: doneCount > 0, text: `plan: ${doneCount}/${steps.length} steps done` });
+  }
+  if (mutations.length) out.push({ ok: true, text: `${mutations.length} file${mutations.length === 1 ? '' : 's'} changed this turn` });
+  if (mutations.length || out.length) {
+    const runs = session.verification && Array.isArray(session.verification.runs) ? session.verification.runs : [];
+    const last = runs[runs.length - 1];
+    if (last) out.push(last.ok ? { ok: true, text: `last check: ${last.command} — passed` } : { ok: false, text: `last check: ${last.command} — FAILED` });
+    else if (mutations.length) out.push({ ok: false, text: 'no check run yet — nothing verified' });
+  }
+  return out;
+}
+
 /** Render either summary through a renderer. Shared so both look alike. */
 function writeRows(app, rows, { C } = {}) {
   const col = C || { green: (s) => s, dim: (s) => s, yellow: (s) => s };
@@ -104,4 +133,4 @@ function writeRows(app, rows, { C } = {}) {
   }
 }
 
-module.exports = { compactionSummary, resumeSummary, writeRows, k };
+module.exports = { compactionSummary, resumeSummary, turnEndRows, writeRows, k };
