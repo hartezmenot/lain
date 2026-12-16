@@ -255,15 +255,15 @@ module.exports = async function () {
     } finally { tools.execute = realExecute; }
   });
 
-  await test('PROFILE RHYTHM: ECO is the cache-keeper (plain loop, late compaction), FAST derives Parallel, explicit always wins', async () => {
+  await test('PROFILE RHYTHM: each profile wears its designated method — NORMAL plain, ECO batch (cache-keeper knobs), FAST parallel; explicit always wins', async () => {
     const app = mk();
     const sp = require('../../src/simpleprompt');
     const prof = require('../../src/profile');
-    assert.strictEqual(prof.COMPACT_AT.ECO, 0.92, 'ECO compacts as late as the window allows (cache-keeper)');
-    assert.strictEqual(rs.strategyForProfile('ECO'), 'NORMAL', 'ECO runs the plain loop — batch is an explicit /strategy choice now');
+    assert.strictEqual(prof.COMPACT_AT.ECO, 0.92, 'ECO knobs stay cache-keeper: compacts as late as the window allows');
+    assert.strictEqual(rs.strategyForProfile('ECO'), 'BATCH', 'ECO wears the Batch method');
     assert.strictEqual(rs.strategyForProfile('FAST'), 'PARALLEL');
-    assert.strictEqual(rs.strategyForProfile('NORMAL'), 'NORMAL');
-    assert.strictEqual(rs.ensureDerived(app.session, 'ECO'), 'NORMAL');
+    assert.strictEqual(rs.strategyForProfile('NORMAL'), 'NORMAL', 'NORMAL wears the plain method');
+    assert.strictEqual(rs.ensureDerived(app.session, 'ECO'), 'BATCH');
     assert.strictEqual(rs.ensureDerived(app.session, 'FAST'), 'PARALLEL');
     assert.strictEqual(rs.ensureDerived(app.session, 'NORMAL'), 'NORMAL');
     // Explicit choice sticks against derivation.

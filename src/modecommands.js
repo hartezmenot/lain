@@ -119,11 +119,11 @@ function register({ define, C }) {
   });
   profileCmd('/fast', 'FAST', 'FAST (toggle): structured-parallel rhythm (read all, report the plan, fan out one writer per file, smoke-all, final fix); lowest native effort unless you chose one; up to 4 read-only calls at once');
   profileCmd('/normal', 'NORMAL', 'NORMAL (default): the model\'s default effort; up to 2 read-only calls at once');
-  profileCmd('/eco', 'ECO', 'ECO (toggle): cache-keeper — plain loop, tighter tool output, compacts as late as the window allows so the prompt cache stays hot; lowest native effort unless you chose one; 2 read-only calls at once');
+  profileCmd('/eco', 'ECO', 'ECO (toggle): batch method (read only what is needed, write all, supervisor smoke-tests all) on cache-keeper knobs — tighter tool output, compacts as late as the window allows so the prompt cache stays hot; lowest native effort unless you chose one; 2 read-only calls at once');
   // THE RUN STRATEGY (runstrategy.js) — separate from the profile and from effort.
   define('/strategy', {
     surface: true, args: '[normal|phased|long|batch|parallel] [confirm]',
-    desc: 'Run strategy: Normal, Phased (review each phase), Long Context Phasing (continue phase after phase), Batch (read only what is needed, plan the write set, write all, supervisor smoke-tests all) or Parallel (read all, report the plan, fan out one writer per file, smoke-all, final fix). FAST implies Parallel unless you choose here; ECO is the cache-keeper profile with the plain loop',
+    desc: 'Run strategy: Normal, Phased (review each phase), Long Context Phasing (continue phase after phase), Batch (read only what is needed, plan the write set, write all, supervisor smoke-tests all) or Parallel (read all, report the plan, fan out one writer per file, smoke-all, final fix). Each profile wears its designated method unless you choose here: NORMAL=plain, ECO=batch, FAST=parallel',
     run(app, { args }) {
       const rs = require('./runstrategy');
       if (!args[0]) { const s = rs.get(app.session); app.render.write(C.dim(`  ${rs.LABEL[s.kind]}${s.kind !== 'NORMAL' ? ` · review ${s.review.toLowerCase().replace(/_/g, ' ')}` : ''}\n`)); return; }

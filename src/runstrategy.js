@@ -15,14 +15,15 @@ function norm(k) {
   return KINDS.includes(v) ? v : null;
 }
 
-/** THE PROFILE IS A RHYTHM (the person's mapping v2, measured on Muse Ember + Luna Codex):
- *  ECO is the cache-keeper — plain loop, late compaction, tight outputs (the Batch
- *  rhythm is still available explicitly via /strategy batch);
- *  FAST works structured-parallel: read-all → report the plan → fan out writers →
- *  smoke-all → final fix; NORMAL is the plain loop.
+/** EACH PROFILE WEARS ITS DESIGNATED METHOD (measured on Luna Codex + stock IQ2):
+ *  NORMAL = plain interleaved loop; ECO = Batch (read only what is needed → plan the
+ *  write set → write all → supervisor smoke-all) on cache-keeper knobs (92% late
+ *  compaction so the batch pass doesn't reset the prefix cache early, halved outputs);
+ *  FAST = Parallel (read → report → fan out one writer per file → smoke-all → final fix).
  *  An EXPLICIT /strategy choice always wins over this derivation. */
 function strategyForProfile(profile) {
   const p = String(profile || '').toUpperCase();
+  if (p === 'ECO') return 'BATCH';
   if (p === 'FAST') return 'PARALLEL';
   return 'NORMAL';
 }
