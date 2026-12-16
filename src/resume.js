@@ -18,10 +18,19 @@ function adopt(app, id, { C }) {
   if (!hand.ok) { app.render.notice('warn', hand.why); return null; }
   try { app.session.save(); } catch { /* keep the outgoing session's state */ }
   app.adopt(s, { resumedFrom: id });
-  // WHAT CAME BACK, checked rather than claimed.
-  app.render.write('\n' + C.green('  RESUMING SESSION') + C.dim(`  ${require('path').basename(s.cwd || '')}\n`));
+  // WHAT CAME BACK, checked rather than claimed — on the TRANSIENT SURFACE in the
+  // TUI, not glued into the transcript: it floats up and is gone at the next submit
+  // (app.js closes the surface), instead of sitting at the top of the screen forever.
+  // After DONE/pause the same facts live again as turn-end rows (continuity.turnEndRows).
   const continuity = require('./continuity');
-  continuity.writeRows(app, continuity.resumeSummary(s, app), { C });
+  const rows = continuity.resumeSummary(s, app);
+  if (app.ui && app.ui.enabled && app.render && typeof app.render.openSurface === 'function') {
+    app.render.openSurface(`RESUMING SESSION · ${require('path').basename(s.cwd || '')}`);
+    continuity.writeRows(app, rows, { C });
+  } else {
+    app.render.write('\n' + C.green('  RESUMING SESSION') + C.dim(`  ${require('path').basename(s.cwd || '')}\n`));
+    continuity.writeRows(app, rows, { C });
+  }
   // THE OTHER VOICES CAME BACK TOO, and the screen is told so — they are part of the task's story and are now saved with it (see session.js).
   if (app.ui && app.ui.enabled) app.ui.refresh();
   return s;

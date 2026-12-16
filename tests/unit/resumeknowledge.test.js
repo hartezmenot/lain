@@ -127,4 +127,46 @@ module.exports = async function () {
 
     try { require('../../src/sessionstore').forget(s.id); } catch { /* best effort */ }
   });
+
+  await test('TURN-END ROWS: plan progress + files + verification at DONE/pause; quiet turns stay quiet', () => {
+    const continuity = require('../../src/continuity');
+    const startedAt = '2026-12-16T07:00:00.000Z';
+    const session = {
+      plan: { steps: [
+        { text: 'one', status: 'done', completedAt: '2026-12-16T07:05:00.000Z' },
+        { text: 'two', status: 'todo', completedAt: null },
+      ] },
+      verification: { runs: [{ command: 'npm test', ok: true }] },
+    };
+    const rows = continuity.turnEndRows(session, { startedAt, mutations: [{ path: 'a.js' }, { path: 'b.js' }] });
+    assert.deepStrictEqual(rows.map((r) => r.text), [
+      'plan: 1/2 steps done',
+      '2 files changed this turn',
+      'last check: npm test — passed',
+    ]);
+    // A quiet turn (no mutations, nothing completed this turn) prints nothing.
+    const quiet = continuity.turnEndRows(
+      { plan: { steps: [{ text: 'one', status: 'done', completedAt: '2026-12-16T06:00:00.000Z' }] }, verification: { runs: [] } },
+      { startedAt, mutations: [] },
+    );
+    assert.deepStrictEqual(quiet, [], 'no glue on quiet turns');
+    // Mutations without any check run say so plainly.
+    const unverified = continuity.turnEndRows({ verification: { runs: [] } }, { startedAt, mutations: [{ path: 'x.js' }] });
+    assert.ok(unverified.some((r) => !r.ok && /nothing verified/.test(r.text)));
+    // A failed last check is said as failed.
+    const failed = continuity.turnEndRows(
+      { verification: { runs: [{ command: 'npm test', ok: false }] } },
+      { startedAt, mutations: [{ path: 'x.js' }] },
+    );
+    assert.ok(failed.some((r) => !r.ok && /FAILED/.test(r.text)));
+  });
+
+  await test('RESUME SURFACE: the resume summary rides the transient surface in the TUI, transcript otherwise', () => {
+    const src = fs.readFileSync(path.join(__dirname, '..', '..', 'src', 'resume.js'), 'utf8');
+    assert.match(src, /openSurface\(/, 'adopt opens the transient surface');
+    assert.match(src, /ui\.enabled/, 'only when a TUI is actually showing');
+    const appSrc = fs.readFileSync(path.join(__dirname, '..', '..', 'src', 'app.js'), 'utf8');
+    assert.match(appSrc, /doneSurface\(\)/, 'the next submit floats the resume surface away');
+    assert.match(appSrc, /turnEndRows/, 'turn-end status rows are shown at DONE/pause');
+  });
 };

@@ -20,7 +20,7 @@ function charsFor(pc, cfg = {}) {
   const scale = require('./profile').scale(cfg && cfg.executionProfile);
   // LAIN EXECUTION EFFORT (a model with no native effort — effortcaps.forRequest): Low keeps a small context packet,
   // Max allows a broader one. A model WITH native effort is untouched here: its effort goes to the provider.
-  const lain = { low: 0.6, high: 1, max: 1.4 }[(pc && pc.lainEffort) || 'high'] || 1;
+  const lain = { low: 0.6, medium: 0.8, high: 1, xhigh: 1.2, max: 1.4 }[(pc && pc.lainEffort) || 'high'] || 1;
   const budget = Math.max(MIN_BUDGET_TOKENS, Math.round(want * scale * lain)) * CHARS_PER_TOKEN;
   const ceiling = require('./session').budgetChars(pc);
   return Math.floor(Math.min(budget, ceiling));
