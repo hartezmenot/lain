@@ -58,7 +58,7 @@ function declared({ runtime = null, protocol = null, upstreamId = '', provider =
 }
 
 /** THE EFFORT A REQUEST CARRIES — chosen once, at send time, from what the route ACTUALLY supports. */
-const LAIN_LEVELS = Object.freeze(['low', 'high', 'max']);
+const LAIN_LEVELS = Object.freeze(['low', 'medium', 'high', 'xhigh', 'max']);
 function forRequest({ levels = [], defaultEffort = null, wire = null, requested = null, profile = 'NORMAL' } = {}) {
   const want = requested && requested !== 'auto' ? norm(requested) : null;
   if (levels.length) {
@@ -72,8 +72,9 @@ function forRequest({ levels = [], defaultEffort = null, wire = null, requested 
     return { effort, source: 'provider', wire: effort ? wire : null, levels: levels.slice(), explicit };
   }
   // NO NATIVE EFFORT: LAIN execution effort (context, tools, exploration, delegation) — never sent to the model.
+  // Defaults: FAST/ECO profiles start Low; NORMAL starts Medium (swapped with High — the middle rung is the resting place).
   const p = String(profile || 'NORMAL').toUpperCase();
-  const lainEffort = want && LAIN_LEVELS.includes(want) ? want : (p === 'FAST' || p === 'ECO' ? 'low' : 'high');
+  const lainEffort = want && LAIN_LEVELS.includes(want) ? want : (p === 'FAST' || p === 'ECO' ? 'low' : 'medium');
   return { effort: null, lainEffort, source: 'lain', wire: null, levels: [], explicit: Boolean(want) };
 }
 

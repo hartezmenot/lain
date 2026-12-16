@@ -204,10 +204,17 @@ module.exports = async function () {
       assert.deepStrictEqual([pc.model, pc.reasoningEffort], ['model-a-xhigh', 'xhigh'], 'the one form the transport understands');
       r = await si.choose(app, app.session, { lane: 'coding', model: 'model-c' });
       assert.ok(r.ok, r.why);
+      // XHigh is a LAIN rung now (Low / Medium / High / XHigh / Max), so a stored XHigh carries onto Model C unchanged.
+      assert.strictEqual(r.effortReset, false, 'XHigh is a LAIN level: no reset');
+      assert.deepStrictEqual([r.lane.efforts, r.lane.effort, r.lane.effortSource], [['low', 'medium', 'high', 'xhigh', 'max'], 'xhigh', 'lain'], 'Model C offers LAIN effort, not a native selector');
+      // A stored level the next model does not take still resets — and says so (Model B takes Low/Medium/High only).
+      r = await si.choose(app, app.session, { lane: 'coding', model: 'model-b' });
+      assert.ok(r.ok, r.why);
       assert.strictEqual(r.effortReset, true, 'a stored level the new model does not take goes back to its default — and says so');
-      // 2026-10-02: a model with NO native effort offers LAIN execution effort (Low / High / Max) — honestly labelled,
-      // and never sent to the provider as if it were hidden reasoning.
-      assert.deepStrictEqual([r.lane.efforts, r.lane.effort, r.lane.effortSource], [['low', 'high', 'max'], null, 'lain'], 'Model C offers LAIN effort, not a native selector');
+      assert.strictEqual(r.lane.effort, null);
+      r = await si.choose(app, app.session, { lane: 'coding', model: 'model-c' });
+      assert.ok(r.ok, r.why);
+      assert.deepStrictEqual([r.lane.efforts, r.lane.effort, r.lane.effortSource], [['low', 'medium', 'high', 'xhigh', 'max'], null, 'lain'], 'Model C offers LAIN effort, not a native selector');
       assert.strictEqual(require('../../src/sessionviews').turnCfg(app, app.session).effort, undefined, 'no stored level, nothing chosen');
       await si.set(app, app.session, { lane: 'reasoning', value: 'high', scope: 'session' });
       const pcC = require('../../src/provider').resolve(require('../../src/sessionviews').turnCfg(app, app.session));

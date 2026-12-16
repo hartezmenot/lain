@@ -144,9 +144,16 @@ async function messages(s, sessionId, directory) {
 }
 
 /** ONE PROMPT through a real OpenCode session, streamed. */
-async function* prompt(s, { text, model, mode = 'chat', cwd, signal = null, title = 'LAIN', agentShell = false }) {
+async function* prompt(s, { text, model, mode = 'chat', cwd, signal = null, title = 'LAIN', agentShell = false, variant = null }) {
   const [providerID, ...rest] = String(model || '').split('/');
-  const modelRef = providerID && rest.length ? { providerID, id: rest.join('/') } : null;
+  const rawId = rest.join('/');
+  // THE MODEL'S VARIANT (OpenCode v2 Model.Ref.variant): the lane's effort, or a `#variant` in the model id
+  // (`provider/model#variant`, the CLI spelling). Only a level name is sent; anything else is dropped, never guessed.
+  const caps = require('../fabric/effortcaps');
+  const hashAt = rawId.indexOf('#');
+  const id = hashAt >= 0 ? rawId.slice(0, hashAt) : rawId;
+  const want = caps.norm(variant) || caps.norm(hashAt >= 0 ? rawId.slice(hashAt + 1) : null);
+  const modelRef = providerID && rest.length ? { providerID, id, ...(want ? { variant: want } : {}) } : null;
   const directory = cwd;
   const deny = mode === 'chat' ? CHAT_DENY : (agentShell ? [] : ['bash', 'webfetch']);
   s.busy = true; s.lastUsed = Date.now();
@@ -215,7 +222,7 @@ async function* prompt(s, { text, model, mode = 'chat', cwd, signal = null, titl
       cacheReadTokens: (t.cache && t.cache.read) || 0, cacheCreationTokens: (t.cache && t.cache.write) || 0, cacheReported: Boolean(t.cache),
       reasoningTokens: Number.isFinite(t.reasoning) ? t.reasoning : undefined,
       costUsd: usage && Number.isFinite(usage.cost) ? usage.cost : undefined, costBasis: 'reported by OpenCode for this session',
-      runtime: { id: 'opencode', session: sid, model, via: 'opencode serve' },
+      runtime: { id: 'opencode', session: sid, model, ...(want ? { variant: want } : {}), via: 'opencode serve' },
     };
   } finally {
     ac.abort();

@@ -144,6 +144,8 @@ function turnCfg(app, session) {
   const rc = intel.routeCfg(app, s, which);
   if (rc.ok) {
     cfg.model = rc.model; cfg.connection = rc.connection; cfg.account = rc.account; cfg.family = rc.family || null;
+    // LAIN effort rides the turn config (the lane decided it; resolve() must not drop it on runtime/fused routes).
+    if (rc.lainEffort) cfg.lainEffort = rc.lainEffort;
     // ONLY A LEVEL THE MODEL DECLARES REACHES TRANSPORT (Phase 8.3); none, when it declares none.
     if (rc.effortKnown) cfg.effort = rc.effort || undefined;
     // AN AGENT TYPE'S OWN MODEL AND EFFORT (agenttypes.js), over the lane's — through the same route.

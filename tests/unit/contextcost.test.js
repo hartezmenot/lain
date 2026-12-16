@@ -151,6 +151,16 @@ module.exports = async function () {
       'a budget of five tokens is a mistake, not an instruction');
   });
 
+  await test('COST: LAIN effort scales the context budget at every rung — Medium and XHigh included', () => {
+    const at = (e) => contextbudget.charsFor({ ctx: 200000, maxTokens: 8192, lainEffort: e }, {});
+    const t = contextbudget.DEFAULT_BUDGET_TOKENS * sessionMod.CHARS_PER_TOKEN;
+    assert.strictEqual(at('low'), Math.round(contextbudget.DEFAULT_BUDGET_TOKENS * 0.6) * sessionMod.CHARS_PER_TOKEN);
+    assert.strictEqual(at('medium'), Math.round(contextbudget.DEFAULT_BUDGET_TOKENS * 0.8) * sessionMod.CHARS_PER_TOKEN);
+    assert.strictEqual(at('high'), t);
+    assert.strictEqual(at('xhigh'), Math.round(contextbudget.DEFAULT_BUDGET_TOKENS * 1.2) * sessionMod.CHARS_PER_TOKEN);
+    assert.strictEqual(at('max'), Math.round(contextbudget.DEFAULT_BUDGET_TOKENS * 1.4) * sessionMod.CHARS_PER_TOKEN);
+  });
+
   await test('COST: over budget COMPACTS, and a payload still over after that is SENT and said', () => {
     const d = contextbudget.decide(500000, 180000);
     assert.strictEqual(d.action, contextbudget.ACTION.COMPACT);

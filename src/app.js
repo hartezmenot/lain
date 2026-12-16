@@ -141,6 +141,9 @@ class App {
     // PROFILE → RHYTHM (runstrategy.ensureDerived): ECO works batch-style, FAST fans
     // out parallel agents, NORMAL plain — unless the person chose a strategy explicitly.
     try { require('./runstrategy').ensureDerived(this.session, require('./profile').of(this.session, this.cfg)); } catch { /* the committed strategy stands */ }
+    // A RESUME SURFACE (resume.js) floats away HERE: the person's prompt is the
+    // moment the resume summary has done its job — it must not stay glued above.
+    try { if (this.render) this.render.doneSurface(); } catch { /* no surface open */ }
     if (this.ui.enabled && (!verdict.sameTask || !this.ui.startedAt)) this.ui.startedAt = Date.now();   // elapsed is the task's
     require('./ui/alert').cancelPendingWait(this); this.abort = new AbortController(); require('./admissiontrace').note(this, 'submit:begin', { from });  // order matters: ui/alert.js
     require('./turnauthority').begin(this);   // the runtime learns which process owns this turn
@@ -220,6 +223,13 @@ class App {
     if (this.ui.enabled) this.ui.setBusy(false);
     if (record) {
       this.render.turnSummary(record);
+      // TURN-END STATUS (continuity.turnEndRows): plan progress / files changed /
+      // last check — the same facts the resume summary shows, at DONE and at pause,
+      // only when this turn actually changed something (quiet turns stay quiet).
+      try {
+        const rows = require('./continuity').turnEndRows(this.session, record);
+        if (rows.length) require('./continuity').writeRows(this, rows, { C });
+      } catch { /* the DONE line already said the essentials */ }
       // REQUEST_READY is earned by a request that actually succeeded.
       const pc = providerMod.resolve({ ...this.cfg, _evidence: this.connectionEvidence });
       connectionsMod.noteTurn(this.connectionEvidence, pc.connectionId || pc.provider, record);
