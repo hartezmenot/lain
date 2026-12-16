@@ -101,6 +101,7 @@ module.exports = async function () {
         assert.deepStrictEqual([l.effective, l.effortDefaultWhy], ['low', why], p);
         assert.strictEqual(si.effortText(l), `LAIN effort · Low · ${why}`);
         assert.strictEqual(pcOf(app).lainEffort, 'low', `${p} sends Low`);
+        assert.strictEqual(require('../../src/sessionviews').turnCfg(app, app.session).effortDefault, p === 'NORMAL' ? undefined : 'low', `${p}: efficiency profiles default the runtime variant to low (quality-per-1k)`);
       }
       await si.choose(app, app.session, { lane: 'coding', effort: 'high' });
       const l = si.lane(app, app.session, 'coding');
@@ -146,6 +147,16 @@ module.exports = async function () {
         assert.match(line(e), /run_background/, `${e}: longer checks launch in the background`);
         assert.match(line(e), /collect/, `${e}: collected before claimed`);
       }
+    });
+
+    await test('S12a MAXTOKENS: a discovered local window earns ctx/4 completion budget, not flat 4096; no window keeps 4096', () => {
+      const provider = require('../../src/provider');
+      const resolveWith = (ctx) => provider.resolve({ connections: { x: { provider: 'openai', baseUrl: 'http://127.0.0.1:9/v1', models: [{ id: 'm', ctx }] } }, model: 'm', connection: 'x' });
+      assert.strictEqual(resolveWith(32768).maxTokens, 8192);
+      assert.strictEqual(resolveWith(128000).maxTokens, 16384);
+      assert.strictEqual(resolveWith(8000).maxTokens, 4096);
+      const noCtx = provider.resolve({ connections: { x: { provider: 'openai', baseUrl: 'http://127.0.0.1:9/v1', models: ['m'] } }, model: 'm', connection: 'x' });
+      assert.strictEqual(noCtx.maxTokens, 4096, 'no discovered window keeps the old default');
     });
 
     await test('S12a LEAN PILOT: XHigh advertises the lean core loadout only; every other rung advertises all; dispatch unchanged', () => {

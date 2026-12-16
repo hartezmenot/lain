@@ -36,6 +36,10 @@ function resolve(cfg = {}) {
       if (conn) {
         const bound = require('./runtimebound').check({ conn, connectionId: r.connection.connectionId, model: r.model, upstreamId: r.upstreamId }); if (bound) return { protocol: null, provider: conn.provider, connectionId: conn.id, model: r.model, apiKey: '', unavailable: bound };
         const plan = require('./fabric/effortcaps').planFor({ conn, route: r, cfg, chat: PROTOCOL.CHAT });   // native level, profile default, or LAIN effort (no wire)
+        const modelCtx = ((conn.models || []).find((x) => x && x.id === r.model) || {}).ctx || null;
+        const ctxVal = modelCtx || conn.ctx || 128000;
+        // ROUTE-AWARE COMPLETION BUDGET: a flat 4096 truncates reasoning-heavy local generations (reasoning + answer + tool JSON share it, then one resume, then the turn ends). A discovered local window earns max_tokens = ctx/4 clamped [4096, 16384] (Q3 32k -> 8192); routes without a discovered ctx keep the old 4096.
+        const maxTokensVal = conn.maxTokens || ((conn.protocol === PROTOCOL.ANTHROPIC && /claude/i.test(r.upstreamId || r.model)) ? 32000 : (modelCtx ? Math.min(16384, Math.max(4096, Math.floor(modelCtx / 4))) : 4096));
         return {
           protocol: conn.protocol || PROTOCOL.CHAT,
           provider: conn.provider,
@@ -47,8 +51,8 @@ function resolve(cfg = {}) {
           effort: plan ? plan.effort : r.effort, effortSource: plan ? plan.source : (r.effort || cfg.effort ? 'provider' : null), effortWire: plan ? plan.wire : null, effortExplicit: plan ? Boolean(plan.explicit) : Boolean(cfg.effort && cfg.effort !== 'auto'), lainEffort: plan && plan.source === 'lain' ? plan.lainEffort : (plan ? null : (cfg.lainEffort || null)), thinkingSwitch: plan && plan.source === 'lain' ? require('./fabric/effortcaps').thinkingSwitch({ conn, upstreamId: r.upstreamId || r.model }) : null, reasoningEffort: plan ? (plan.source === 'provider' ? plan.effort : null) : (cfg.effort || cfg.effortDefault || null),   // a request FIELD on the Responses API (responsesapi.js)
           baseUrl: conn.baseUrl, credentialRef: conn.credentialRef || null,   // the key is read just before the request (chat → credentials.ensure), never to list
           get apiKey() { return conn.apiKey || (conn.via === 'bridge' ? 'bridge' : ''); }, set apiKey(v) { Object.defineProperty(this, 'apiKey', { value: v, writable: true, enumerable: true, configurable: true }); },   // read when a request is sent — never to draw a header (connections.js)
-          ctx: ((conn.models || []).find((x) => x && x.id === r.model) || {}).ctx || conn.ctx || 128000,   // a local model's real window
-          maxTokens: conn.maxTokens || ((conn.protocol === PROTOCOL.ANTHROPIC && /claude/i.test(r.upstreamId || r.model)) ? 32000 : 4096),   // a current Claude thinks inside max_tokens (audit F1); streamed, so safe
+          ctx: ctxVal,   // a local model's real window
+          maxTokens: maxTokensVal,   // a current Claude thinks inside max_tokens (audit F1); streamed, so safe
           // CARRIED FROM THE CONFIG, because the SENDER needs it and only `resolve` reads the config.
           promptCache: cfg.promptCache,
           headers: conn.headers || {},
