@@ -20,7 +20,7 @@ function register({ define, DURING_TURN, C, FLASH_MS }) {
     flashMs: FLASH_MS,
     surface: true,
     args: '[on|off]',
-    desc: 'Auto-compaction: on = ECO (compact at 60% of the window, tighter tool output); off = NORMAL (80%); no arg shows the setting',
+    desc: 'Auto-compaction: on = ECO (cache-keeper: compact at 92% of the window, tighter tool output); off = NORMAL (80%); no arg shows the setting',
     async run(app, { args } = {}) {
       const prof = require('./profile');
       const compactor = require('./compactor');
@@ -30,7 +30,7 @@ function register({ define, DURING_TURN, C, FLASH_MS }) {
         const p = prof.of(app.session, app.cfg);
         let eff = null;
         try { eff = require('./provider').resolve(require('./sessionviews').turnCfg(app, app.session)).lainEffort || null; } catch { eff = null; }
-        const at = Math.round(prof.compactAt(p, eff) * 100);
+        const at = Math.round(prof.compactAt(p, eff, cfg().compactAtOverride) * 100);
         app.render.write(C.dim(`  autocompact ${p === 'ECO' ? 'on' : 'off'} · profile ${p} · compacts at ${at}% of the window · /autocompact on|off to change\n`));
         return;
       }
