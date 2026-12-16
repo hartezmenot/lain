@@ -181,7 +181,10 @@ function draw(state, width = 80, height = 0, now = Date.now()) {
   const said = s.commentary ? wrapCommentary(s.commentary, box - 2, COMMENTARY_ROWS) : [];
   void paint;
   const thinking = (s.thought || []).map((t) => P.meta(T.clip(t, box - 2)));
-  const body = [...(s.plan || []), ...thinking, ...said.map((t) => P.meta(t)), ...(s.agents || []).map((a) => P.meta(a)), ...(state.activityExpanded ? s.detail.map((t) => P.meta(t)) : [])];
+  // COMPLETED CALLS ABOVE THE THOUGHT: the ✓ detail rows are work already done — they happened before the
+  // reasoning now streaming, so drawn below it they read as if they came after it.
+  const ticks = state.activityExpanded ? s.detail.map((t) => P.meta(t)) : [];
+  const body = [...(s.plan || []), ...ticks, ...thinking, ...said.map((t) => P.meta(t)), ...(s.agents || []).map((a) => P.meta(a))];
   const out = body.slice(0, height).map((t) => ground(t));
   while (out.length < height) out.push('');
   return out.map((l) => T.fit(l, width));

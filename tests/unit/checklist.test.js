@@ -142,6 +142,33 @@ module.exports = async function () {
     assert.strictEqual(box.summary({ ...state, busy: false }, now, 100), null, 'finished work goes to the conversation, not the box');
   });
 
+  await test('BOX: expanded completed-call ticks sit ABOVE the thinking lines (done work precedes current reasoning)', () => {
+    const progress = require('../../src/streamprogress');
+    const now = Date.parse(at(40));
+    const live = progress.begin(now - 10000);
+    progress.reasoning(live, 2100, now - 4000);
+    progress.thought(live, 'ZebraQuokka reasoning marker');
+    const state = {
+      busy: true,
+      activityExpanded: true,
+      plan: { steps: steps([['read ring keys', 'active', { startedAt: at(19) }], ['fix timeline', 'todo']]) },
+      recent: [
+        { name: 'grep', target: 'fn sync_rings', ok: true },
+        { name: 'read_file', target: 'src/nav.js', ok: true },
+        { name: 'shell', target: 'grep -n track_lanes', ok: true },
+      ],
+      phase: { phase: 'RECEIVING', live },
+      cwd: '/project',
+      phaseSince: now - 5000,
+    };
+    const drawn = box.draw(state, 100, 14, now).map(plain);
+    const tickAt = drawn.findIndex((r) => r.includes('✓ grep'));
+    const thoughtAt = drawn.findIndex((r) => r.includes('ZebraQuokka reasoning marker'));
+    assert.ok(tickAt >= 0, `tick rows drawn:\n${drawn.join('\n')}`);
+    assert.ok(thoughtAt >= 0, 'the thinking lines are drawn');
+    assert.ok(tickAt < thoughtAt, 'completed calls sit above the LLM thought, never below it');
+  });
+
   await test('BOX: the one-row fallback shows the step in hand, not the oldest row in the window', () => {
     const now = Date.parse(at(40));
     const state = {
