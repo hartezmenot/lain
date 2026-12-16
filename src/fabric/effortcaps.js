@@ -104,15 +104,27 @@ function planFor({ conn, route: r, cfg = {}, chat = 'chat' } = {}) {
   return conn.runtime ? null : forRequest({ levels: [], requested: cfg.effort, profile: cfg.executionProfile });
 }
 
+/**
+ * LAIN'S OWN DEFAULT PIN per family|model — applied after the provider's levels are known, under the person's
+ * override. Luna: Codex reports its default as Medium, but Low measured the same passes faster (rename fixture
+ * and bug fixture), so an unchosen Luna lane runs Low instead of spending Medium thinking by default.
+ */
+const PINNED_DEFAULTS = Object.freeze({ 'codex|gpt-6-luna': 'low' });
+
 /** THE LEVELS ONE ROUTE OFFERS for one model. */
 function forRoute({ family, model, row = null, route = null, conn = null, overrides = null } = {}) {
   const ov = overrides && overrides[`${family}|${model}`];
   if (ov && Array.isArray(ov.levels)) return { levels: order(ov.levels), default: norm(ov.default) || null, source: 'your override' };
-  if (row && Array.isArray(row.efforts) && row.efforts.length) return { levels: order(row.efforts), default: norm(row.defaultEffort) || null, source: 'reported by the provider' };
-  if (route && Array.isArray(route.efforts) && route.efforts.length) return { levels: order(route.efforts), default: null, source: 'the route\'s own model ids' };
-  const d = declared({ runtime: (conn && conn.runtime) || (row && row.runtime) || null, protocol: conn && conn.protocol, upstreamId: (route && (route.upstreamId || model)) || model, provider: conn && conn.provider, baseUrl: conn && conn.baseUrl });
-  if (d) return { levels: d.levels, default: d.default || null, source: d.source };
-  return { levels: [], default: null, source: null };
+  let out = null;
+  if (row && Array.isArray(row.efforts) && row.efforts.length) out = { levels: order(row.efforts), default: norm(row.defaultEffort) || null, source: 'reported by the provider' };
+  else if (route && Array.isArray(route.efforts) && route.efforts.length) out = { levels: order(route.efforts), default: null, source: 'the route\'s own model ids' };
+  else {
+    const d = declared({ runtime: (conn && conn.runtime) || (row && row.runtime) || null, protocol: conn && conn.protocol, upstreamId: (route && (route.upstreamId || model)) || model, provider: conn && conn.provider, baseUrl: conn && conn.baseUrl });
+    out = d ? { levels: d.levels, default: d.default || null, source: d.source } : { levels: [], default: null, source: null };
+  }
+  const pin = PINNED_DEFAULTS[`${family}|${model}`];
+  if (pin && out.levels.includes(pin)) out = { ...out, default: pin, source: 'LAIN default for this model' };
+  return out;
 }
 
 /** Is `effort` one of these levels? null (the model's default) always is. */
