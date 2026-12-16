@@ -407,7 +407,7 @@ function switchBacking(app, session, which, accountId) {
 /** The route, model and effort a turn on this lane sends through, or the refusal (turnCfg). */
 function routeCfg(app, session, which) {
   const l = lane(app, session, which);
-  if (l.ok) return { ok: true, model: l.catalogModel || l.model, logicalModel: l.model, connection: l.route, account: l.account, family: l.family, effort: l.effort, effortDefault: l.effortSource === 'provider' && !l.effort ? l.effective : null, effortKnown: l.effortKnown, lainEffort: l.effortSource === 'lain' ? l.effective : null };
+  if (l.ok) return { ok: true, model: l.catalogModel || l.model, logicalModel: l.model, connection: l.route, account: l.account, family: l.family, effort: l.effort, effortDefault: l.effortSource === 'provider' && !l.effort ? l.effective : (l.effortSource === 'lain' && !l.effort && l.display && (l.display.execution === 'FAST' || l.display.execution === 'ECO') ? 'low' : null), effortKnown: l.effortKnown, lainEffort: l.effortSource === 'lain' ? l.effective : null };
   return { ok: false, model: l.model, why: l.why || 'choose a provider and a model', code: l.needs };
 }
 
