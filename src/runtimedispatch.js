@@ -17,7 +17,7 @@ function target(app) {
   // THE LANE'S FAMILY AND EFFORT (Phase 8.3) — the effort is already one the model declares (sessionintel).
   let lane = null;
   try { lane = require('./sessionintel').lane(app, app.session, 'coding'); } catch { lane = null; }
-  return { modelId: sel.modelId, runtime: row.runtime, label: row.label || sel.modelId, connectionId: row.connectionId, instanceId: (/^runtime:[\w-]+:(.+)$/.exec(String(row.connectionId || '')) || [])[1] || null, effort: (lane && lane.effort) || null, family: (lane && lane.family) || null };
+  return { modelId: sel.modelId, runtime: row.runtime, label: row.label || sel.modelId, connectionId: row.connectionId, instanceId: (/^runtime:[\w-]+:(.+)$/.exec(String(row.connectionId || '')) || [])[1] || null, effort: (lane && lane.effort) || null, family: (lane && lane.family) || null, lainEffort: lane && lane.effortSource === 'lain' ? (lane.effective || lane.effort || null) : null };
 }
 
 /** Should this turn go to a runtime agent? Pure; no side effects. */
@@ -53,11 +53,16 @@ async function* run(app, text, verdict, { from = null, typed = false, signal = n
     project: session.cwd, role: 'agent', sessionId: session.id, taskId: session.task ? session.task.id : null, signal, app,
   });
   if (!opened.ok) { record.stopReason = 'aborted'; turnclose.close(session, session.lifecycle || null, record); yield { type: 'done', record }; return; }
-  if (opened.env.rec) { opened.env.rec.protocol = 'runtime'; opened.env.rec.runtime = t.runtime; opened.env.rec.family = t.family; opened.env.rec.logicalModel = t.modelId; opened.env.rec.effort = t.effort; }
+  if (opened.env.rec) { opened.env.rec.protocol = 'runtime'; opened.env.rec.runtime = t.runtime; opened.env.rec.family = t.family; opened.env.rec.logicalModel = t.modelId; opened.env.rec.effort = t.effort; opened.env.rec.lainEffort = t.lainEffort || null; }
   yield { type: 'notice', level: 'info', message: `${adapter.label} is working on this in ${session.cwd} with its own tools.` };
   let out = ''; let receipt = null; let tools = 0;
   try {
-    for await (const ev of adapter.agent(app, { prompt: String(text), model: t.modelId, effort: t.effort, cwd: session.cwd, signal, instanceId: t.instanceId })) {
+    // LAIN EFFORT ON A RUNTIME ROUTE: the runtime does its own tools, so LAIN's knobs cannot reach inside it — the
+    // process contract rides the prompt instead (only for a LAIN-source lane; a provider effort goes as the
+    // runtime's own variant/flag and is never duplicated as prose).
+    const effortLine = t.lainEffort ? require('./simpleprompt').effortLine(t.lainEffort) : '';
+    const promptText = effortLine ? `${String(text)}\n\n${effortLine}` : String(text);
+    for await (const ev of adapter.agent(app, { prompt: promptText, model: t.modelId, effort: t.effort, cwd: session.cwd, signal, instanceId: t.instanceId })) {
       if (!ev) continue;
       if (ev.type === 'text') { out += ev.chunk; yield { type: 'text', chunk: ev.chunk }; continue; }
       // THE RUNTIME'S OWN TOOLS, as facts every surface reads (sessionjournal.js) — a real WebSearch is shown as one.
