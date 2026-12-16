@@ -70,8 +70,8 @@ module.exports = async function () {
       await si.choose(app, app.session, { lane: 'coding', family: 'api:lain:fx', model: 'model-c' });
       require('../../src/profile').set(app.session, 'NORMAL');
       let l = si.lane(app, app.session, 'coding');
-      assert.deepStrictEqual([l.effort, l.effective, l.effortExplicit], [null, 'medium', false], 'NORMAL: Medium by default (swapped with High)');
-      assert.strictEqual(pcOf(app).lainEffort, 'medium');
+      assert.deepStrictEqual([l.effort, l.effective, l.effortExplicit], [null, 'low', false], 'NORMAL: Low by default (the old Medium after the ladder shift)');
+      assert.strictEqual(pcOf(app).lainEffort, 'low');
       const r = await si.choose(app, app.session, { lane: 'coding', effort: 'max' });
       assert.ok(r.ok, r.why);
       l = si.lane(app, app.session, 'coding');
@@ -92,10 +92,10 @@ module.exports = async function () {
       assert.strictEqual(pcOf(app).lainEffort, 'xhigh', 'XHigh is a real LAIN level and reaches the request');
     });
 
-    await test('S12a FAST/ECO: Low is the default LAIN effort, and the header says it is the profile\'s; an explicit choice wins and is shown as chosen', async () => {
+    await test('S12a FAST/ECO: Low (the old Medium) is the default LAIN effort in every profile since the ladder shift; an explicit choice wins and is shown as chosen', async () => {
       const app = appWith('http://127.0.0.1:9/v1');
       await si.choose(app, app.session, { lane: 'coding', family: 'api:lain:fx', model: 'model-c' });
-      for (const [p, why] of [['FAST', 'Fast default'], ['ECO', 'Eco default']]) {
+      for (const [p, why] of [['FAST', 'Default'], ['ECO', 'Default'], ['NORMAL', 'Default']]) {
         require('../../src/profile').set(app.session, p);
         const l = si.lane(app, app.session, 'coding');
         assert.deepStrictEqual([l.effective, l.effortDefaultWhy], ['low', why], p);
@@ -123,10 +123,10 @@ module.exports = async function () {
       assert.strictEqual(pcOf(app2).lainEffort, 'low');
     });
 
-    await test('S12a KNOBS: Low 2 parallel reads · tightest output · earliest compaction; Medium the resting middle; High the profile; XHigh 3 · wider · later; Max 4 · loosest · latest', () => {
+    await test('S12a KNOBS (shifted ladder): Low the standard resting rung; Medium the profile unchanged; High 3-wide · wider · later; XHigh 4 · widest-but-one; Max 6 · double output · latest compaction, most aggressive', () => {
       const pr = require('../../src/profile');
-      assert.deepStrictEqual(['low', 'medium', 'high', 'xhigh', 'max'].map((e) => pr.concurrency('NORMAL', e)), [2, 2, 2, 3, 4]);
-      assert.deepStrictEqual(['low', 'medium', 'high', 'xhigh', 'max'].map((e) => pr.concurrency('FAST', e)), [2, 4, 4, 3, 4], 'High/Medium are the profile default');
+      assert.deepStrictEqual(['low', 'medium', 'high', 'xhigh', 'max'].map((e) => pr.concurrency('NORMAL', e)), [2, 2, 3, 4, 6]);
+      assert.deepStrictEqual(['low', 'medium', 'high', 'xhigh', 'max'].map((e) => pr.concurrency('FAST', e)), [4, 4, 3, 4, 6], 'Low/Medium follow the profile concurrency; new Max exceeds the old Max (4)');
       const out = ['low', 'medium', 'high', 'xhigh', 'max'].map((e) => pr.outputScale('NORMAL', e));
       assert.ok(out[0] < out[1] && out[1] < out[2] && out[2] < out[3] && out[3] < out[4], JSON.stringify(out));
       const at = ['low', 'medium', 'high', 'xhigh', 'max'].map((e) => pr.compactAt('NORMAL', e));
@@ -137,11 +137,11 @@ module.exports = async function () {
       const len = (e) => tb.bound('read_file', {}, huge, { cfg: { lainEffort: e } }).length;
       assert.ok(len('low') < len('medium') && len('medium') < len('high') && len('high') < len('xhigh') && len('xhigh') < len('max'), `${len('low')} < ${len('medium')} < ${len('high')} < ${len('xhigh')} < ${len('max')}`);
       const line = (e) => require('../../src/simpleprompt').effortLine(e);
-      assert.match(line('low'), /Effort: low\..*direct route.*fix the break at that spot only/, 'Low: direct pathway fix, nothing unrelated touched');
-      assert.match(line('medium'), /Effort: medium\..*reproduce or trap/, 'Medium: the standard trap-first route (the parity default)');
-      assert.match(line('high'), /Effort: high\..*sibling code/, 'High: fitting sibling depth');
-      assert.match(line('xhigh'), /Effort: xhigh\..*root-cause/, 'XHigh: root-cause depth where systemic');
-      assert.match(line('max'), /Effort: max\..*guardrail/, 'Max: prevention where it fits');
+      assert.match(line('low'), /Effort: low\..*reproduce or trap/, 'Low: the standard trap-first route (the parity default, old Medium)');
+      assert.match(line('medium'), /Effort: medium\..*sibling code/, 'Medium: fitting sibling depth (old High)');
+      assert.match(line('high'), /Effort: high\..*root-cause/, 'High: root-cause depth where systemic (old XHigh)');
+      assert.match(line('xhigh'), /Effort: xhigh\..*prevention where it fits/, 'XHigh: prevention where it fits (old Max)');
+      assert.match(line('max'), /Effort: max\..*deepest route.*adversarially/, 'Max: the new deepest, most aggressive rung');
       for (const e of ['low', 'medium', 'high', 'xhigh', 'max']) {
         assert.match(line(e), /run_background/, `${e}: longer checks launch in the background`);
         assert.match(line(e), /collect/, `${e}: collected before claimed`);
@@ -178,17 +178,18 @@ module.exports = async function () {
           assert.ok(!('reasoning_effort' in s.body) && !('enable_thinking' in s.body) && !('thinking' in s.body), 'nothing undeclared on the wire');
         }
         const tailOf = (e) => seen.find((s) => s.prof === 'NORMAL' && s.e === e).tail;
-        assert.match(tailOf('low'), /Effort: low\. Take the most direct route/);
-        assert.match(tailOf('medium'), /Effort: medium\. Standard route: reproduce or trap/);
-        assert.match(tailOf('max'), /Effort: max\. Standard route plus prevention where it fits/);
-        assert.match(tailOf('high'), /Effort: high\. Standard route plus fitting depth/, 'High adds its fitting-depth contract');
+        assert.match(tailOf('low'), /Effort: low\. Standard route: reproduce or trap/);
+        assert.match(tailOf('medium'), /Effort: medium\. Standard route plus fitting depth/);
+        assert.match(tailOf('high'), /Effort: high\. Standard route plus root-cause depth/);
+        assert.match(tailOf('xhigh'), /Effort: xhigh\. Standard route plus prevention where it fits/);
+        assert.match(tailOf('max'), /Effort: max\. Take the deepest route/);
         assert.doesNotMatch(seen[0].system, /Effort: (low|max)/, 'never in the cached prefix');
         process.stdout.write(`      tools ${seen[0].tools.length} B · system ${seen[0].system.length} B — identical across 9 (profile × LAIN effort) requests; reqtrace systemChars ${seen[0].trace.systemChars} · toolSchemaChars ${seen[0].trace.toolSchemaChars} · ${seen[0].trace.toolCount} tools\n`);
         assert.ok(seen.every((x) => x.trace.systemChars === seen[0].trace.systemChars && x.trace.toolSchemaChars === seen[0].trace.toolSchemaChars), 'the trace agrees');
       } finally { ep.server.close(); }
     });
 
-    await test('S12a THINKING SWITCH: only where declared — Low turns it off, High/Max on; nothing without a declaration', async () => {
+    await test('S12a THINKING SWITCH: only where declared — on at every current rung (the old Low off-rung was removed); nothing without a declaration', async () => {
       const caps = require('../../src/fabric/effortcaps');
       assert.strictEqual(caps.thinkingSwitch({ conn: { baseUrl: 'https://api.z.ai/api/paas/v4', provider: 'zai' }, upstreamId: 'glm-4.7' }), 'thinking.type');
       assert.strictEqual(caps.thinkingSwitch({ conn: { baseUrl: 'https://dashscope-intl.aliyuncs.com/compatible-mode/v1' }, upstreamId: 'qwen3-32b' }), 'enable_thinking');
@@ -196,7 +197,7 @@ module.exports = async function () {
       assert.strictEqual(caps.thinkingSwitch({ conn: { thinkingSwitch: 'none', baseUrl: 'https://api.z.ai/api/paas/v4' }, upstreamId: 'glm-4.7' }), null, 'a connection can say it has none');
       const ep = await fakeEndpoint();
       try {
-        for (const [sw, e, want] of [['enable_thinking', 'low', { enable_thinking: false }], ['enable_thinking', 'max', { enable_thinking: true }], ['thinking.type', 'low', { thinking: { type: 'disabled' } }], ['thinking.type', 'high', { thinking: { type: 'enabled' } }]]) {
+        for (const [sw, e, want] of [['enable_thinking', 'low', { enable_thinking: true }], ['enable_thinking', 'max', { enable_thinking: true }], ['thinking.type', 'low', { thinking: { type: 'enabled' } }], ['thinking.type', 'high', { thinking: { type: 'enabled' } }]]) {
           const app = appWith(ep.url, { thinkingSwitch: sw });
           await si.choose(app, app.session, { lane: 'coding', family: 'api:lain:fx', model: 'model-c', effort: e });
           const pc = pcOf(app);
@@ -215,7 +216,7 @@ module.exports = async function () {
       require('../../src/profile').set(app.session, 'FAST');
       const st = await require('../../src/harnessapp/state').read(app);
       const c = st.models.coding;
-      assert.deepStrictEqual([c.efforts, c.effortSource, c.effective, c.effectiveLabel, c.effortDefaultWhy], [['low', 'medium', 'high', 'xhigh', 'max'], 'lain', 'low', 'Low', 'Fast default']);
+      assert.deepStrictEqual([c.efforts, c.effortSource, c.effective, c.effectiveLabel, c.effortDefaultWhy], [['low', 'medium', 'high', 'xhigh', 'max'], 'lain', 'low', 'Low', 'Default']);
       const r = await require('../../src/harnessapp/routes').ROUTES['POST /api/intel/effort'](app, { lane: 'coding', effort: 'max' });
       assert.strictEqual(r.code, 200, JSON.stringify(r.body));
       const c2 = (await require('../../src/harnessapp/state').read(app)).models.coding;

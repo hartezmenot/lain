@@ -372,9 +372,10 @@ async function* openaiChat(pc, messages, opts) {
   const payload = { model: pc.model, messages: body, stream: true, stream_options: { include_usage: true } };
   if (pc.effortWire === 'reasoning_effort' && pc.effort) payload.reasoning_effort = String(pc.effort);
   if (opts && opts.wireOut) opts.wireOut.effort = payload.reasoning_effort || null;   // native effort (GLM-5.3 on Z.ai), only as declared
-  // LAIN EFFORT'S THINKING SWITCH (S12a), only on a route that declares one (effortcaps.thinkingSwitch): Low off, High/Max on.
+  // LAIN EFFORT'S THINKING SWITCH (S12a), only on a route that declares one (effortcaps.thinkingSwitch): on at every
+  // current rung (the old Low rung that turned it off was removed in the ladder shift — Low is now the standard route).
   if (pc.thinkingSwitch && pc.lainEffort) {
-    const on = pc.lainEffort !== 'low';
+    const on = true;
     if (pc.thinkingSwitch === 'enable_thinking') payload.enable_thinking = on;
     else if (pc.thinkingSwitch === 'thinking.type') payload.thinking = { type: on ? 'enabled' : 'disabled' };
     if (opts && opts.wireOut) opts.wireOut.thinking = on;

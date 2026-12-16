@@ -154,18 +154,18 @@ function live(session, app = null) {
 
 /**
  * LAIN EFFORT'S CONTRACT (S12a, revised): effort is the *approach*, not the deliverable — the same solution by a
- * route whose extra steps are taken only where they fit. Low is the direct pathway fix; Medium (the default) is
- * the standard trap→fix→verify route, at parity with a good provider default; High and above add fitting depth
- * (siblings, root cause, prevention) only where evidence calls for it. Every rung launches longer checks with
- * run_background while work continues and collects them before claiming they passed. In the live tail — never
- * the cached prefix.
+ * route whose extra steps are taken only where they fit. LADDER SHIFT: the old compressed Low was removed; Low is
+ * now the standard trap→fix→verify route (the default, at parity with a good provider default), Medium adds fitting
+ * sibling depth, High root-cause depth, XHigh prevention, and Max is the deepest route of all. Every rung launches
+ * longer checks with run_background while work continues and collects them before claiming they passed. In the live
+ * tail — never the cached prefix.
  */
 const EFFORT_LINE = Object.freeze({
-  low: 'Effort: low. Take the most direct route: find where the problem lives, check the wiring/pathway there, and fix the break at that spot only — do not touch unrelated code. Launch any smoke check with run_background while you read, then collect it before claiming it passed. After editing, smoke-test the fix and tell the user the result. Sweep your own scratch residue; take no step beyond what this fix fits.',
-  medium: 'Effort: medium. Standard route: reproduce or trap the problem first, fix where the evidence points, then verify with the relevant checks. Launch longer checks with run_background while you work and collect them before claiming they passed; take extra steps only where the evidence fits.',
-  high: 'Effort: high. Standard route plus fitting depth: where the evidence suggests it, check sibling code for the same pattern, add a regression check for the found case, and broaden verification to the blast radius. Launch long checks with run_background and collect them before claiming results.',
-  xhigh: 'Effort: xhigh. Standard route plus root-cause depth where evidence points systemic: find why the problem formed (habitat, invariant, shared pathway), fix at that source rather than the symptom, and weigh alternatives before editing. Long checks run with run_background; collect them before claiming results.',
-  max: 'Effort: max. Standard route plus prevention where it fits: remove the habitat, sweep for the same pattern, and add a guardrail (test, lint, type or documented rule) so this class of bug cannot quietly return. Long checks run with run_background; collect them before claiming results.',
+  low: 'Effort: low. Standard route: reproduce or trap the problem first, fix where the evidence points, then verify with the relevant checks. Launch longer checks with run_background while you work and collect them before claiming they passed; take extra steps only where the evidence fits.',
+  medium: 'Effort: medium. Standard route plus fitting depth: where the evidence suggests it, check sibling code for the same pattern, add a regression check for the found case, and broaden verification to the blast radius. Launch long checks with run_background and collect them before claiming results.',
+  high: 'Effort: high. Standard route plus root-cause depth where evidence points systemic: find why the problem formed (habitat, invariant, shared pathway), fix at that source rather than the symptom, and weigh alternatives before editing. Long checks run with run_background; collect them before claiming results.',
+  xhigh: 'Effort: xhigh. Standard route plus prevention where it fits: remove the habitat, sweep for the same pattern, and add a guardrail (test, lint, type or documented rule) so this class of bug cannot quietly return. Long checks run with run_background; collect them before claiming results.',
+  max: 'Effort: max. Take the deepest route: trap it, find its habitat and root cause, remove the habitat, sweep the whole repo for the same pattern, add a guardrail so it cannot return, and adversarially verify your own fix — try to make it fail before you claim it passes. Launch long checks with run_background and collect them before claiming results.',
 });
 function effortLine(lainEffort) { return EFFORT_LINE[String(lainEffort || '').toLowerCase()] || ''; }
 
