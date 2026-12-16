@@ -136,8 +136,16 @@ module.exports = async function () {
       const huge = { output: 'x'.repeat(200000) };
       const len = (e) => tb.bound('read_file', {}, huge, { cfg: { lainEffort: e } }).length;
       assert.ok(len('low') < len('medium') && len('medium') < len('high') && len('high') < len('xhigh') && len('xhigh') < len('max'), `${len('low')} < ${len('medium')} < ${len('high')} < ${len('xhigh')} < ${len('max')}`);
-      assert.match(require('../../src/simpleprompt').effortLine('xhigh'), /Effort: xhigh\./);
-      assert.strictEqual(require('../../src/simpleprompt').effortLine('medium'), '', 'Medium is silent like High (the resting middle)');
+      const line = (e) => require('../../src/simpleprompt').effortLine(e);
+      assert.match(line('low'), /Effort: low\..*direct route.*fix the break at that spot only/, 'Low: direct pathway fix, nothing unrelated touched');
+      assert.match(line('medium'), /Effort: medium\..*reproduce or trap/, 'Medium: the standard trap-first route (the parity default)');
+      assert.match(line('high'), /Effort: high\..*sibling code/, 'High: fitting sibling depth');
+      assert.match(line('xhigh'), /Effort: xhigh\..*root-cause/, 'XHigh: root-cause depth where systemic');
+      assert.match(line('max'), /Effort: max\..*guardrail/, 'Max: prevention where it fits');
+      for (const e of ['low', 'medium', 'high', 'xhigh', 'max']) {
+        assert.match(line(e), /run_background/, `${e}: longer checks launch in the background`);
+        assert.match(line(e), /collect/, `${e}: collected before claimed`);
+      }
     });
 
     await test('S12a WIRE: tools + system are byte-identical across Low/Medium/High/XHigh/Max and every profile; the tail line is at the end; lainEffort is traced', async () => {
@@ -170,9 +178,10 @@ module.exports = async function () {
           assert.ok(!('reasoning_effort' in s.body) && !('enable_thinking' in s.body) && !('thinking' in s.body), 'nothing undeclared on the wire');
         }
         const tailOf = (e) => seen.find((s) => s.prof === 'NORMAL' && s.e === e).tail;
-        assert.match(tailOf('low'), /Effort: low\. Answer directly, keep exploration minimal, run only the targeted check\./);
-        assert.match(tailOf('max'), /Effort: max\. Investigate thoroughly, consider alternatives before editing, verify with a broader check\./);
-        assert.doesNotMatch(tailOf('high'), /Effort:/, 'High adds nothing');
+        assert.match(tailOf('low'), /Effort: low\. Take the most direct route/);
+        assert.match(tailOf('medium'), /Effort: medium\. Standard route: reproduce or trap/);
+        assert.match(tailOf('max'), /Effort: max\. Standard route plus prevention where it fits/);
+        assert.match(tailOf('high'), /Effort: high\. Standard route plus fitting depth/, 'High adds its fitting-depth contract');
         assert.doesNotMatch(seen[0].system, /Effort: (low|max)/, 'never in the cached prefix');
         process.stdout.write(`      tools ${seen[0].tools.length} B · system ${seen[0].system.length} B — identical across 9 (profile × LAIN effort) requests; reqtrace systemChars ${seen[0].trace.systemChars} · toolSchemaChars ${seen[0].trace.toolSchemaChars} · ${seen[0].trace.toolCount} tools\n`);
         assert.ok(seen.every((x) => x.trace.systemChars === seen[0].trace.systemChars && x.trace.toolSchemaChars === seen[0].trace.toolSchemaChars), 'the trace agrees');
