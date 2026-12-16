@@ -10,8 +10,14 @@ const MIGRATE = Object.freeze({ SLOW: 'ECO' });
 const CONCURRENCY = Object.freeze({ FAST: 4, NORMAL: 2, ECO: 2 });
 /** The tool-output cap, as a share of the normal one. */
 const OUTPUT_SCALE = Object.freeze({ FAST: 1, NORMAL: 1, ECO: 0.5 });
-/** Compaction starts at this share of the context window. */
-const COMPACT_AT = Object.freeze({ FAST: 0.8, NORMAL: 0.8, ECO: 0.6 });
+/** Compaction starts at this share of the context window. ECO is the CACHE-KEEPER:
+ *  0.92 — compact as late as the window allows. Every compaction splices a summary
+ *  over the history and resets the server prefix cache to zero; ECO's whole point
+ *  is keeping that cache above ~95% hit across a long session (measured 97.2% on
+ *  short Q3 tasks where nothing compacted). Its growth control is the halved tool
+ *  output cap instead, plus elision of unsent results (cache-safe). The old ECO
+ *  0.6 compacted EARLY — the most cache-hostile setting available, inverted. */
+const COMPACT_AT = Object.freeze({ FAST: 0.8, NORMAL: 0.8, ECO: 0.92 });
 /** The context budget is the same for every profile (ECO's half budget, which stubbed results, is gone). */
 const BUDGET_SCALE = Object.freeze({ FAST: 1, NORMAL: 1, ECO: 1 });
 
@@ -64,7 +70,18 @@ const pick = (table, profile) => table[normalize(profile) || 'NORMAL'];
 const scale = (profile) => pick(BUDGET_SCALE, profile);
 const concurrency = (profile, lainEffort = null) => effortOf(lainEffort).concurrency || pick(CONCURRENCY, profile);
 const outputScale = (profile, lainEffort = null) => pick(OUTPUT_SCALE, profile) * effortOf(lainEffort).output;
-const compactAt = (profile, lainEffort = null) => Math.min(0.92, Math.max(0.4, pick(COMPACT_AT, profile) + effortOf(lainEffort).compactShift));
+/** A per-session override (session.compactAtOverride, carried on cfg by turnCfg):
+ *  a valid share wins over the profile table — per-session tuning and race-free
+ *  A/B testing instead of editing this global table (which flipped every session
+ *  in the process at once — the race that invalidated one benchmark arm). */
+function validOverride(v) {
+  const n = Number(v);
+  return Number.isFinite(n) && n >= 0.4 && n <= 0.97 ? n : null;
+}
+const compactAt = (profile, lainEffort = null, override = null) => {
+  const base = validOverride(override);
+  return Math.min(0.97, Math.max(0.4, (base != null ? base : pick(COMPACT_AT, profile)) + effortOf(lainEffort).compactShift));
+};
 
 /** Every profile may delegate: the profile changes spend, not behaviour. */
 function allowsExtraAgents() { return { ok: true }; }
@@ -80,4 +97,4 @@ function label(session) {
   return e && e.explicit && e.effort ? `${p} · effort ${e.effort} (your setting)` : p;
 }
 
-module.exports = { PROFILES, MIGRATE, BUDGET_SCALE, CONCURRENCY, OUTPUT_SCALE, COMPACT_AT, LAIN_EFFORT, normalize, of, set, toggle, scale, concurrency, outputScale, compactAt, allowsExtraAgents, guidance, label };
+module.exports = { PROFILES, MIGRATE, BUDGET_SCALE, CONCURRENCY, OUTPUT_SCALE, COMPACT_AT, LAIN_EFFORT, normalize, of, set, toggle, scale, concurrency, outputScale, compactAt, validOverride, allowsExtraAgents, guidance, label };

@@ -97,7 +97,7 @@ module.exports = async function () {
   await test('PROFILE (S5.1): only spend differs — effort default, parallel reads, output cap, compaction point; never behaviour', () => {
     assert.deepStrictEqual(['NORMAL', 'FAST', 'ECO'].map((p) => profile.concurrency(p)), [2, 4, 2], 'parallel read-only calls per step');
     assert.deepStrictEqual(['NORMAL', 'FAST', 'ECO'].map((p) => profile.outputScale(p)), [1, 1, 0.5], 'ECO: a tighter tool output cap');
-    assert.ok(profile.compactAt('ECO') < profile.compactAt('NORMAL') && profile.compactAt('FAST') === profile.compactAt('NORMAL'), 'ECO compacts earlier');
+    assert.ok(profile.compactAt('ECO') > profile.compactAt('NORMAL') && profile.compactAt('FAST') === profile.compactAt('NORMAL'), 'ECO is the cache-keeper: compacts LATER than NORMAL (every compaction resets the prefix cache)');
     const budget = require('../../src/contextbudget');
     const pc = { ctx: 200000 };
     assert.strictEqual(budget.charsFor(pc, { executionProfile: 'ECO' }), budget.charsFor(pc, { executionProfile: 'NORMAL' }), 'no half budget for ECO (it stubbed results)');
