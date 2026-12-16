@@ -142,7 +142,7 @@ function build(app) {
     id: c.id, provider: c.provider, via: 'native', auth: 'none', protocol: PROTOCOL, runtime: c.runtime, locality: c.locality, instanceId: c.instanceId || null,
     baseUrl: '', envKey: null, credentialRef: null, apiKey: '',
     models: c.models, declaredModels: true, discoveredAt: null, readiness: 'AUTHENTICATED',
-    ctx: 128000, maxTokens: 4096,
+    ctx: 128000,   // no maxTokens stamp: provider.resolve derives it from the model's discovered window
   }));
 }
 
