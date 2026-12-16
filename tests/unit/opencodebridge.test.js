@@ -142,6 +142,35 @@ module.exports = async function () {
     assert.ok(!other.roles.includes('AGENT'), 'another model is not assumed to be an Agent');
   });
 
+  await test('EFFORT CONTRACT: a LAIN-source runtime lane carries the effort line into the runtime prompt', async () => {
+    const rd = require('../../src/runtimedispatch');
+    const ocrun = require('../../src/drivers/opencoderun');
+    const mi = require('../../src/modelinventory');
+    const rc = require('../../src/runtimeconnections');
+    const si2 = require('../../src/sessionintel');
+    const captured = [];
+    const origAgent = ocrun.agent;
+    const origSel = mi.codingSelection;
+    const origRow = rc.rowFor;
+    const origLane = si2.lane;
+    ocrun.agent = async function* (a, opts) { captured.push(opts); yield { type: 'text', chunk: 'ok' }; yield { type: 'finish', reason: 'stop' }; };
+    mi.codingSelection = () => ({ modelId: 'opencode/big-pickle', connectionId: 'runtime:opencode:fake' });
+    rc.rowFor = () => ({ runtime: 'opencode', roles: ['AGENT'], connectionId: 'runtime:opencode:fake', label: 'BIG Pickle' });
+    try {
+      si2.lane = () => ({ effort: null, effortSource: 'lain', effective: 'medium', family: 'opencode' });
+      const t = rd.target(app);
+      assert.strictEqual(t.lainEffort, 'medium', 'the lane in force (default Medium) is the dispatch target’s LAIN effort');
+      for await (const ev of rd.run(app, 'the settings button does not open the page', {}, {})) void ev;
+      assert.strictEqual(captured.length, 1);
+      assert.match(captured[0].prompt, /^the settings button does not open the page\n\nEffort: medium\./, 'the LAIN effort line rides the runtime prompt');
+      assert.strictEqual(captured[0].effort, null, 'no native effort is invented for a LAIN lane');
+      si2.lane = () => ({ effort: 'low', effortSource: 'lain', effective: 'low', family: 'opencode' });
+      for await (const ev of rd.run(app, 'the settings button does not open the page', {}, {})) void ev;
+      assert.match(captured[1].prompt, /Effort: low\. Take the most direct route/, 'a chosen Low rides it instead');
+      assert.strictEqual(captured[1].effort, 'low', 'and still rides the variant channel, as before');
+    } finally { ocrun.agent = origAgent; mi.codingSelection = origSel; rc.rowFor = origRow; si2.lane = origLane; }
+  });
+
   await test('SESSIONS: OpenCode’s sessions are read through its API — Resume in OpenCode / Continue in LAIN, never its storage', async () => {
     const ocrun = require('../../src/drivers/opencoderun');
     const list = await ocrun.listSessions(app);

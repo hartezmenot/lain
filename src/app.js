@@ -230,6 +230,12 @@ class App {
         const rows = require('./continuity').turnEndRows(this.session, record);
         if (rows.length) require('./continuity').writeRows(this, rows, { C });
       } catch { /* the DONE line already said the essentials */ }
+      // A background shell started this turn still running is said out loud (never a forced wait): its result
+      // rejoins the session when it lands, and /jobs shows it meanwhile.
+      try {
+        const running = this._jobs && typeof this._jobs.running === 'function' ? this._jobs.running() : [];
+        if (running.length) this.render.notice('info', `${running.length} background shell${running.length === 1 ? '' : 's'} still running (${running.map((j) => j.id).join(', ')}) — result${running.length === 1 ? '' : 's'} rejoin${running.length === 1 ? 's' : ''} when finished.`);
+      } catch { /* observable via /jobs */ }
       // REQUEST_READY is earned by a request that actually succeeded.
       const pc = providerMod.resolve({ ...this.cfg, _evidence: this.connectionEvidence });
       connectionsMod.noteTurn(this.connectionEvidence, pc.connectionId || pc.provider, record);
