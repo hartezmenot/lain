@@ -56,8 +56,8 @@ module.exports = async function () {
       assert.ok(!s.messages.some((m) => m.role === 'tool' && !s.messages.some((x) => (x.tool_calls || []).some((c) => c.id === m.tool_call_id))), 'no orphaned tool result');
       assert.match(cmp.line(r), /^Compacted · \d+k → \d+k$/);
       // due() measures at CHARS_PER_TOKEN (3.6) against the usable window (ctx - out - reserve):
-      // ECO fires at 0.6 x 119,904 = 71,942 est. tokens, NORMAL at 0.8 x = 95,923.
-      assert.ok(cmp.due({ contextChars: () => Math.round(3.6 * 85000) }, { ctx: 128000 }, { executionProfile: 'ECO' }) && !cmp.due({ contextChars: () => Math.round(3.6 * 85000) }, { ctx: 128000 }, { executionProfile: 'NORMAL' }), 'ECO compacts earlier');
+      // NORMAL fires at 0.8 x 119,904 = 95,923 est. tokens; ECO (cache-keeper) at 0.92 x = 110,312.
+      assert.ok(cmp.due({ contextChars: () => Math.round(3.6 * 100000) }, { ctx: 128000 }, { executionProfile: 'NORMAL' }) && !cmp.due({ contextChars: () => Math.round(3.6 * 100000) }, { ctx: 128000 }, { executionProfile: 'ECO' }), 'NORMAL compacts earlier than ECO (cache-keeper)');
     });
   });
 

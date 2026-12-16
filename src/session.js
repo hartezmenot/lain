@@ -444,7 +444,7 @@ class Session {
       ...(this.origin ? { origin: this.origin } : {}),
       // A DESIGN SESSION (design.js) is its own kind; an ordinary session writes nothing here.
       ...(this.kind ? { kind: this.kind } : {}),
-      execMode: this.execMode || null, focus: Boolean(this.focus), fast: Boolean(this.fast), profile: this.profile || null,
+      execMode: this.execMode || null, focus: Boolean(this.focus), fast: Boolean(this.fast), profile: this.profile || null, compactAtOverride: this.compactAtOverride || null,
       decisions: Array.isArray(this.decisions) ? this.decisions.slice(-20) : [],
       bgResults: Array.isArray(this._bgResults) ? this._bgResults.slice(-20) : [],
       ...(Array.isArray(this.retainedResults) && this.retainedResults.length
@@ -527,6 +527,7 @@ class Session {
     if (data.origin && typeof data.origin === 'object') s.origin = data.origin;
     if (data.kind === 'design') s.kind = 'design';
     s.execMode = data.execMode || null; s.focus = Boolean(data.focus); s.fast = Boolean(data.fast); s.profile = data.profile ? (require('./profile').normalize(data.profile) || null) : null;   // SLOW (retired) → ECO
+    s.compactAtOverride = require('./profile').validOverride(data.compactAtOverride);
     s.decisions = Array.isArray(data.decisions) ? data.decisions : [];
     s._bgResults = Array.isArray(data.bgResults) ? data.bgResults : [];
     s.taskClassVerdict = data.taskClassVerdict || null;

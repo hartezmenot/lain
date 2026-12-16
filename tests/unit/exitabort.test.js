@@ -79,6 +79,28 @@ module.exports = async function () {
     } finally { la.current = realCurrent; rc.rowFor = realRowFor; }
   });
 
+  await test('PROFILE PER SESSION: compactAtOverride wins over the table, validates, and rides turnCfg', async () => {
+    const prof = require('../../src/profile');
+    assert.strictEqual(prof.validOverride(0.6), 0.6);
+    assert.strictEqual(prof.validOverride(2), null, 'out of range is no override');
+    assert.strictEqual(prof.validOverride('x'), null);
+    assert.strictEqual(prof.compactAt('ECO', null, 0.6), 0.6, 'override beats the ECO table value');
+    assert.strictEqual(prof.compactAt('ECO', null), 0.92, 'table value without an override');
+    assert.strictEqual(prof.compactAt('NORMAL', 'low', 0.6), 0.5, 'effort shift still applies on top of an override');
+    // due() honours the per-turn cfg override (the race-free A/B seam).
+    const compactor = require('../../src/compactor');
+    const session = { contextChars: () => 300000 };
+    const pc = { ctx: 128000, maxTokens: 4096 };
+    assert.strictEqual(compactor.due(session, pc, { executionProfile: 'ECO' }), false, '300k chars (83k tok) is under ECO-new 92% of 120k usable');
+    assert.strictEqual(compactor.due(session, pc, { executionProfile: 'ECO', compactAtOverride: 0.6 }), true, 'the same session compacts under a 0.6 override');
+    // turnCfg carries the session's override onto the cloned cfg, never the shared app.cfg.
+    const sv = require('../../src/sessionviews');
+    const fakeApp = { cfg: {}, session: { profile: 'ECO', compactAtOverride: 0.6, cwd: '/tmp' } };
+    const cfg = sv.turnCfg(fakeApp, fakeApp.session);
+    assert.strictEqual(cfg.compactAtOverride, 0.6);
+    assert.strictEqual(fakeApp.cfg.compactAtOverride, undefined, 'the shared cfg is not mutated');
+  });
+
   await test('EXIT ABORT: teardown steps are time-capped so exit always proceeds', async () => {
     const td = require('../../src/teardown');
     assert.strictEqual(typeof td.STEP_TIMEOUT_MS, 'number');
