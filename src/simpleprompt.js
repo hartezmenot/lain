@@ -156,16 +156,19 @@ function live(session, app = null) {
  * LAIN EFFORT'S CONTRACT (S12a, revised): effort is the *approach*, not the deliverable — the same solution by a
  * route whose extra steps are taken only where they fit. LADDER SHIFT: the old compressed Low was removed; Low is
  * now the standard trap→fix→verify route (the default, at parity with a good provider default), Medium adds fitting
- * sibling depth, High root-cause depth, XHigh prevention, and Max is the deepest route of all. Every rung launches
- * longer checks with run_background while work continues and collects them before claiming they passed. In the live
- * tail — never the cached prefix.
+ * sibling depth, High root-cause depth, XHigh prevention, and Max is the deepest route of all. ACCURACY FIRST
+ * (2026-12): effort buys verification against the assignment, never volume — every rung starts from what "done"
+ * means in the assignment (outcome + constraints), verifies each stated requirement, obeys every constraint, and
+ * stops when the assignment is verified. Tokens spent without changing correctness against the assignment are waste
+ * at every rung. Every rung launches longer checks with run_background while work continues and collects them
+ * before claiming they passed. In the live tail — never the cached prefix.
  */
 const EFFORT_LINE = Object.freeze({
-  low: 'Effort: low. Standard route: reproduce or trap the problem first, fix where the evidence points, then verify with the relevant checks. Launch longer checks with run_background while you work and collect them before claiming they passed; take extra steps only where the evidence fits.',
-  medium: 'Effort: medium. Standard route plus fitting depth: where the evidence suggests it, check sibling code for the same pattern, add a regression check for the found case, and broaden verification to the blast radius. Launch long checks with run_background and collect them before claiming results.',
-  high: 'Effort: high. Standard route plus root-cause depth where evidence points systemic: find why the problem formed (habitat, invariant, shared pathway), fix at that source rather than the symptom, and weigh alternatives before editing. Long checks run with run_background; collect them before claiming results.',
-  xhigh: 'Effort: xhigh. Standard route plus prevention where it fits: remove the habitat, sweep for the same pattern, and add a guardrail (test, lint, type or documented rule) so this class of bug cannot quietly return. Long checks run with run_background; collect them before claiming results.',
-  max: 'Effort: max. Take the deepest route: trap it, find its habitat and root cause, remove the habitat, sweep the whole repo for the same pattern, add a guardrail so it cannot return, and adversarially verify your own fix — try to make it fail before you claim it passes. Launch long checks with run_background and collect them before claiming results.',
+  low: 'Effort: low. Standard route: restate what "done" means from the assignment (the exact outcome and its constraints), reproduce or trap it first, fix where the evidence points, then verify every stated requirement, including the smoke check. Launch longer checks with run_background while you work and collect them before claiming they passed. Stop when the stated requirements are verified; take extra steps only where the evidence fits.',
+  medium: 'Effort: medium. Standard route plus fitting depth: where the evidence suggests it, check sibling code for the same pattern, encode the assignment\'s acceptance criteria as a regression check for the found case, and broaden verification to the blast radius. Launch long checks with run_background and collect them before claiming results.',
+  high: 'Effort: high. Standard route plus root-cause depth where evidence points systemic: find why the problem formed (habitat, invariant, shared pathway), fix at that source rather than the symptom, and weigh alternatives before editing — then verify the assignment\'s outcome at the source, not just at the symptom. Long checks run with run_background; collect them before claiming results.',
+  xhigh: 'Effort: xhigh. Standard route plus prevention where it fits: remove the habitat, sweep for the same pattern, and add a guardrail (test, lint, type or documented rule) so this class of bug cannot quietly return — and confirm every assignment constraint held (files and scopes the assignment forbade stay untouched). Long checks run with run_background; collect them before claiming results.',
+  max: 'Effort: max. Take the deepest route: trap it against the assignment\'s own criteria, find its habitat and root cause, remove the habitat, sweep the whole repo for the same pattern, add a guardrail so it cannot return, and adversarially verify each stated requirement and constraint — try to make the assignment outcome fail before you claim it passes. Skip any step that cannot change correctness against the assignment, and say so. Launch long checks with run_background and collect them before claiming results.',
 });
 function effortLine(lainEffort) { return EFFORT_LINE[String(lainEffort || '').toLowerCase()] || ''; }
 
