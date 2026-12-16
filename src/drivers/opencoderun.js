@@ -106,7 +106,11 @@ function envFor(app, instanceId) {
 async function* runStream(app, { prompt, model, mode = 'chat', cwd = null, signal = null, instanceId = null, effort = null } = {}) {
   const bin = binary(app);
   if (!bin) { const e = new Error('OpenCode is not installed'); e.status = 503; throw e; }
-  const upstream = String(model || '').replace(/^opencode\//, '');
+  // LAIN ids namespace OpenCode models as opencode/<provider>/<model>; strip ONLY that namespace segment.
+  // A canonical opencode/<model> id (the free models' current home) keeps its provider — stripping it left the
+  // session model-less, and OpenCode fell back to the account default (the quota-exhausted Go model).
+  const rawModel = String(model || '');
+  const upstream = /^opencode\/[^/]+\//.test(rawModel) ? rawModel.slice('opencode/'.length) : rawModel;
   const env = envFor(app, instanceId);
   const s = await srv().ensure(bin, { env, key: instanceId ? `account:${instanceId}` : 'default' });
   let ok = false;

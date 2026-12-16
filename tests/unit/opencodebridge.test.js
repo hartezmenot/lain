@@ -142,6 +142,15 @@ module.exports = async function () {
     assert.ok(!other.roles.includes('AGENT'), 'another model is not assumed to be an Agent');
   });
 
+  await test('BRIDGE: a canonical opencode/<model> id keeps its provider — only the LAIN namespace segment is stripped', async () => {
+    const ocrun = require('../../src/drivers/opencoderun');
+    const proj = tmpdir('occano-');
+    for await (const ev of ocrun.agent(app, { prompt: 'fix it', model: 'opencode/big-pickle', cwd: proj, effort: 'low' })) { /* drain */ }
+    assert.deepStrictEqual(sessionsSeen().pop().model, { providerID: 'opencode', id: 'big-pickle', variant: 'low' }, 'opencode/big-pickle reaches the server as provider opencode, not a model-less session');
+    for await (const ev of ocrun.agent(app, { prompt: 'fix it', model: 'opencode/opencode/big-pickle', cwd: proj })) { /* drain */ }
+    assert.deepStrictEqual(sessionsSeen().pop().model, { providerID: 'opencode', id: 'big-pickle' }, 'the namespaced LAIN id still strips to provider/model');
+  });
+
   await test('EFFORT CONTRACT: a LAIN-source runtime lane carries the effort line into the runtime prompt', async () => {
     const rd = require('../../src/runtimedispatch');
     const ocrun = require('../../src/drivers/opencoderun');
