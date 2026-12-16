@@ -72,9 +72,9 @@ function forRequest({ levels = [], defaultEffort = null, wire = null, requested 
     return { effort, source: 'provider', wire: effort ? wire : null, levels: levels.slice(), explicit };
   }
   // NO NATIVE EFFORT: LAIN execution effort (context, tools, exploration, delegation) — never sent to the model.
-  // Defaults: FAST/ECO profiles start Low; NORMAL starts Medium (swapped with High — the middle rung is the resting place).
-  const p = String(profile || 'NORMAL').toUpperCase();
-  const lainEffort = want && LAIN_LEVELS.includes(want) ? want : (p === 'FAST' || p === 'ECO' ? 'low' : 'medium');
+  // Default: Low in every profile — Low is the old Medium (the standard route at parity with a provider default);
+  // the old compressed Low rung was removed and the ladder shifted down (see profile.js).
+  const lainEffort = want && LAIN_LEVELS.includes(want) ? want : 'low';
   return { effort: null, lainEffort, source: 'lain', wire: null, levels: [], explicit: Boolean(want) };
 }
 
@@ -83,7 +83,7 @@ function forRequest({ levels = [], defaultEffort = null, wire = null, requested 
  * `thinkingSwitch` ('enable_thinking' | 'thinking.type' | 'none'), else a documented one —
  *   Z.ai GLM-4.5…4.7 (OpenAI-compatible): `thinking: { type: 'enabled' | 'disabled' }` (GLM-5.3 has native effort instead)
  *   Qwen3 on DashScope (OpenAI-compatible): `enable_thinking: true | false`
- * LAIN effort Low turns it off; High and Max leave it on.
+ * The old Low rung (which turned it off) was removed in the ladder shift; every current rung leaves it on.
  */
 const DASHSCOPE_HOST = /(^|\.)dashscope(-intl)?\.aliyuncs\.com(:|\/|$)/i;
 function thinkingSwitch({ conn = {}, upstreamId = '' } = {}) {
