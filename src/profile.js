@@ -55,18 +55,21 @@ function toggle(current, target, arg = '') {
 
 /**
  * LAIN EFFORT (S12a) — for a model with NO native effort (fabric/effortcaps.forRequest), the five rungs
- * Low / Medium / High / XHigh / Max move the same knobs the profile sets, around the profile's own value. High is the profile unchanged. Nothing here reaches the
+ * Low / Medium / High / XHigh / Max move the same knobs the profile sets, around the profile's own value. Medium is the profile unchanged. Nothing here reaches the
  * cached prefix: the system prompt and the tools array are byte-identical at every level (the tail line is in
  * simpleprompt.effortLine; the thinking switch is a request field).
+ * LADDER SHIFT (2026-12): the old Low rung was removed for good and every name moved down one —
+ * Low is the old Medium (the resting default), Medium the old High, High the old XHigh, XHigh the old Max —
+ * and a NEW Max sits on top, more aggressive than the old Max (6-wide reads, double output, latest compaction).
  */
 const LAIN_EFFORT = Object.freeze({
-  low: Object.freeze({ concurrency: 2, output: 0.6, compactShift: -0.1 }),
-  medium: Object.freeze({ concurrency: null, output: 0.8, compactShift: -0.05 }),
-  high: Object.freeze({ concurrency: null, output: 1, compactShift: 0 }),
-  xhigh: Object.freeze({ concurrency: 3, output: 1.25, compactShift: 0.05 }),
-  max: Object.freeze({ concurrency: 4, output: 1.5, compactShift: 0.1 }),
+  low: Object.freeze({ concurrency: null, output: 0.8, compactShift: -0.05 }),
+  medium: Object.freeze({ concurrency: null, output: 1, compactShift: 0 }),
+  high: Object.freeze({ concurrency: 3, output: 1.25, compactShift: 0.05 }),
+  xhigh: Object.freeze({ concurrency: 4, output: 1.5, compactShift: 0.1 }),
+  max: Object.freeze({ concurrency: 6, output: 2, compactShift: 0.15 }),
 });
-const effortOf = (e) => LAIN_EFFORT[String(e || '').toLowerCase()] || LAIN_EFFORT.high;
+const effortOf = (e) => LAIN_EFFORT[String(e || '').toLowerCase()] || LAIN_EFFORT.medium;
 
 const pick = (table, profile) => table[normalize(profile) || 'NORMAL'];
 const scale = (profile) => pick(BUDGET_SCALE, profile);

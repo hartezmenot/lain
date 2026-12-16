@@ -86,7 +86,7 @@ module.exports = async function () {
     assert.strictEqual(prof.validOverride('x'), null);
     assert.strictEqual(prof.compactAt('ECO', null, 0.6), 0.6, 'override beats the ECO table value');
     assert.strictEqual(prof.compactAt('ECO', null), 0.92, 'table value without an override');
-    assert.strictEqual(prof.compactAt('NORMAL', 'low', 0.6), 0.5, 'effort shift still applies on top of an override');
+    assert.ok(Math.abs(prof.compactAt('NORMAL', 'low', 0.6) - 0.55) < 1e-9, 'effort shift still applies on top of an override (new Low = old Medium, −0.05)');
     // due() honours the per-turn cfg override (the race-free A/B seam).
     const compactor = require('../../src/compactor');
     const session = { contextChars: () => 300000 };
