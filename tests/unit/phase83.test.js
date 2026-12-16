@@ -229,6 +229,34 @@ module.exports = async function () {
       assert.strictEqual(require('../../src/fabric/effortcaps').declared({ runtime: 'claude-code', upstreamId: 'haiku' }), null, 'Haiku: no configurable effort');
     });
 
+    await test('LUNA DEFAULT: Codex reports Medium, LAIN pins Luna’s unchosen default to Low — and sends it', async () => {
+      const caps = require('../../src/fabric/effortcaps');
+      const row = { efforts: ['low', 'medium', 'high', 'xhigh', 'max'], defaultEffort: 'medium' };
+      const pinned = caps.forRoute({ family: 'codex', model: 'gpt-6-luna', row });
+      assert.deepStrictEqual([pinned.default, pinned.source], ['low', 'LAIN default for this model']);
+      const overridden = caps.forRoute({ family: 'codex', model: 'gpt-6-luna', row, overrides: { 'codex|gpt-6-luna': { levels: row.efforts, default: 'high' } } });
+      assert.deepStrictEqual([overridden.default, overridden.source], ['high', 'your override'], 'the person’s override still wins over the pin');
+      assert.strictEqual(caps.forRoute({ family: 'codex', model: 'gpt-6-sol', row }).default, 'medium', 'other Codex models keep the reported default');
+      // End to end on the lane: no choice made, yet Low is in force, sent, and not claimed as the person’s setting.
+      try { fs.unlinkSync(store.file()); } catch { /* fresh */ }
+      store.reset(); await fx.reset();
+      const app = new App({ out, interactive: false, cwd: tmpdir('p83luna-') });
+      await fx.codexAccounts(app, [{ name: 'Personal', email: 'luna@example.com', models: [{ id: 'gpt-6-luna', model: 'gpt-6-luna', displayName: 'GPT-6 Luna', hidden: false, supportedReasoningEfforts: row.efforts.map((e) => ({ reasoningEffort: e, description: '' })), defaultReasoningEffort: 'medium' }] }]);
+      app.cfg.model = undefined; app.cfg.connection = undefined;
+      app.session.thread = 'chat'; app.session._botTurn = true; app.session._botOwnModel = true;   // the chat lane: the fake Codex exec writes no files, so AGENT verification is out of reach here
+      const r = await si.choose(app, app.session, { lane: 'chat', family: 'codex', model: 'gpt-6-luna' });
+      assert.ok(r.ok, r.why);
+      const l = si.lane(app, app.session, 'chat');
+      assert.deepStrictEqual([l.effort, l.effective, l.defaultEffort, l.effortExplicit, l.effortDefaultWhy], [null, 'low', 'low', false, 'Model default']);
+      const tc = require('../../src/sessionviews').turnCfg(app, app.session);
+      assert.deepStrictEqual([tc.effort, tc.effortDefault], [undefined, 'low'], 'the default rides beside the (absent) chosen level');
+      const pc = require('../../src/provider').resolve(tc);
+      assert.deepStrictEqual([pc.reasoningEffort, pc.effortExplicit], ['low', false], 'Low reaches transport without being called the person’s setting');
+      await si.set(app, app.session, { lane: 'reasoning', value: 'high', scope: 'session' });
+      const pc2 = require('../../src/provider').resolve(require('../../src/sessionviews').turnCfg(app, app.session));
+      assert.strictEqual(pc2.reasoningEffort, 'high', 'an explicit choice still wins over the Luna default');
+    });
+
     await test('DEFAULTS: a role default names provider, model, effort, execution and policy — the Assistant runs on it as an exact route', async () => {
       const app = new App({ out, interactive: false, cwd: tmpdir('p83d-') });
       app.cfg.connections = { 'lain:fx': { baseUrl: 'http://127.0.0.1:9/v1', provider: 'openai', apiKey: 'sk-x', models: ['model-b', 'model-b-low', 'model-b-medium', 'model-b-high'] } };

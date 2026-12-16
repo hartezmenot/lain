@@ -148,6 +148,9 @@ function turnCfg(app, session) {
     if (rc.lainEffort) cfg.lainEffort = rc.lainEffort;
     // ONLY A LEVEL THE MODEL DECLARES REACHES TRANSPORT (Phase 8.3); none, when it declares none.
     if (rc.effortKnown) cfg.effort = rc.effort || undefined;
+    // THE MODEL'S OWN DEFAULT (no chosen level): carried separately so resolve() can send it without
+    // mistaking it for the person's explicit setting (effortExplicit stays false).
+    if (rc.effortDefault) cfg.effortDefault = rc.effortDefault;
     // AN AGENT TYPE'S OWN MODEL AND EFFORT (agenttypes.js), over the lane's — through the same route.
     if (s._agentSpec && s._agentSpec.model) cfg.model = s._agentSpec.model;
     if (s._agentSpec && s._agentSpec.effort) cfg.effort = s._agentSpec.effort;

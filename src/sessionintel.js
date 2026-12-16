@@ -198,7 +198,10 @@ function lane(app, session = app.session, which = 'coding') {
   const effortLabel = effort ? caps().label(effort) : (levels && levels.length ? 'Default' : '');
   // WHAT LAIN EFFORT IS IN FORCE when none was chosen: FAST/ECO Low, NORMAL Medium (effortcaps.forRequest) — and whether it was chosen.
   const profileNow = (() => { try { return require('./profile').of(s, root(app).cfg); } catch { return 'NORMAL'; } })();
-  const effective = effortSource === 'lain' ? (effort || (profileNow === 'FAST' || profileNow === 'ECO' ? 'low' : 'medium')) : effort;
+  // A PROVIDER lane with no chosen level runs the model's own default (entry.defaultEffort — e.g. Luna's pinned
+  // Low, effortcaps.PINNED_DEFAULTS) when this route offers it; an explicit choice always wins over it.
+  const providerDefault = effortSource === 'provider' && entry && entry.defaultEffort && levels && levels.includes(entry.defaultEffort) ? entry.defaultEffort : null;
+  const effective = effortSource === 'lain' ? (effort || (profileNow === 'FAST' || profileNow === 'ECO' ? 'low' : 'medium')) : (effort || providerDefault);
   // THE CANONICAL ROUTE (2026-09-29): source › model › effort › execution, and only when it RESOLVES.
   const resolved = Boolean(route);
   const execution = (() => { try { return require('./profile').of(s, root(app).cfg); } catch { return 'NORMAL'; } })();
@@ -223,7 +226,7 @@ function lane(app, session = app.session, which = 'coding') {
     effort, effortLabel, effortScope: eff.scope, effortAdjusted, effortSource,
     efforts: levels || [], effortLabels: (levels || []).map(caps().label), defaultEffort: entry ? entry.defaultEffort || null : null, effortKnown: Boolean(entry || (route && levels)),
     effective, effectiveLabel: effective ? caps().label(effective) : '', effortExplicit: Boolean(effort), effortKind: effortSource === 'lain' ? 'LAIN effort' : effortSource ? 'Provider effort' : '',
-    effortDefaultWhy: !effort && effortSource === 'lain' && effective === 'low' ? `${profileNow === 'ECO' ? 'Eco' : 'Fast'} default` : '',
+    effortDefaultWhy: !effort && effortSource === 'lain' && effective === 'low' ? `${profileNow === 'ECO' ? 'Eco' : 'Fast'} default` : (!effort && effortSource === 'provider' && effective ? 'Model default' : ''),
     route, ok: Boolean(route), needs, why,
     pending: (s.intel && s.intel.pending && s.intel.pending.lane === L) ? s.intel.pending : null,
     // A CHOICE WAITING for the request now running to finish (never applied mid-run).
@@ -404,7 +407,7 @@ function switchBacking(app, session, which, accountId) {
 /** The route, model and effort a turn on this lane sends through, or the refusal (turnCfg). */
 function routeCfg(app, session, which) {
   const l = lane(app, session, which);
-  if (l.ok) return { ok: true, model: l.catalogModel || l.model, logicalModel: l.model, connection: l.route, account: l.account, family: l.family, effort: l.effort, effortKnown: l.effortKnown, lainEffort: l.effortSource === 'lain' ? l.effective : null };
+  if (l.ok) return { ok: true, model: l.catalogModel || l.model, logicalModel: l.model, connection: l.route, account: l.account, family: l.family, effort: l.effort, effortDefault: l.effortSource === 'provider' && !l.effort ? l.effective : null, effortKnown: l.effortKnown, lainEffort: l.effortSource === 'lain' ? l.effective : null };
   return { ok: false, model: l.model, why: l.why || 'choose a provider and a model', code: l.needs };
 }
 
