@@ -148,6 +148,22 @@ module.exports = async function () {
       }
     });
 
+    await test('S12a LEAN PILOT: XHigh advertises the lean core loadout only; every other rung advertises all; dispatch unchanged', () => {
+      const app = appWith('http://127.0.0.1:9/v1');
+      const reg = require('../../src/tools');
+      const names = (e) => reg.schemas(app, { turn: true, session: app.session, lainEffort: e }).map((s) => s.name);
+      const full = names('low');
+      const lean = names('xhigh');
+      assert.ok(lean.length < full.length, `xhigh ${lean.length} < full ${full.length}`);
+      for (const n of lean) assert.ok(full.includes(n), `${n} is a subset of the full set`);
+      for (const n of ['read_file', 'grep', 'edit_file', 'write_file', 'shell', 'todo_write', 'call_tool']) assert.ok(lean.includes(n), `${n} kept at XHigh`);
+      for (const n of ['Agent', 'web_fetch', 'memory']) assert.ok(!lean.includes(n), `${n} hidden at XHigh pilot`);
+      assert.deepStrictEqual(names('medium'), full);
+      assert.deepStrictEqual(names('high'), full);
+      assert.deepStrictEqual(names('max'), full);
+      assert.ok(reg.has('Agent', app), 'hidden tools remain dispatchable — advertisement only');
+    });
+
     await test('S12a WIRE: tools + system are byte-identical across Low/Medium/High/XHigh/Max and every profile; the tail line is at the end; lainEffort is traced', async () => {
       const ep = await fakeEndpoint();
       const reqtrace = require('../../src/reqtrace');
@@ -173,10 +189,14 @@ module.exports = async function () {
           }
         }
         for (const s of seen) {
-          assert.strictEqual(s.tools, seen[0].tools, `tools differ at ${s.prof}/${s.e}`);
+          const base = seen.find((x) => x.e === s.e);
+          assert.strictEqual(s.tools, base.tools, `tools differ at ${s.prof}/${s.e} (identical across profiles within an effort)`);
           assert.strictEqual(s.system, seen[0].system, `system differs at ${s.prof}/${s.e}`);
           assert.ok(!('reasoning_effort' in s.body) && !('enable_thinking' in s.body) && !('thinking' in s.body), 'nothing undeclared on the wire');
         }
+        const toolsOf = (e) => seen.find((s) => s.prof === 'NORMAL' && s.e === e).tools;
+        assert.ok(JSON.parse(toolsOf('xhigh')).length < JSON.parse(toolsOf('low')).length, 'Phase 1 pilot: XHigh advertises the lean core loadout');
+        assert.ok(toolsOf('xhigh').length < toolsOf('low').length, `XHigh lean wire ${toolsOf('xhigh').length}B < full ${toolsOf('low').length}B`);
         const tailOf = (e) => seen.find((s) => s.prof === 'NORMAL' && s.e === e).tail;
         assert.match(tailOf('low'), /Effort: low\. Standard route: restate what .+done.+ means from the assignment/);
         assert.match(tailOf('medium'), /Effort: medium\. Standard route plus fitting depth/);
@@ -185,7 +205,7 @@ module.exports = async function () {
         assert.match(tailOf('max'), /Effort: max\. Take the deepest route/);
         assert.doesNotMatch(seen[0].system, /Effort: (low|max)/, 'never in the cached prefix');
         process.stdout.write(`      tools ${seen[0].tools.length} B · system ${seen[0].system.length} B — identical across 9 (profile × LAIN effort) requests; reqtrace systemChars ${seen[0].trace.systemChars} · toolSchemaChars ${seen[0].trace.toolSchemaChars} · ${seen[0].trace.toolCount} tools\n`);
-        assert.ok(seen.every((x) => x.trace.systemChars === seen[0].trace.systemChars && x.trace.toolSchemaChars === seen[0].trace.toolSchemaChars), 'the trace agrees');
+        assert.ok(seen.every((x) => { const b = seen.find((y) => y.e === x.e); return x.trace.systemChars === seen[0].trace.systemChars && x.trace.toolSchemaChars === b.trace.toolSchemaChars; }), 'the trace agrees (systemChars identical; toolSchemaChars per effort — lean at XHigh)');
       } finally { ep.server.close(); }
     });
 

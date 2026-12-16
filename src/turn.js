@@ -81,7 +81,7 @@ async function* runTurn(session, userInput, opts = {}) {
 
   // The vocabulary follows the App (`computer` appears only while a transport is connected), in THE MODEL'S OWN
   // TOOL DIALECT (discipline/dialect.js): same operations, the vocabulary its family speaks.
-  const full = require('./discipline/dialect').forTurn(session, opts.tools === false ? [] : toolRegistry.schemas(opts.app, { turn: true, session }), pc.model, cfg);
+  const full = require('./discipline/dialect').forTurn(session, opts.tools === false ? [] : toolRegistry.schemas(opts.app, { turn: true, session, lainEffort: pc.lainEffort || null }), pc.model, cfg);
   const schemas = full;   // one schema shape for every profile (S5.1): a profile never changes the tools array
   { const grew = require('./simple').toolSetNote(session, schemas); if (grew) yield { type: 'notice', level: 'info', transient: true, message: grew }; }
   // `ask` lets ask_user reach the interaction panel.
