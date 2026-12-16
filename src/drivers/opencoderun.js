@@ -103,7 +103,7 @@ function envFor(app, instanceId) {
 }
 
 /** THE BRIDGE: one prompt through a real OpenCode session on LAIN's own `opencode serve`. */
-async function* runStream(app, { prompt, model, mode = 'chat', cwd = null, signal = null, instanceId = null } = {}) {
+async function* runStream(app, { prompt, model, mode = 'chat', cwd = null, signal = null, instanceId = null, effort = null } = {}) {
   const bin = binary(app);
   if (!bin) { const e = new Error('OpenCode is not installed'); e.status = 503; throw e; }
   const upstream = String(model || '').replace(/^opencode\//, '');
@@ -111,7 +111,7 @@ async function* runStream(app, { prompt, model, mode = 'chat', cwd = null, signa
   const s = await srv().ensure(bin, { env, key: instanceId ? `account:${instanceId}` : 'default' });
   let ok = false;
   try {
-    for await (const ev of srv().prompt(s, { text: prompt, model: upstream, mode, cwd: cwd || srv().scratchDir(), signal, title: mode === 'chat' ? 'LAIN · BOT' : 'LAIN · Agent', agentShell: Boolean(settings(app).agentShell) })) {
+    for await (const ev of srv().prompt(s, { text: prompt, model: upstream, mode, cwd: cwd || srv().scratchDir(), signal, title: mode === 'chat' ? 'LAIN · BOT' : 'LAIN · Agent', agentShell: Boolean(settings(app).agentShell), variant: effort || null })) {
       if (ev.type === 'usage') ok = true;
       yield ev;
     }
@@ -125,11 +125,11 @@ function remember(app, r) {
 async function* chat(pc, messages, opts = {}) {
   const { system, prompt } = flatten(messages, { max: 24000 });
   const full = system ? `${system.slice(0, 6000)}\n\n---\n\n${prompt}` : prompt;
-  yield* runStream(opts.app || null, { prompt: full, model: pc.model, mode: 'chat', cwd: null, signal: opts.signal, instanceId: instanceOf(pc) });
+  yield* runStream(opts.app || null, { prompt: full, model: pc.model, mode: 'chat', cwd: null, signal: opts.signal, instanceId: instanceOf(pc), effort: pc.reasoningEffort || pc.lainEffort || null });
 }
 
-async function* agent(app, { prompt, model, cwd, signal, instanceId = null }) {
-  yield* runStream(app, { prompt, model, mode: 'agent', cwd, signal, instanceId });
+async function* agent(app, { prompt, model, cwd, signal, instanceId = null, effort = null }) {
+  yield* runStream(app, { prompt, model, mode: 'agent', cwd, signal, instanceId, effort });
 }
 
 /** OpenCode's own sessions (read through its API; never its storage). */

@@ -196,9 +196,9 @@ function lane(app, session = app.session, which = 'coding') {
   }
   const b = acct && fam ? fam.accounts.find((x) => x.id === acct.id) : null;
   const effortLabel = effort ? caps().label(effort) : (levels && levels.length ? 'Default' : '');
-  // WHAT LAIN EFFORT IS IN FORCE when none was chosen: FAST/ECO Low, else High (effortcaps.forRequest) — and whether it was chosen.
+  // WHAT LAIN EFFORT IS IN FORCE when none was chosen: FAST/ECO Low, NORMAL Medium (effortcaps.forRequest) — and whether it was chosen.
   const profileNow = (() => { try { return require('./profile').of(s, root(app).cfg); } catch { return 'NORMAL'; } })();
-  const effective = effortSource === 'lain' ? (effort || (profileNow === 'FAST' || profileNow === 'ECO' ? 'low' : 'high')) : effort;
+  const effective = effortSource === 'lain' ? (effort || (profileNow === 'FAST' || profileNow === 'ECO' ? 'low' : 'medium')) : effort;
   // THE CANONICAL ROUTE (2026-09-29): source › model › effort › execution, and only when it RESOLVES.
   const resolved = Boolean(route);
   const execution = (() => { try { return require('./profile').of(s, root(app).cfg); } catch { return 'NORMAL'; } })();
@@ -280,11 +280,12 @@ async function choose(app, session, { lane: which = 'coding', family, account, m
     return { ok: true, deferred: true, lane: lane(app, session, L), why: 'It takes effect when the request now running finishes — nothing is interrupted.' };
   }
   if (li.pendingChoice && !_apply) li.pendingChoice = null;   // a newer choice made at rest replaces a waiting one
-  // ONLY THE EFFORT, ON A ROUTE NO FAMILY GROUPS (S12a): LAIN effort is stored as chosen — Low, High or Max.
+  // ONLY THE EFFORT, ON A ROUTE NO FAMILY GROUPS (S12a): LAIN effort is stored as chosen — one of LAIN_LEVELS.
   if (family === undefined && account === undefined && model === undefined && effort !== undefined && !cur.family && cur.effortSource === 'lain') {
     const e = effort && effort !== 'auto' ? caps().norm(effort) : null;
-    if (e && !caps().LAIN_LEVELS.includes(e)) return { ok: false, code: 'EFFORT_UNSUPPORTED', why: 'LAIN effort is Low, High or Max' };
-    if (effort && effort !== 'auto' && !e) return { ok: false, code: 'BAD_EFFORT', why: 'LAIN effort is Low, High or Max' };
+    const offered = `LAIN effort is ${caps().LAIN_LEVELS.map((x) => caps().label(x)).join(', ')}`;
+    if (e && !caps().LAIN_LEVELS.includes(e)) return { ok: false, code: 'EFFORT_UNSUPPORTED', why: offered };
+    if (effort && effort !== 'auto' && !e) return { ok: false, code: 'BAD_EFFORT', why: offered };
     li.effort = e;
     return { ok: true, lane: lane(app, session, L) };
   }
@@ -403,7 +404,7 @@ function switchBacking(app, session, which, accountId) {
 /** The route, model and effort a turn on this lane sends through, or the refusal (turnCfg). */
 function routeCfg(app, session, which) {
   const l = lane(app, session, which);
-  if (l.ok) return { ok: true, model: l.catalogModel || l.model, logicalModel: l.model, connection: l.route, account: l.account, family: l.family, effort: l.effort, effortKnown: l.effortKnown };
+  if (l.ok) return { ok: true, model: l.catalogModel || l.model, logicalModel: l.model, connection: l.route, account: l.account, family: l.family, effort: l.effort, effortKnown: l.effortKnown, lainEffort: l.effortSource === 'lain' ? l.effective : null };
   return { ok: false, model: l.model, why: l.why || 'choose a provider and a model', code: l.needs };
 }
 

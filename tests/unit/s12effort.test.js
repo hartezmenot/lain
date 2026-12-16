@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * S12a — LAIN EFFORT WORKS LIKE PROVIDER EFFORT. A model with no native effort offers Low / High / Max, labelled
+ * S12a — LAIN EFFORT WORKS LIKE PROVIDER EFFORT. A model with no native effort offers Low / High / XHigh / Max, labelled
  * LAIN effort; the choice is stored and honoured; every surface says "LAIN effort · High"; and what it changes is
  * outside the cached prefix — the system prompt and the tools array are BYTE-IDENTICAL at every level and profile,
  * proven on the wire against a local OpenAI-compatible endpoint that records each request.
@@ -48,15 +48,15 @@ module.exports = async function () {
   const pcOf = (app) => provider.resolve(sv.turnCfg(app, app.session));
 
   try {
-    await test('S12a PICKER: a model with no native effort offers Low / High / Max as LAIN effort, with one dim line; a native one offers its own levels', async () => {
+    await test('S12a PICKER: a model with no native effort offers Low / High / XHigh / Max as LAIN effort, with one dim line; a native one offers its own levels', async () => {
       const app = appWith('http://127.0.0.1:9/v1');
       const r = await si.choose(app, app.session, { lane: 'coding', family: 'api:lain:fx', model: 'model-c' });
       assert.ok(r.ok, r.why);
-      assert.deepStrictEqual([r.lane.efforts, r.lane.effortSource, r.lane.effortKind], [['low', 'high', 'max'], 'lain', 'LAIN effort']);
+      assert.deepStrictEqual([r.lane.efforts, r.lane.effortSource, r.lane.effortKind], [['low', 'medium', 'high', 'xhigh', 'max'], 'lain', 'LAIN effort']);
       const { effortAdapter } = require('../../src/ui/panel');
       const p = effortAdapter({ available: r.lane.efforts, current: r.lane.effective, source: r.lane.effortSource });
       assert.strictEqual(p.title, 'Effort · LAIN effort');
-      assert.deepStrictEqual(p.items.filter((i) => i.selectable !== false).map((i) => i.value), ['low', 'high', 'max']);
+      assert.deepStrictEqual(p.items.filter((i) => i.selectable !== false).map((i) => i.value), ['low', 'medium', 'high', 'xhigh', 'max']);
       assert.strictEqual(p.items.filter((i) => i.selectable === false).length, 1, 'one explaining line');
       assert.strictEqual(p.items[0].tone, 'meta', 'dim');
       const b = await si.choose(app, app.session, { lane: 'coding', model: 'model-b' });
@@ -70,8 +70,8 @@ module.exports = async function () {
       await si.choose(app, app.session, { lane: 'coding', family: 'api:lain:fx', model: 'model-c' });
       require('../../src/profile').set(app.session, 'NORMAL');
       let l = si.lane(app, app.session, 'coding');
-      assert.deepStrictEqual([l.effort, l.effective, l.effortExplicit], [null, 'high', false], 'NORMAL: High by default');
-      assert.strictEqual(pcOf(app).lainEffort, 'high');
+      assert.deepStrictEqual([l.effort, l.effective, l.effortExplicit], [null, 'medium', false], 'NORMAL: Medium by default (swapped with High)');
+      assert.strictEqual(pcOf(app).lainEffort, 'medium');
       const r = await si.choose(app, app.session, { lane: 'coding', effort: 'max' });
       assert.ok(r.ok, r.why);
       l = si.lane(app, app.session, 'coding');
@@ -84,9 +84,12 @@ module.exports = async function () {
       assert.strictEqual(facts.effort, 'LAIN effort · Max', 'the status rows (CLI, window, Telegram) read the same fact');
       const tg = await require('../../src/remotecontrols').run(app, '/effort', { surface: 'telegram' });
       assert.match(tg.text, /^Effort: LAIN effort · Max/);
-      const bad = await si.choose(app, app.session, { lane: 'coding', effort: 'medium' });
-      assert.strictEqual(bad.ok, false, 'a level LAIN effort does not have is refused with the three it has');
-      assert.match(bad.why, /Low, High, Max|offers Low, High, Max/);
+      const bad = await si.choose(app, app.session, { lane: 'coding', effort: 'minimal' });
+      assert.strictEqual(bad.ok, false, 'a level LAIN effort does not have is refused with the five it has');
+      assert.match(bad.why, /Low, Medium, High, XHigh, Max|offers Low, Medium, High, XHigh, Max/);
+      const rx = await si.choose(app, app.session, { lane: 'coding', effort: 'xhigh' });
+      assert.ok(rx.ok, rx.why);
+      assert.strictEqual(pcOf(app).lainEffort, 'xhigh', 'XHigh is a real LAIN level and reaches the request');
     });
 
     await test('S12a FAST/ECO: Low is the default LAIN effort, and the header says it is the profile\'s; an explicit choice wins and is shown as chosen', async () => {
@@ -120,22 +123,24 @@ module.exports = async function () {
       assert.strictEqual(pcOf(app2).lainEffort, 'low');
     });
 
-    await test('S12a KNOBS: Low 2 parallel reads · tighter output · earlier compaction; High the profile; Max 4 · looser · later', () => {
+    await test('S12a KNOBS: Low 2 parallel reads · tightest output · earliest compaction; Medium the resting middle; High the profile; XHigh 3 · wider · later; Max 4 · loosest · latest', () => {
       const pr = require('../../src/profile');
-      assert.deepStrictEqual(['low', 'high', 'max'].map((e) => pr.concurrency('NORMAL', e)), [2, 2, 4]);
-      assert.deepStrictEqual(['low', 'high', 'max'].map((e) => pr.concurrency('FAST', e)), [2, 4, 4], 'High is the profile default');
-      const out = ['low', 'high', 'max'].map((e) => pr.outputScale('NORMAL', e));
-      assert.ok(out[0] < out[1] && out[1] < out[2], JSON.stringify(out));
-      const at = ['low', 'high', 'max'].map((e) => pr.compactAt('NORMAL', e));
-      assert.ok(at[0] < at[1] && at[1] < at[2], JSON.stringify(at));
+      assert.deepStrictEqual(['low', 'medium', 'high', 'xhigh', 'max'].map((e) => pr.concurrency('NORMAL', e)), [2, 2, 2, 3, 4]);
+      assert.deepStrictEqual(['low', 'medium', 'high', 'xhigh', 'max'].map((e) => pr.concurrency('FAST', e)), [2, 4, 4, 3, 4], 'High/Medium are the profile default');
+      const out = ['low', 'medium', 'high', 'xhigh', 'max'].map((e) => pr.outputScale('NORMAL', e));
+      assert.ok(out[0] < out[1] && out[1] < out[2] && out[2] < out[3] && out[3] < out[4], JSON.stringify(out));
+      const at = ['low', 'medium', 'high', 'xhigh', 'max'].map((e) => pr.compactAt('NORMAL', e));
+      assert.ok(at[0] < at[1] && at[1] < at[2] && at[2] < at[3] && at[3] < at[4], JSON.stringify(at));
       assert.strictEqual(pr.compactAt('NORMAL', null), pr.compactAt('NORMAL'), 'no LAIN effort: the profile alone');
       const tb = require('../../src/toolbudget');
       const huge = { output: 'x'.repeat(200000) };
       const len = (e) => tb.bound('read_file', {}, huge, { cfg: { lainEffort: e } }).length;
-      assert.ok(len('low') < len('high') && len('high') < len('max'), `${len('low')} < ${len('high')} < ${len('max')}`);
+      assert.ok(len('low') < len('medium') && len('medium') < len('high') && len('high') < len('xhigh') && len('xhigh') < len('max'), `${len('low')} < ${len('medium')} < ${len('high')} < ${len('xhigh')} < ${len('max')}`);
+      assert.match(require('../../src/simpleprompt').effortLine('xhigh'), /Effort: xhigh\./);
+      assert.strictEqual(require('../../src/simpleprompt').effortLine('medium'), '', 'Medium is silent like High (the resting middle)');
     });
 
-    await test('S12a WIRE: tools + system are byte-identical across Low/High/Max and every profile; the tail line is at the end; lainEffort is traced', async () => {
+    await test('S12a WIRE: tools + system are byte-identical across Low/Medium/High/XHigh/Max and every profile; the tail line is at the end; lainEffort is traced', async () => {
       const ep = await fakeEndpoint();
       const reqtrace = require('../../src/reqtrace');
       try {
@@ -143,7 +148,7 @@ module.exports = async function () {
         await si.choose(app, app.session, { lane: 'coding', family: 'api:lain:fx', model: 'model-c' });
         const seen = [];
         for (const prof of ['NORMAL', 'FAST', 'ECO']) {
-          for (const e of ['low', 'high', 'max']) {
+          for (const e of ['low', 'medium', 'high', 'xhigh', 'max']) {
             require('../../src/profile').set(app.session, prof);
             await si.choose(app, app.session, { lane: 'coding', effort: e });
             const n = ep.bodies.length;
@@ -201,7 +206,7 @@ module.exports = async function () {
       require('../../src/profile').set(app.session, 'FAST');
       const st = await require('../../src/harnessapp/state').read(app);
       const c = st.models.coding;
-      assert.deepStrictEqual([c.efforts, c.effortSource, c.effective, c.effectiveLabel, c.effortDefaultWhy], [['low', 'high', 'max'], 'lain', 'low', 'Low', 'Fast default']);
+      assert.deepStrictEqual([c.efforts, c.effortSource, c.effective, c.effectiveLabel, c.effortDefaultWhy], [['low', 'medium', 'high', 'xhigh', 'max'], 'lain', 'low', 'Low', 'Fast default']);
       const r = await require('../../src/harnessapp/routes').ROUTES['POST /api/intel/effort'](app, { lane: 'coding', effort: 'max' });
       assert.strictEqual(r.code, 200, JSON.stringify(r.body));
       const c2 = (await require('../../src/harnessapp/state').read(app)).models.coding;

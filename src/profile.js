@@ -54,14 +54,16 @@ function toggle(current, target, arg = '') {
 }
 
 /**
- * LAIN EFFORT (S12a) — for a model with NO native effort (fabric/effortcaps.forRequest), Low / High / Max moves the
- * same knobs the profile sets, around the profile's own value. High is the profile unchanged. Nothing here reaches the
+ * LAIN EFFORT (S12a) — for a model with NO native effort (fabric/effortcaps.forRequest), the five rungs
+ * Low / Medium / High / XHigh / Max move the same knobs the profile sets, around the profile's own value. High is the profile unchanged. Nothing here reaches the
  * cached prefix: the system prompt and the tools array are byte-identical at every level (the tail line is in
  * simpleprompt.effortLine; the thinking switch is a request field).
  */
 const LAIN_EFFORT = Object.freeze({
   low: Object.freeze({ concurrency: 2, output: 0.6, compactShift: -0.1 }),
+  medium: Object.freeze({ concurrency: null, output: 0.8, compactShift: -0.05 }),
   high: Object.freeze({ concurrency: null, output: 1, compactShift: 0 }),
+  xhigh: Object.freeze({ concurrency: 3, output: 1.25, compactShift: 0.05 }),
   max: Object.freeze({ concurrency: 4, output: 1.5, compactShift: 0.1 }),
 });
 const effortOf = (e) => LAIN_EFFORT[String(e || '').toLowerCase()] || LAIN_EFFORT.high;

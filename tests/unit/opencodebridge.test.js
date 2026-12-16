@@ -102,6 +102,21 @@ module.exports = async function () {
     }, (e) => e.cancelled === true);
   });
 
+  await test('EFFORT: the lane effort rides the OpenCode session as the model variant — and only a level name', async () => {
+    const ocrun = require('../../src/drivers/opencoderun');
+    const proj = tmpdir('oceff-');
+    for await (const ev of ocrun.agent(app, { prompt: 'fix it', model: 'opencode/opencode/big-pickle', cwd: proj, effort: 'xhigh' })) { /* drain */ }
+    assert.deepStrictEqual(sessionsSeen().pop().model, { providerID: 'opencode', id: 'big-pickle', variant: 'xhigh' });
+    for await (const ev of ocrun.agent(app, { prompt: 'fix it', model: 'opencode/opencode/big-pickle#max', cwd: proj })) { /* drain */ }
+    assert.deepStrictEqual(sessionsSeen().pop().model, { providerID: 'opencode', id: 'big-pickle', variant: 'max' }, 'a #variant in the model id is honoured');
+    for await (const ev of ocrun.agent(app, { prompt: 'fix it', model: 'opencode/opencode/big-pickle', cwd: proj, effort: 'bogus' })) { /* drain */ }
+    assert.deepStrictEqual(sessionsSeen().pop().model, { providerID: 'opencode', id: 'big-pickle' }, 'a non-level is dropped, never sent');
+    const pc = provider.resolve({ connections: {}, model: 'opencode/opencode-go/space-bunny-free', runtimes: app.cfg.runtimes });
+    pc.reasoningEffort = 'low';
+    for await (const ev of provider.chat(pc, [{ role: 'user', content: 'hi' }], { role: 'bot' })) { /* drain */ }
+    assert.strictEqual(sessionsSeen().pop().model.variant, 'low', 'chat carries the resolved effort as the variant too');
+  });
+
   await test('BRIDGE: a failed OpenCode session is an error with OpenCode’s own reason — never an empty answer', async () => {
     const s = await oc.ensure(app.cfg.runtimes.opencode.binary);
     // Simulate what OpenCode does to a free model when EVERYTHING is denied (the fake models the rule).
