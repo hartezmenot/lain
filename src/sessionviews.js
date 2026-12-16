@@ -133,6 +133,8 @@ function turnCfg(app, session) {
   const s = session || app.session;
   // THE EXECUTION PROFILE rides the turn config: the context budget reads it (profile.js).
   cfg.executionProfile = require('./profile').of(s, app.cfg);
+  // Per-session compaction override (profile.js validOverride): carried on the cloned cfg, never the shared one.
+  if (s && s.compactAtOverride != null) cfg.compactAtOverride = s.compactAtOverride;
   if (!s) return cfg;
   // THE BOT'S TURN IN THE IDE runs on the BOT's model — the same runtime pick the Chat view uses — so a question never spends the Coding model.
   const intel = require('./sessionintel');

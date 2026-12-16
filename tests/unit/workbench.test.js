@@ -255,23 +255,26 @@ module.exports = async function () {
     } finally { tools.execute = realExecute; }
   });
 
-  await test('PROFILE RHYTHM: ECO derives Batch, FAST derives Parallel, an explicit strategy always wins', async () => {
+  await test('PROFILE RHYTHM: ECO is the cache-keeper (plain loop, late compaction), FAST derives Parallel, explicit always wins', async () => {
     const app = mk();
     const sp = require('../../src/simpleprompt');
-    assert.strictEqual(rs.strategyForProfile('ECO'), 'BATCH');
+    const prof = require('../../src/profile');
+    assert.strictEqual(prof.COMPACT_AT.ECO, 0.92, 'ECO compacts as late as the window allows (cache-keeper)');
+    assert.strictEqual(rs.strategyForProfile('ECO'), 'NORMAL', 'ECO runs the plain loop — batch is an explicit /strategy choice now');
     assert.strictEqual(rs.strategyForProfile('FAST'), 'PARALLEL');
     assert.strictEqual(rs.strategyForProfile('NORMAL'), 'NORMAL');
-    assert.strictEqual(rs.ensureDerived(app.session, 'ECO'), 'BATCH');
+    assert.strictEqual(rs.ensureDerived(app.session, 'ECO'), 'NORMAL');
     assert.strictEqual(rs.ensureDerived(app.session, 'FAST'), 'PARALLEL');
     assert.strictEqual(rs.ensureDerived(app.session, 'NORMAL'), 'NORMAL');
     // Explicit choice sticks against derivation.
-    rs.set(app.session, 'NORMAL');
+    rs.set(app.session, 'BATCH');
     assert.strictEqual(rs.get(app.session).explicit, true);
-    assert.strictEqual(rs.ensureDerived(app.session, 'ECO'), 'NORMAL', 'explicit Normal survives an ECO profile');
-    // The parallel section rides the live tail only under PARALLEL.
+    assert.strictEqual(rs.ensureDerived(app.session, 'FAST'), 'BATCH', 'explicit Batch survives a FAST profile');
+    // The parallel section rides the live tail only under PARALLEL, and reads read→report→fan out.
     rs.set(app.session, 'PARALLEL');
+    assert.match(sp.parallelSection(app.session), /READ what the change needs/);
+    assert.match(sp.parallelSection(app.session), /REPORT the plan/);
     assert.match(sp.parallelSection(app.session), /FAN OUT/);
-    assert.match(sp.parallelSection(app.session), /SKELETON/);
     assert.match(sp.live(app.session, app), /Parallel strategy/);
     rs.set(app.session, 'NORMAL');
     assert.strictEqual(sp.parallelSection(app.session), '');

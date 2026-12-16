@@ -50,7 +50,7 @@ function due(session, pc, cfg) {
   const ctx = Number(pc && pc.ctx) || 128000;
   const out = Number(pc && pc.maxTokens) || 4096;
   const usable = Math.max(4000, ctx - out - 4000);
-  const at = require('./profile').compactAt(cfg && cfg.executionProfile, pc && pc.lainEffort);   // LAIN effort Low compacts earlier, Max later
+  const at = require('./profile').compactAt(cfg && cfg.executionProfile, pc && pc.lainEffort, cfg && cfg.compactAtOverride);   // per-session override wins; LAIN effort Low compacts earlier, Max later
   const perToken = Number(require('./session').CHARS_PER_TOKEN) || 3.6;
   return (session.contextChars() / perToken) >= usable * at;
 }

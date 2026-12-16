@@ -267,7 +267,7 @@ explicit and tested:
 | Dictionary (`src/dictionary.js`) | term → location/purpose/invariant, freshness-proved | retrieval group on word match (cap 4); concept tool on demand |
 | Addressable evidence (`src/evidencerefs.js`) | key/id → content ≤12K, deps + words, generation-stamped | retrieval group on word/key match (cap 3, stale excluded); tool-result reuse within a turn |
 | Project memory (`src/memory.js`) | open concerns by kind | first 5 ride the system digest; retrieval group beyond that (cap 3) |
-| Compactor (`src/compactor.js`) | summary prepended to first kept exchange; last 2 exchanges verbatim | auto at 80% of window (ECO 60%, effort ±10%) |
+| Compactor (`src/compactor.js`) | summary prepended to first kept exchange; last 2 exchanges verbatim | auto at 80% of window (ECO 92% — cache-keeper: late compaction keeps the prefix cache hot, effort ±10%) |
 | Context fit + provenance (`src/contextfit.js`, `src/contextprovenance.js`) | bulk elided to shape; generated context framed `<lain-context>` | every request |
 | Focus packet (`src/focuspacket.js`) | edit neighbourhood, ≤12 files / ≤36 lines | edit-time flows |
 | Surface handoff (`src/surfacehandoff.js`) | session lease; same session file reloaded | surface switch (CLI/Harness/Telegram) |
