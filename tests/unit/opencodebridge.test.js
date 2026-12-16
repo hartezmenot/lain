@@ -181,6 +181,13 @@ module.exports = async function () {
       for await (const ev of rd.run(app, 'the settings button does not open the page', {}, {})) void ev;
       assert.strictEqual(captured[2].effort, 'low', 'a provider lane’s model default (Luna pinned Low) rides the dispatch effort');
       assert.doesNotMatch(captured[2].prompt, /Effort: /, 'no LAIN contract prose is added to a provider lane');
+      si2.lane = () => ({ effort: null, effortSource: 'lain', effective: 'low', family: 'opencode', display: { execution: 'ECO' } });
+      for await (const ev of rd.run(app, 'the settings button does not open the page', {}, {})) void ev;
+      assert.strictEqual(captured[3].effort, 'low', 'ECO profile sends the low variant by default (quality-per-1k)');
+      assert.match(captured[3].prompt, /Effort: low\. Standard route:/, 'and the Low contract still rides the prompt');
+      si2.lane = () => ({ effort: null, effortSource: 'lain', effective: 'low', family: 'opencode', display: { execution: 'NORMAL' } });
+      for await (const ev of rd.run(app, 'the settings button does not open the page', {}, {})) void ev;
+      assert.strictEqual(captured[4].effort, null, 'NORMAL sends no variant by default (provider default reasoning)');
     } finally { ocrun.agent = origAgent; mi.codingSelection = origSel; rc.rowFor = origRow; si2.lane = origLane; }
   });
 

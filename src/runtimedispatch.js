@@ -17,7 +17,7 @@ function target(app) {
   // THE LANE'S FAMILY AND EFFORT (Phase 8.3) — the effort is already one the model declares (sessionintel).
   let lane = null;
   try { lane = require('./sessionintel').lane(app, app.session, 'coding'); } catch { lane = null; }
-  return { modelId: sel.modelId, runtime: row.runtime, label: row.label || sel.modelId, connectionId: row.connectionId, instanceId: (/^runtime:[\w-]+:(.+)$/.exec(String(row.connectionId || '')) || [])[1] || null, effort: (lane && lane.effort) || (lane && lane.effortSource === 'provider' ? lane.effective : null) || null, family: (lane && lane.family) || null, lainEffort: lane && lane.effortSource === 'lain' ? (lane.effective || lane.effort || null) : null };
+  return { modelId: sel.modelId, runtime: row.runtime, label: row.label || sel.modelId, connectionId: row.connectionId, instanceId: (/^runtime:[\w-]+:(.+)$/.exec(String(row.connectionId || '')) || [])[1] || null, effort: (lane && lane.effort) || (lane && lane.effortSource === 'provider' ? lane.effective : null) || (lane && lane.effortSource === 'lain' && lane.display && (lane.display.execution === 'FAST' || lane.display.execution === 'ECO') ? 'low' : null) || null, family: (lane && lane.family) || null, lainEffort: lane && lane.effortSource === 'lain' ? (lane.effective || lane.effort || null) : null };
 }
 
 /** Should this turn go to a runtime agent? Pure; no side effects. */
