@@ -68,7 +68,7 @@ module.exports = async function () {
     }
     const text = writes.join('');
     assert.match(text, /Claude sign-in started/);
-    assert.match(text, /Connected/);
+    assert.match(text, /Signed in to Claude/);
     assert.ok(!/Model Dashboard did not open/.test(text), 'the terminal path never asks for a window');
   });
 };

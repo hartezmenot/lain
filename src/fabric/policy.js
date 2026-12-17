@@ -19,7 +19,8 @@ function resolve(app, { family, model, effort = null, current = null, exclude = 
   const m = f.byModel.get(String(model || ''));
   if (!m) return { ok: false, decision: DECISION.NONE, why: `${f.label} does not offer ${model}` };
   const e = caps.norm(effort);
-  if (e && !m.efforts.includes(e)) return { ok: false, decision: DECISION.INCOMPATIBLE, why: `${m.label} on ${f.label} has no ${caps.label(e)} effort`, candidates: [] };
+  // LAIN EFFORT IS NOT AN ACCOUNT CAPABILITY (S12a): only a native level narrows which account may serve.
+  if (e && m.efforts.length && !m.efforts.includes(e)) return { ok: false, decision: DECISION.INCOMPATIBLE, why: `${m.label} on ${f.label} has no ${caps.label(e)} effort`, candidates: [] };
   const all = idx.eligible(app, family, model, e);
   const healthy = all.filter((x) => !x.limited && !exclude.includes(x.account.id));
   const same = (id) => all.find((x) => x.account.id === id) || null;

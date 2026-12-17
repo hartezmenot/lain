@@ -27,7 +27,7 @@ const commands = require('../../src/commands');
 /** Commands whose whole output confirms something the user just did. */
 const RECEIPTS = new Set([
   '/new', '/clear', '/model', '/models', '/effort',
-  '/oauth', '/undo', '/steer', '/cancel', '/stop', '/compact', '/autocompact', '/mouse',
+  '/undo', '/steer', '/cancel', '/stop', '/compact', '/autocompact', '/mouse',
   // A toggle you just flipped: the confirmation is read as it is written.
   '/focus', '/fast', '/normal', '/eco', '/subagents',
 ]);

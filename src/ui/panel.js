@@ -151,7 +151,16 @@ class InteractionPanel {
     const f = this.frame;
     this.cursor = f && Number.isFinite(f._cursor) ? f._cursor : 0;
     this.scroll = 0;
+    this._cursorMoved();
     return undefined;
+  }
+
+  /** Tell the frame the cursor moved, so a picker can scroll the view behind it. */
+  _cursorMoved() {
+    const f = this.frame;
+    if (f && typeof f.onCursor === 'function') {
+      try { f.onCursor(this.items[this.cursor] || null, { panel: this, cursor: this.cursor }); } catch { /* advisory */ }
+    }
   }
 
   /** ESCAPE. The frame decides what backing out MEANS. */
@@ -192,6 +201,7 @@ class InteractionPanel {
     }
     this.cursor = next;
     this._clampScroll(viewportRows);
+    this._cursorMoved();
   }
 
   _clampScroll(viewportRows, total = this.items.length) {
@@ -219,6 +229,7 @@ class InteractionPanel {
     if (typeof f.onSelect !== 'function') return this.close(item.value !== undefined ? item.value : item);
     const outcome = f.onSelect(item, { key, panel: this });
     if (outcome && outcome.push) { this.push(outcome.push); return undefined; }
+    if (outcome && outcome.back) { this.back(); return undefined; }
     if (outcome && outcome.close !== undefined) return this.close(outcome.close);
     // The same refusal submitTyped allows: Enter on a MULTI_SELECT with nothing marked is not an empty answer, it is a question that has not been answered…
     if (outcome && outcome.reject) { this.error = String(outcome.reject); return undefined; }

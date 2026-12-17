@@ -216,7 +216,12 @@ class App {
       // 'Interrupted' row expires in seconds and turn-end redraws erase it, so a
       // successful interrupt read as no response at all. One printed line — scrollback,
       // not actor state (the stale-glue problem NOT_NEWS guards against) — says it stuck.
-      if (cancelled) this.render.notice('warn', 'Interrupted — the partial turn was kept. Press Ctrl+C again to exit.');
+      if (cancelled) {
+        // IN THE TUI THIS IS A GRAY OPERATION NOTE, NOT SCROLLBACK GLUE: it clears
+        // by itself and on the next turn instead of staying in the transcript.
+        if (this.ui.enabled) require('./ui/operation').say(this, 'Interrupted — the partial turn was kept', 'info');
+        else this.render.notice('warn', 'Interrupted — the partial turn was kept. Press Ctrl+C again to exit.');
+      }
     }
     this.render.nl();
     require('./simple').settle(this, record);   // the lifecycle only describes the turn (IDLE now)
@@ -226,9 +231,14 @@ class App {
       // TURN-END STATUS (continuity.turnEndRows): plan progress / files changed /
       // last check — the same facts the resume summary shows, at DONE and at pause,
       // only when this turn actually changed something (quiet turns stay quiet).
+      // NOT IN THE TUI: there they became glued transcript lines that piled up turn
+      // after turn, and the plan already lives in the feed's checklist. Plain CLI
+      // output still prints them once, where scrolling is the transcript.
       try {
-        const rows = require('./continuity').turnEndRows(this.session, record);
-        if (rows.length) require('./continuity').writeRows(this, rows, { C });
+        if (!this.render.tui) {
+          const rows = require('./continuity').turnEndRows(this.session, record);
+          if (rows.length) require('./continuity').writeRows(this, rows, { C });
+        }
       } catch { /* the DONE line already said the essentials */ }
       // A background shell started this turn still running is said out loud (never a forced wait): its result
       // rejoins the session when it lands, and /jobs shows it meanwhile.

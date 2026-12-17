@@ -17,11 +17,12 @@ const KEY_PAGES = Object.freeze({
 });
 
 /** Where a key can go: the built-in endpoints, then the person's own. */
+const CUSTOM_ID = '__custom';
 function choices(app) {
   const cfg = root(app).cfg || {};
   let list = [];
   try { list = require('../providers').choices(cfg); } catch { list = []; }
-  return list.map((p) => ({
+  const out = list.map((p) => ({
     id: p.id,
     label: p.label || p.id,
     protocol: p.protocol || 'chat',
@@ -30,24 +31,38 @@ function choices(app) {
     known: Boolean(p.known),
     keysUrl: KEY_PAGES[p.id] || null,
   }));
+  out.push({ id: CUSTOM_ID, label: 'Custom provider', protocol: 'chat', host: '', needsBaseUrl: true, known: false, keysUrl: null, custom: true });
+  return out;
 }
 
 /** Add (or re-key) a provider's API key, and keep it only if it works. */
-async function addKey(app, { provider, key, baseUrl = '', protocol = '' } = {}) {
+async function addKey(app, { provider, key, baseUrl = '', protocol = '', name = '' } = {}) {
   const r = root(app);
   const api = require('../apicommand');
+  const providers = require('../providers');
   const cred = String(key || '').trim();
   if (!cred) return bad('paste the API key');
   if (/\s/.test(cred) || cred.length < 8) return bad('that does not look like an API key (no spaces, at least 8 characters)');
-  const pick = choices(r).find((p) => p.id === String(provider || ''));
-  if (!pick) return bad('choose a provider');
   const url = String(baseUrl || '').trim();
+  const want = String(provider || '');
+  let pick = null;
+  if (want === CUSTOM_ID) {
+    const label = String(name || '').trim() || (() => { try { return new URL(url).hostname; } catch { return ''; } })();
+    const slug = label.toLowerCase().replace(/[^a-z0-9._-]+/g, '-').replace(/^[-.]+|[-.]+$/g, '').slice(0, 40);
+    if (!slug) return bad('give the custom provider a name');
+    if (providers.byId(slug) || providers.RETIRED.has(slug)) return bad(`"${slug}" is a built-in provider name — choose another name`);
+    const prot = ['chat', 'anthropic'].includes(String(protocol)) ? String(protocol) : 'chat';
+    pick = { id: slug, label: label, protocol: prot, needsBaseUrl: true, keysUrl: null, custom: true };
+  } else {
+    pick = choices(r).find((p) => p.id === want);
+  }
+  if (!pick) return bad('choose a provider');
   if (pick.needsBaseUrl || url) {
     const why = api.validBaseUrl(url);
     if (why) return bad(why);
   }
   const config = require('../config');
-  const id = require('../providers').connectionIdFor(pick.id);
+  const id = providers.connectionIdFor(pick.id);
   const cfg = r.cfg;
   const before = cfg.connections && cfg.connections[id] ? { ...cfg.connections[id] } : null;
   api.store(r, config, { provider: pick.id, protocol: protocol || pick.protocol, baseUrl: url, credential: cred, connectionId: id });
@@ -116,4 +131,4 @@ function remove(app, { id, token = null } = {}) {
   return { ok: true, removed: cid };
 }
 
-module.exports = { choices, addKey, test, remove, INTENT_MS };
+module.exports = { choices, addKey, test, remove, INTENT_MS, CUSTOM_ID };

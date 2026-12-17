@@ -44,7 +44,16 @@ async function* chat(pc, messages, opts = {}) {
     case 'claude-code': yield* require('./drivers/claudecode').chat(pc, messages, opts); return;
     case 'opencode': yield* require('./drivers/opencoderun').chat(pc, messages, opts); return;
     case 'zcode': yield* require('./drivers/zcoderun').chat(pc, messages, opts); return;
-    case 'codex': yield* require('./drivers/codexexec').chat(pc, messages, opts); return;
+    case 'codex': {
+      // THE MODEL ONLY, in LAIN's own turn (codexapi.js). `codex exec` answers Chat when the home holds no ChatGPT
+      // sign-in; it cannot code here, because it does not hand tool calls back.
+      const api = require('./drivers/codexapi');
+      const s = api.signIn(opts.app || null, require('./drivers/codexexec').instanceOf(pc));
+      if (s) { yield* api.chat(pc, messages, opts, s); return; }
+      // A BOT aside in the Coding thread is role 'bot' (turn.js), and still answers through `codex exec`.
+      if (opts.role === 'agent') { const e = new Error('this Codex account has no ChatGPT sign-in LAIN can code with — /login codex'); e.status = 401; throw e; }
+      yield* require('./drivers/codexexec').chat(pc, messages, opts); return;
+    }
     case 'antigravity': yield* require('./drivers/antigravity').chat(pc, messages, opts); return;
     default: { const e = new Error(`no runtime adapter for '${pc.runtime}'`); e.status = 400; throw e; }
   }

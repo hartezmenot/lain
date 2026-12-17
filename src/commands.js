@@ -92,6 +92,29 @@ const LEAVE = 'Save the session and leave (Ctrl+C twice to leave immediately)';
 define('/exit', { duringTurn: DURING_TURN.BLOCKED, desc: LEAVE, run(app) { app.wantExit = true; } });
 define('/quit', { duringTurn: DURING_TURN.BLOCKED, desc: LEAVE, run(app) { app.wantExit = true; } });
 
+define('/restart', {
+  surface: true,
+  duringTurn: DURING_TURN.BLOCKED,
+  desc: 'Restart LAIN and resume this session',
+  async run(app) {
+    const s = app.session;
+    try { if (s && s.plan) require('./taskcheckpoint').commit(s, 'restart'); } catch { /* best effort */ }
+    try { if (s) s.save(); } catch { /* best effort */ }
+    try { require('./surfacehandoff').release(app); } catch { /* not the CLI */ }
+    const surface = require('./surfacehandoff').surfaceOf(app);
+    const args = [...(surface === 'cli' ? [] : ['--desktop']), ...(s && s.id ? ['--resume', s.id] : [])];
+    const r = require('./update/updater').requestRestart({ args, cwd: (s && s.cwd) || process.cwd() });
+    if (!r.ok) {
+      app.render.notice('warn', `Restart is not available here (${r.why}). Exit and run: lain --resume ${s && s.id ? Session.shortId(s.id) : 'session'}`);
+      return;
+    }
+    app.render.notice('info', 'Restarting LAIN and resuming this session…');
+    process.exitCode = r.restartCode;
+    setTimeout(() => process.exit(r.restartCode), 300);
+    try { await require('./teardown').shutdown(app, { why: 'restarting LAIN' }); } catch { /* exiting anyway */ }
+  },
+});
+
 define('/status', {
   // READ, not glanced at: a dozen facts you look through. It waits for Esc.
   flashMs: 0,
@@ -450,6 +473,8 @@ require('./botcommand').register({ define, FLASH_MS }); require('./accountcomman
 require('./sourcecommand').register({ define, FLASH_MS, C });
 // AND `/goal` — the standing direction this work serves.
 require('./goalcommand').register({ define, FLASH_MS, C });
+// `/rewind` — the prompt picker behind Esc Esc, and `/rewind undo`.
+require('./rewindcommand').register({ define, FLASH_MS, DURING_TURN, C });
 // `/app` IS GONE (2026-09-15).
 require('./helpcommand').register({ define, FLASH_MS, REGISTRY, C });
 

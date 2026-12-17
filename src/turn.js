@@ -45,6 +45,25 @@ function status(opts, phase, detail = {}) {
   if (opts && opts.onStatus) opts.onStatus({ phase, ...detail });
 }
 
+/** Is there another account for this lane's model? If so, a limit goes to the account policy now instead of retrying the same account. */
+function accountAlternative(opts, session, cfg) {
+  try {
+    const app = opts && opts.app;
+    if (!app || !cfg || !cfg.family) return false;
+    const sv = require('./sessionviews');
+    const L = sv.current(session) === 'chat' || (session._botTurn && session._botOwnModel) ? 'chat' : 'coding';
+    const l = require('./sessionintel').lane(app, session, L);
+    if (!l || !l.family || !l.account || !l.model) return false;
+    const r = require('./fabric/policy').resolve(app, {
+      family: l.family, model: l.model, effort: l.effortSource === 'provider' ? l.effort : null,
+      current: l.account, exclude: [l.account],
+    });
+    if (!r) return false;
+    if (r.ok && r.account && r.account.id !== l.account) return true;
+    return r.decision === 'ask' || r.decision === 'pinned' || r.decision === 'incompatible';
+  } catch { return false; }
+}
+
 
 async function* runTurn(session, userInput, opts = {}) {
   let cfg = opts.cfg || {};
@@ -133,10 +152,14 @@ async function* runTurn(session, userInput, opts = {}) {
 
     // WILL THIS PROVIDER ACCEPT WHAT IS ABOUT TO BE SENT?
     { const cmp = await require('./compactor').maybe(session, cfg, { signal }); if (cmp) yield { type: 'notice', level: 'info', transient: true, message: require('./compactor').line(cmp) }; }   // S8: summary at the window threshold
+    // THE LIVE TAIL IS REBUILT EACH STEP: a todo or plan update written mid-turn, and the read-loop/checklist nudges, must reach this request.
+    const continuing = step > 0 && typeof opts.liveContinuing === 'string' ? opts.liveContinuing : null;
+    const liveTail = continuing !== null ? continuing
+      : (opts.simple ? require('./simpleprompt').live(session, opts.app || null) : opts.live) || '';
     const fitted = contextfit.fit(session, pc, {
       systemPrompt: opts.systemPrompt,
       // THE HALF THAT CHANGES EVERY TURN, kept out of the cached prefix.
-      live: [(step > 0 && typeof opts.liveContinuing === 'string' ? opts.liveContinuing : opts.live) || '', require('./simpleprompt').effortLine(pc.lainEffort), wakeNote,
+      live: [liveTail, require('./simpleprompt').effortLine(pc.lainEffort), wakeNote,
         typeof opts.sideContext === 'function' ? await opts.sideContext(step) : ''].filter(Boolean).join('\n\n'),
       cfg,
       surface: COMPACT_SURFACE,
@@ -189,7 +212,7 @@ async function* runTurn(session, userInput, opts = {}) {
       if (!failure) {
       record.usage.requests += 1;
     const trace = reqtrace.forStep(record.turnId, step + 1, {});
-      for await (const ev of provider.chat(pc, wire, { tools: schemas, signal, trace, live, sessionId: session.id, taskId: session.task ? session.task.id : null, cwd: session.cwd, role: session.thread === 'chat' ? 'bot' : 'agent', origin: record.from === 'messaging' ? 'telegram' : null })) {   // role: a Chat-view turn is the BOT's
+      for await (const ev of provider.chat(pc, wire, { tools: schemas, signal, trace, live, sessionId: session.id, taskId: session.task ? session.task.id : null, cwd: session.cwd, role: session.thread === 'chat' || session._botTurn ? 'bot' : 'agent', origin: record.from === 'messaging' ? 'telegram' : null })) {   // role: a Chat-view turn is the BOT's
         if (signal && signal.aborted) break;
         if (!ev) continue;
         if (ev.type === 'text') {
@@ -284,6 +307,18 @@ async function* runTurn(session, userInput, opts = {}) {
         };
         // And it does NOT retry into the same wall: everything left is work,
         // and dropping it would lose the task rather than the history.
+      }
+      // ANOTHER ACCOUNT CAN SERVE THIS LANE: a limit is about the account, so let the account policy switch or ask now — never retry the same account.
+      const limitFailure = failure.kind === errors.KIND.RATE_LIMITED || failure.kind === errors.KIND.QUOTA;
+      if (limitFailure && !text.trim() && accountAlternative(opts, session, cfg)) {
+        record.stopReason = 'rate-limited';
+        record.providerFailure = {
+          provider: pc.provider, model: pc.canonicalModel || cfg.model || pc.model,
+          connectionId: connId, kind: failure.kind, message: failure.message,
+          retryAfterMs: failure.retryAfterMs,
+          resumeAt: failure.retryAfterMs > 0 ? Date.now() + failure.retryAfterMs : null,
+        };
+        break;
       }
       // Retry the SAME step for a transient failure, with a bounded budget.
       const rl = require('./ratelimit');

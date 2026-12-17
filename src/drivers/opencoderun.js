@@ -129,7 +129,7 @@ function remember(app, r) {
 async function* chat(pc, messages, opts = {}) {
   const { system, prompt } = flatten(messages, { max: 24000 });
   const full = system ? `${system.slice(0, 6000)}\n\n---\n\n${prompt}` : prompt;
-  yield* runStream(opts.app || null, { prompt: full, model: pc.model, mode: 'chat', cwd: null, signal: opts.signal, instanceId: instanceOf(pc), effort: pc.reasoningEffort || pc.lainEffort || null });
+  yield* runStream(opts.app || null, { prompt: full, model: pc.model, mode: 'chat', cwd: null, signal: opts.signal, instanceId: instanceOf(pc), effort: pc.reasoningEffort || null });
 }
 
 async function* agent(app, { prompt, model, cwd, signal, instanceId = null, effort = null }) {

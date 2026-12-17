@@ -11,6 +11,11 @@ function cliOnly(app) {
   return process.env.LAIN_NO_DESKTOP === '1' || Boolean(app && app.cfg && app.cfg.cliOnly === true);
 }
 
+/** DOES THIS COMMAND ANSWER IN THE TERMINAL? Always in CLI-only mode, and always when the person is AT the terminal UI:
+ *  a sign-in or a key asked for there is finished there, never by opening the IDE. The IDE's own command box has no
+ *  terminal UI and keeps the dashboard. */
+function inTerminal(app) { return cliOnly(app) || Boolean(app && app.ui && app.ui.enabled); }
+
 /** The refusal for a window-opening corelock verb in a CLI-only process, or null when the verb may proceed. */
 function cliOnlyRefusal(app, verb) {
   if (!cliOnly(app)) return null;
@@ -112,4 +117,4 @@ function describe(e) {
   return `${e.type}: ${e.name || e.id || ''}`;
 }
 
-module.exports = { open, said, watch, safe, describe, sectionOf, SECTIONS, cliOnly, cliOnlyRefusal };
+module.exports = { inTerminal, open, said, watch, safe, describe, sectionOf, SECTIONS, cliOnly, cliOnlyRefusal };

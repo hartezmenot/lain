@@ -27,7 +27,7 @@ function logDir(session) {
 }
 
 /** START A COMMAND AS A JOB — the one place that turns a request into a child (run_background and observe_start). */
-function startFor(app, ctx, { command, shell, timeoutMs, cwd } = {}) {
+function startFor(app, ctx, { command, shell, timeoutMs, cwd, onOverdue = null } = {}) {
   const cmd = String(command || '').trim();
   if (!cmd) return { ok: false, why: 'a command is required' };
   const want = String(shell || '').toLowerCase();
@@ -36,7 +36,7 @@ function startFor(app, ctx, { command, shell, timeoutMs, cwd } = {}) {
   if (where.error) return { ok: false, why: where.error };
   let logFile = null;
   try { const d = logDir((ctx && ctx.session) || app.session); fs.mkdirSync(d, { recursive: true }); logFile = d; } catch { logFile = null; }
-  const job = jobsOf(app).start({ command: cmd, shell: shellPrefix(picked), cwd: where.cwd, timeoutMs: Number(timeoutMs) || undefined, logDir: logFile });
+  const job = jobsOf(app).start({ command: cmd, shell: shellPrefix(picked), cwd: where.cwd, timeoutMs: Number(timeoutMs) || undefined, logDir: logFile, onOverdue });
   return { ok: true, job, shell: picked, cwd: where.cwd };
 }
 
@@ -53,7 +53,7 @@ function rejoinResult(app, session, { id, command, exitCode, state, output, labe
     const bg = require('../bgdetach');
     const ok = exitCode === 0 && !/fail|cancel|timeout/i.test(String(state || ''));
     const s = bg.summarize(command, exitCode, output, /timeout/i.test(String(state || '')));
-    bg.rejoin(app, session, { jobId: id, kind: 'process', label: label || String(command).slice(0, 80), ok, summary: s.text, counts: s.counts, tail: String(output || '').slice(-2000), at: Date.now() });
+    bg.rejoin(app, session, { jobId: id, kind: 'process', label: label || String(command).slice(0, 80), ok, cancelled: state === 'CANCELLED', summary: s.text, counts: s.counts, tail: String(output || '').slice(-2000), at: Date.now() });
   } catch { /* job_status still has it */ }
 }
 
@@ -87,7 +87,7 @@ tools.run_background = {
         description: { type: 'string', description: 'a few words for the person on what this does' },
         shell: { type: 'string', description: 'bash | powershell | cmd. Defaults to the best on this host.' },
         cwd: { type: 'string', description: 'directory to run in; defaults to the working directory' },
-        timeout_ms: { type: 'number', description: 'give up after this long. Default 30 minutes.' },
+        timeout_ms: { type: 'number', description: 'stop it after this long. Without it, a job still going at 30 minutes reports in and keeps running, up to 2 hours.' },
       },
       required: ['command'],
     },
@@ -98,13 +98,14 @@ tools.run_background = {
     const command = String(input.command || '').trim();
     if (!command) return { output: 'run_background needs a command', isError: true };
     const { EVENT, busOf } = require('../events');
-    const started = startFor(app, ctx, { command, shell: input.shell, timeoutMs: input.timeout_ms, cwd: input.cwd });
+    const session = (ctx && ctx.session) || app.session;
+    const started = startFor(app, ctx, { command, shell: input.shell, timeoutMs: input.timeout_ms, cwd: input.cwd,
+      onOverdue: (j) => { if (!j._collected && session) require('../bgdetach').stillRunning(app, session, { jobId: j.id, label: j.label || command.slice(0, 80), elapsedMs: j.elapsedMs, tail: j.tail(20) }); } });
     if (!started.ok) return { output: started.why, isError: true };
     const { job, shell } = started;
     job.label = String(input.description || '').trim() || null;   // the live row says `Waiting for tests · #3`
     busOf(app).emit(EVENT.JOB_STARTED, { id: job.id, command, shell });
     require('../inflight').noteJob(ctx && ctx.session, job, command);   // a force-closed LAIN leaves a record of it
-    const session = (ctx && ctx.session) || app.session;
     Promise.resolve(job.wait()).then((s) => {
       require('../inflight').jobEnded(ctx && ctx.session, job, s);
       busOf(app).emit(EVENT.JOB_COMPLETED, { id: job.id, state: s.state, exitCode: s.exitCode, command });

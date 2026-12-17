@@ -121,7 +121,13 @@ function runNow(command, { shell, cwd, timeoutMs = DEFAULT_TIMEOUT_MS, signal, d
       resolve(result);
     };
 
-    const timer = setTimeout(() => { timedOut = true; killTree(child); }, timeoutMs);
+    let entry = null;
+    const timer = setTimeout(() => {
+      // THE DEFAULT LIMIT IS LAIN'S, NOT THE CALLER'S: the command moves to the background and keeps running.
+      if (entry && detach.onTimeout && !settled && require('../bgdetach').detachProcess(detach.app, entry, { by: `the ${Math.round(timeoutMs / 60000)}-minute foreground limit` })) return;
+      timedOut = true;
+      killTree(child);
+    }, timeoutMs);
 
     /** CTRL+C MUST LAND NOW. */
     const onAbort = () => {
@@ -131,7 +137,7 @@ function runNow(command, { shell, cwd, timeoutMs = DEFAULT_TIMEOUT_MS, signal, d
     if (signal) signal.addEventListener('abort', onAbort, { once: true });
 
     if (detach && detach.app) {
-      unregister = require('../bgdetach').register(detach.app, {
+      entry = {
         label: detach.label || command, tool: detach.tool || 'run_bash', pid: child.pid, startedAt: Date.now(), turnId: detach.turnId || null,
         cwd: detach.cwd || cwd, input: detach.input || {},
         detach(job, onDone, by = 'the user (/bg)') {
@@ -145,7 +151,8 @@ function runNow(command, { shell, cwd, timeoutMs = DEFAULT_TIMEOUT_MS, signal, d
           resolve({ output: `DETACHED by ${by} → background job #${job.id} (pid ${child.pid}). The same process keeps running; its result rejoins this task when it finishes. Continue with independent work — do not start it again.`,
             isError: false, exitCode: null, detached: true, jobId: job.id });
         },
-      });
+      };
+      unregister = require('../bgdetach').register(detach.app, entry);
     }
 
     child.on('error', (e) => {
@@ -258,7 +265,8 @@ for (const [name, shell, desc] of SHELLS) {
         cwd: where.cwd,
         timeoutMs: Number(input.timeout_ms) || DEFAULT_TIMEOUT_MS,
         signal: ctx.signal,
-        detach: ctx.app ? { app: ctx.app, label: command, tool: name, turnId: ctx.turnId, cwd: where.cwd, input } : null,
+        detach: ctx.app ? { app: ctx.app, label: command, tool: name, turnId: ctx.turnId, cwd: where.cwd, input,
+          onTimeout: !Number(input.timeout_ms) && Boolean(ctx.app.interactive) && ctx.session === ctx.app.session } : null,
         env: scratch ? { ...process.env, LAIN_SCRATCH: scratch } : null,
       });
       if (runIn !== shell && r && typeof r.output === 'string') {

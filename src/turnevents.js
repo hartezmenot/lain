@@ -195,6 +195,11 @@ function apply(app, ev, ctx) {
       ctx.record = ev.record;
       // THE TURN ENDING ENDS THE ADVISORY TOO.
       if (app.ui.enabled && app.ui.panel.isAdvisory) app.ui.panel.close(null);
+      // THE LAST PARAGRAPH OF PROSE — no tool call follows it to flush it.
+      if (app.ui.enabled && ctx.liveText.trim()) {
+        app.ui.noteNarration(ctx.liveText.trim());
+        ctx.liveText = '';
+      }
       // A LAST THOUGHT WITH NO PARAGRAPH AFTER IT
       if (app.ui.enabled && ctx.reasoning && ctx.reasoning.trim()) {
         app.ui.noteNarration(ctx.reasoning.trim());

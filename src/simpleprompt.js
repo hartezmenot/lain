@@ -51,15 +51,15 @@ function readCapped(file) {
   } catch { return ''; }
 }
 
-/** LAIN.md: the person's global rules, then the project's (its root, then .lain/). */
+/** LAIN.md and AGENTS.md: the person's global rules, then the project's (its root, then .lain/). */
 function rules(root) {
   const home = process.env.LAIN_AGENTS_HOME || os.homedir();
   const pm = require('./projectmeta');
-  const globalFile = [path.join(home, '.lain', 'LAIN.md'), path.join(home, '.noema', 'NOEMA.md')].find((f) => fs.existsSync(f));
-  const projectFiles = [path.join(root, 'LAIN.md'), pm.file(root, 'LAIN.md'), pm.file(root, 'NOEMA.md')].filter((f, i, a) => a.indexOf(f) === i && fs.existsSync(f));
+  const globalFile = [path.join(home, '.lain', 'LAIN.md'), path.join(home, '.lain', 'AGENTS.md'), path.join(home, '.noema', 'NOEMA.md')].find((f) => fs.existsSync(f));
+  const projectFiles = [path.join(root, 'LAIN.md'), pm.file(root, 'LAIN.md'), pm.file(root, 'NOEMA.md'), path.join(root, 'AGENTS.md'), pm.file(root, 'AGENTS.md')].filter((f, i, a) => a.indexOf(f) === i && fs.existsSync(f));
   const parts = [];
   if (globalFile) { const t = readCapped(globalFile); if (t) parts.push(`## Your rules (${globalFile})\n${t}`); }
-  for (const f of projectFiles.slice(0, 2)) { const t = readCapped(f); if (t) parts.push(`## This project (${path.relative(root, f) || f})\n${t}`); }
+  for (const f of projectFiles.slice(0, 3)) { const t = readCapped(f); if (t) parts.push(`## This project (${path.relative(root, f) || f})\n${t}`); }
   return parts.length ? `# LAIN.md\n${parts.join('\n\n')}` : '';
 }
 
@@ -97,6 +97,34 @@ function callsThisTurn(session) {
     if (m.role === 'assistant' && Array.isArray(m.tool_calls)) n += m.tool_calls.length;
   }
   return n;
+}
+
+/** Tool calls in this turn, with the tools that change a file marked, so a model that only re-reads can be told to edit. */
+function turnCalls(session) {
+  const messages = (session && Array.isArray(session.messages)) ? session.messages : [];
+  let count = 0; let edits = 0;
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const m = messages[i];
+    if (!m) continue;
+    if (m.role === 'user') break;
+    if (m.role !== 'assistant' || !Array.isArray(m.tool_calls)) continue;
+    for (const c of m.tool_calls) {
+      count += 1;
+      const fn = (c && c.function) || c || {};
+      const name = String(fn.name || '');
+      const args = typeof fn.arguments === 'string' ? fn.arguments : JSON.stringify(fn.arguments || '');
+      if (/edit|write|replace|patch|insert|remove|rename|move|delete|append/i.test(name)) edits += 1;
+      else if (/^(shell|bash|run_bash|run_powershell|run_cmd)$/i.test(name)
+        && /\b(?:sed\s+-i|tee|apply_patch|git\s+apply|perl\s+-i|python\w*\s+[^"']*write)\b|>\s*(?!&|\/dev\/null|\$null)/i.test(args)) edits += 1;
+    }
+  }
+  return { count, edits };
+}
+
+/** Does the plan in hand still have work open? A finished plan is history, not a live checklist. */
+function openPlan(session) {
+  const steps = session && session.plan && Array.isArray(session.plan.steps) ? session.plan.steps : [];
+  return steps.some((s) => s && (s.status === 'active' || s.status === 'todo' || s.status === 'failed'));
 }
 
 /** BATCH STRATEGY (runstrategy BATCH; smoke in batchsmoke.js submitted via submitclose).
@@ -138,15 +166,29 @@ function live(session, app = null) {
   const parallel = parallelSection(session);
   if (parallel) parts.push(parallel);
   const todos = session && Array.isArray(session.todos) ? session.todos : [];
-  if (todos.length) {
+  const hasPlan = Boolean(session && session.plan && Array.isArray(session.plan.steps) && session.plan.steps.length);
+  const open = openPlan(session)
+    || (!hasPlan && todos.some((t) => t && ['in_progress', 'pending', 'failed'].includes(String(t.status))));
+  const stalePlan = hasPlan && !open;
+  const calls = callsThisTurn(session);
+  if (todos.length && !stalePlan) {
     const mark = { completed: '[x]', in_progress: '[>]', failed: '[!]', pending: '[ ]' };
     parts.push(`# Todo\n${todos.map((t) => `${mark[t.status] || '[ ]'} ${t.content}`).join('\n')}`);
-  } else if (session && !(session.plan && Array.isArray(session.plan.steps) && session.plan.steps.length) && callsThisTurn(session) >= 2) {
-    // A MODEL THAT KEEPS CALLING TOOLS WITH NO CHECKLIST IS TOLD ONCE, EVERY
-    // REQUEST, UNTIL IT WRITES ONE. The instruction is in the stable prompt; this
-    // is the live half that makes it apply to a turn already in flight.
+  } else if (session && !open && calls >= 2) {
+    // A MODEL THAT KEEPS CALLING TOOLS WITH NO OPEN CHECKLIST IS TOLD EVERY
+    // REQUEST, UNTIL IT WRITES ONE — a finished plan from the last task is not a checklist for this one.
     parts.push('# Todo\nNo checklist yet. Call todo_write now with the remaining steps, then keep it current as you work.');
   }
+  // READING IS NOT FIXING: after a run of calls with no file change, say so plainly instead of letting the loop go on.
+  if (session && calls >= 12) {
+    const tc = turnCalls(session);
+    if (!tc.edits) {
+      const names = require('./discipline/dialect').promptNames(session._toolDialect) || { edit: 'edit_file', write: 'write_file' };
+      parts.push(`# Progress\n${tc.count} tool calls this turn and no file edit yet. Stop re-reading and make the smallest change now with \`${names.edit}\` (or \`${names.write}\`), then verify it. If the task only asks for an answer, give that answer now.`);
+    }
+  }
+  const toolNote = require('./discipline/dialect').promptNote(session && session._toolDialect);
+  if (toolNote) parts.push(toolNote);
   const git = gitSection(app);
   if (git) parts.push(git);
   return parts.join('\n\n');
@@ -164,11 +206,11 @@ function live(session, app = null) {
  * before claiming they passed. In the live tail — never the cached prefix.
  */
 const EFFORT_LINE = Object.freeze({
-  low: 'Effort: low. Standard route: restate what "done" means from the assignment (the exact outcome and its constraints), reproduce or trap it first, fix where the evidence points, then verify every stated requirement, including the smoke check. Launch longer checks with run_background while you work and collect them before claiming they passed. Stop when the stated requirements are verified; take extra steps only where the evidence fits.',
-  medium: 'Effort: medium. Standard route plus fitting depth: where the evidence suggests it, check sibling code for the same pattern, encode the assignment\'s acceptance criteria as a regression check for the found case, and broaden verification to the blast radius. Launch long checks with run_background and collect them before claiming results.',
-  high: 'Effort: high. Standard route plus root-cause depth where evidence points systemic: find why the problem formed (habitat, invariant, shared pathway), fix at that source rather than the symptom, and weigh alternatives before editing — then verify the assignment\'s outcome at the source, not just at the symptom. Long checks run with run_background; collect them before claiming results.',
-  xhigh: 'Effort: xhigh. Standard route plus prevention where it fits: remove the habitat, sweep for the same pattern, and add a guardrail (test, lint, type or documented rule) so this class of bug cannot quietly return — and confirm every assignment constraint held (files and scopes the assignment forbade stay untouched). Long checks run with run_background; collect them before claiming results.',
-  max: 'Effort: max. Take the deepest route: trap it against the assignment\'s own criteria, find its habitat and root cause, remove the habitat, sweep the whole repo for the same pattern, add a guardrail so it cannot return, and adversarially verify each stated requirement and constraint — try to make the assignment outcome fail before you claim it passes. Skip any step that cannot change correctness against the assignment, and say so. Launch long checks with run_background and collect them before claiming results.',
+  low: 'Effort: low. Solid baseline route: list every stated requirement and constraint first, then deliver a clean, verified solution. Bugfix: reproduce or trap it, check sibling code for the same pattern, add a regression check, and verify the blast radius. Implementation: design clean modular structure, handle multi-operator/multi-input and error/edge cases (throw or return Error on invalid input or division by zero), and always create and run a dedicated test file (*.test.js) verifying normal and failure paths at the module boundary (never skip the test file). New project: structure clean modules with config/error handling, runnable tests, and clear README/usage. Long context: full-repo sweep of all occurrences, callers, and invariants with before/after cross-checks. Launch longer checks with run_background and collect them before claiming they passed.',
+  medium: 'Effort: medium. Root-cause and edge-case depth: checklist every requirement and constraint first and re-verify every item at the end. Bugfix: find the habitat/invariant/shared pathway, fix at the source, check sibling code, and add a regression test. Implementation: build extensible modular code with strict input validation, explicit error handling (throw on invalid input or division by zero), and a dedicated test file (*.test.js) covering normal and edge cases. New project: deliver a well-structured multi-module project with CLI/API ergonomics, validation, automated test suite, and docs. Long context: full-repo sweep of all occurrences, callers, data/control flow, and invariants with before/after cross-checks and regression tests. Launch longer checks with run_background and collect them before claiming results.',
+  high: 'Effort: high. Prevention, guardrails, and rich capability (never drop a stated requirement while going deep): checklist every requirement and constraint, and confirm forbidden scopes stayed untouched. Bugfix: remove the habitat, sweep for the same pattern, and add a guardrail (test, lint, type, or documented rule) so this class of bug cannot return. Implementation: add rich capabilities, strict input validation/guardrails (throw on invalid input or division by zero), and a comprehensive test file (*.test.js) for normal, boundary, and failure paths. New project: deliver a production-ready project layout with clean separation of concerns, CLI/UX polish, full test suite, and documentation. Long context: full-repo sweep of all occurrences, callers, and invariants, plus guardrails and cross-module regression verification. Launch longer checks with run_background and collect them before claiming results.',
+  xhigh: 'Effort: xhigh. Hardened architecture and adversarial checks: checklist every requirement and constraint, and try to break each assumption before stopping. Bugfix: trap against criteria, eliminate the root habitat, sweep the repo for sibling bugs, add a permanent guardrail, and verify no regressions. Implementation: deliver hardened, extensible architecture with rich features, defensive error handling (throw on invalid input or division by zero), and a thorough test file (*.test.js) with unit + edge/adversarial tests. New project: deliver a hardened, production-ready project with strict validation, comprehensive test suite, CLI/UX polish, and complete docs. Long context: full-repo sweep and adversarial cross-check of every occurrence, caller, invariant, and constraint with permanent guardrails. Launch longer checks with run_background and collect them before claiming results.',
+  max: 'Effort: max. Complete, polished, adversarially verified route: checklist every requirement and constraint, and try to make each one fail before claiming pass. Bugfix: trap against criteria, remove habitat, sweep the whole repo, add a guardrail, and adversarially verify. Implementation: deliver a complete, polished solution (clean UX/CLI/UI/docs where fitting) with explicit error handling and a comprehensive test file (*.test.js) covering edge-case and adversarial tests. New project: deliver a complete, polished, documented project with full test coverage and adversarial verification of every entry point. Long context: full-repo sweep and adversarial cross-check of every requirement, invariant, caller, and constraint, proving no stale references or regressions remain. Skip any step that cannot improve correctness or deliverable quality, and say so. Launch longer checks with run_background and collect them before claiming results.',
 });
 function effortLine(lainEffort) { return EFFORT_LINE[String(lainEffort || '').toLowerCase()] || ''; }
 
@@ -183,4 +225,4 @@ function of(app, { session = null } = {}) {
   return { stable: s._simplePrompt.stable, live: live(s, app) };
 }
 
-module.exports = { of, base, rules, live, stable, effortLine, EFFORT_LINE, callsThisTurn, batchSection, parallelSection };
+module.exports = { of, base, rules, live, stable, effortLine, EFFORT_LINE, callsThisTurn, turnCalls, openPlan, batchSection, parallelSection };

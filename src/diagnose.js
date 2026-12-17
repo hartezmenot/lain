@@ -66,7 +66,7 @@ function checks(app) {
 
   const pc = providerMod.resolve(app.cfg);
   if (!pc.provider) warn('No provider configured — /provider to set one up');
-  else if (!pc.apiKey) warn(`Provider ${pc.provider} has no credential — /oauth, or /config apiKey`);
+  else if (!pc.apiKey) warn(`Provider ${pc.provider} has no credential — /login`);
   else ok(`Provider ${pc.provider} · model ${pc.model || 'none selected'} · credential present`);
 
   const room = sessionMod.budgetChars(pc);

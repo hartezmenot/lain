@@ -2,7 +2,7 @@
 
 /** WORK THAT OUTLIVES A TOOL CALL — so a long command cannot mute the model. */
 
-const { spawn } = require('child_process');
+const { spawn, spawnSync } = require('child_process');
 
 const STATE = Object.freeze({
   QUEUED: 'QUEUED',
@@ -23,11 +23,27 @@ const LOG_MAX = 50 * 1024 * 1024;   // a job's log file stops growing here
 const MAX_KEPT = 20;
 /** Nothing runs forever unattended. */
 const DEFAULT_TIMEOUT_MS = 30 * 60 * 1000;
+/** With no limit named by the caller, DEFAULT_TIMEOUT_MS is a check-in (`onOverdue`) and this is the end. */
+const OVERDUE_CAP_MS = 2 * 60 * 60 * 1000;
+
+/** End a job AND what it started: `a && b` runs under a shell whose death leaves `b` going. */
+function killTree(child) {
+  if (!child || !child.pid) return;
+  try {
+    if (process.platform === 'win32') { spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore', timeout: 15000 }); return; }
+    const r = spawnSync('ps', ['-Ao', 'pid=,ppid='], { encoding: 'utf8', timeout: 5000 });
+    const pairs = String(r.stdout || '').trim().split('\n').map((l) => l.trim().split(/\s+/).map(Number));
+    const tree = [child.pid];
+    for (let i = 0; i < tree.length; i++) for (const [pid, ppid] of pairs) if (ppid === tree[i] && !tree.includes(pid)) tree.push(pid);
+    for (const pid of tree.slice(1)) { try { process.kill(pid, 'SIGTERM'); } catch { /* gone */ } }
+  } catch { /* the shell itself is still stopped below */ }
+  try { child.kill(); } catch { /* already gone */ }
+}
 
 let seq = 0;
 
 class Job {
-  constructor({ command, shell, cwd, timeoutMs, logDir = null }) {
+  constructor({ command, shell, cwd, timeoutMs, logDir = null, onOverdue = null, checkInMs = DEFAULT_TIMEOUT_MS }) {
     seq += 1;
     this.id = `j${seq}`;
     // THE WHOLE OUTPUT, streamed to a file under the session folder (S7); memory keeps a bounded copy.
@@ -42,7 +58,10 @@ class Job {
     this.truncated = false;
     this.startedAt = null;
     this.endedAt = null;
-    this.timeoutMs = timeoutMs || DEFAULT_TIMEOUT_MS;
+    this.onOverdue = timeoutMs ? null : onOverdue;
+    this.checkInMs = checkInMs;
+    this._checkIn = null;
+    this.timeoutMs = timeoutMs || (onOverdue ? OVERDUE_CAP_MS : DEFAULT_TIMEOUT_MS);
     this.child = null;
     this._waiters = [];
     this._timer = null;
@@ -84,6 +103,7 @@ class Job {
     this.exitCode = code;
     this.endedAt = Date.now();
     if (this._timer) { clearTimeout(this._timer); this._timer = null; }
+    if (this._checkIn) { clearTimeout(this._checkIn); this._checkIn = null; }
     const waiters = this._waiters;
     this._waiters = [];
     for (const w of waiters) w(this.summary());
@@ -124,12 +144,16 @@ class Job {
     });
     this._timer = setTimeout(() => {
       if (this.done) return;
-      try { this.child.kill(); } catch { /* already gone */ }
+      killTree(this.child);
       this._append(`\n[timed out after ${Math.round(this.timeoutMs / 1000)}s]\n`);
       this._finish(STATE.TIMED_OUT, null);
       if (onEvent) onEvent(this);
     }, this.timeoutMs);
     if (this._timer.unref) this._timer.unref();
+    if (this.onOverdue) {
+      this._checkIn = setTimeout(() => { if (!this.done) { try { this.onOverdue(this); } catch { /* the job goes on */ } } }, this.checkInMs);
+      if (this._checkIn.unref) this._checkIn.unref();
+    }
     return this;
   }
 
@@ -149,7 +173,7 @@ class Job {
 
   cancel(why = 'cancelled') {
     if (this.done) return this.summary();
-    try { if (this.child) this.child.kill(); } catch { /* already gone */ }
+    killTree(this.child);
     this._append(`\n[${why}]\n`);
     this._finish(STATE.CANCELLED, null);
     return this.summary();
@@ -186,8 +210,8 @@ class Jobs {
     this.onEvent = onEvent;
   }
 
-  start({ command, shell, cwd, timeoutMs, logDir = null }) {
-    const job = new Job({ command, shell, cwd, timeoutMs, logDir });
+  start({ command, shell, cwd, timeoutMs, logDir = null, onOverdue = null, checkInMs }) {
+    const job = new Job({ command, shell, cwd, timeoutMs, logDir, onOverdue, checkInMs });
     this.list.push(job);
     // Finished jobs are kept so a result can still be read, but not forever.
     while (this.list.length > MAX_KEPT) {
@@ -209,4 +233,4 @@ class Jobs {
   }
 }
 
-module.exports = { Jobs, Job, STATE, FINAL, MAX_OUTPUT, MAX_KEPT, DEFAULT_TIMEOUT_MS };
+module.exports = { Jobs, Job, STATE, FINAL, MAX_OUTPUT, MAX_KEPT, DEFAULT_TIMEOUT_MS, OVERDUE_CAP_MS };

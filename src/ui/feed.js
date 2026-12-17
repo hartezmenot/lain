@@ -88,14 +88,17 @@ function pushLines(out, text, kind) {
 }
 
 /** WHAT THE USER SAID. The entry that was missing entirely. */
-function pushUser(out, text, { steer = false } = {}) {
+function pushUser(out, text, { steer = false, turn = null } = {}) {
   // THE USER'S LINE BREAKS ARE THE USER'S.
   const before = out.length;
   const source = String(text == null ? '' : text);
   pushLines(out, source, 'user');
   for (let i = before; i < out.length; i++) { out[i].source = source; if (steer) out[i].steer = true; }
   // WHERE ONE MESSAGE BEGINS.
-  if (out.length > before) out[before].head = true;
+  if (out.length > before) {
+    out[before].head = true;
+    if (turn != null) out[before].turn = turn;
+  }
 }
 
 /** THE OTHER TWO ACTORS. */
@@ -153,6 +156,8 @@ function renderFeed(entries, width) {
   const out = [];
   // Drawn-line index -> the user message on that line.
   Object.defineProperty(out, 'userAt', { value: Object.create(null), enumerable: false, writable: true });
+  // Drawn-line index -> the turn index that prompt belongs to. See ui/rewind.js.
+  Object.defineProperty(out, 'userTurnAt', { value: Object.create(null), enumerable: false, writable: true });
   // Drawn-line index -> the FILE that line names.
   Object.defineProperty(out, 'fileAt', { value: Object.create(null), enumerable: false, writable: true });
   // WHERE A [Diff] CONTROL AND AN EXPANDED HUNK LANDED — ui/difftoggle.js.
@@ -246,6 +251,7 @@ function renderFeed(entries, width) {
         j += 1;
       }
       userAnchor(out, source || run.join(String.fromCharCode(10)), width, P, { steer: Boolean(e.steer) });
+      if (e.turn != null) out.userTurnAt[out.length - 1] = e.turn;
       // A QUIET RULE BETWEEN WHAT WAS ASKED AND WHAT CAME BACK — the one other
       // major boundary in an exchange. Only when something follows it.
       if (j < entries.length && entries[j].kind !== 'user') out.push(P.meta('─'.repeat(Math.max(8, Math.min(width, DIVIDER_MAX) >> 1))));

@@ -175,7 +175,8 @@ module.exports = async function () {
       assert.strictEqual(captured[0].effort, null, 'no native effort is invented for a LAIN lane');
       si2.lane = () => ({ effort: 'low', effortSource: 'lain', effective: 'low', family: 'opencode' });
       for await (const ev of rd.run(app, 'the settings button does not open the page', {}, {})) void ev;
-      assert.match(captured[1].prompt, /Effort: low\. Standard route: restate what "done" means/, 'a chosen Low rides it instead');
+      const lowLine = require('../../src/simpleprompt').effortLine('low');   // the contract, whatever its current wording
+      assert.ok(captured[1].prompt.includes(lowLine), 'a chosen Low rides it instead');
       assert.strictEqual(captured[1].effort, 'low', 'and still rides the variant channel, as before');
       si2.lane = () => ({ effort: null, effortSource: 'provider', effective: 'low', family: 'codex' });
       for await (const ev of rd.run(app, 'the settings button does not open the page', {}, {})) void ev;
@@ -184,7 +185,7 @@ module.exports = async function () {
       si2.lane = () => ({ effort: null, effortSource: 'lain', effective: 'low', family: 'opencode', display: { execution: 'ECO' } });
       for await (const ev of rd.run(app, 'the settings button does not open the page', {}, {})) void ev;
       assert.strictEqual(captured[3].effort, 'low', 'ECO profile sends the low variant by default (quality-per-1k)');
-      assert.match(captured[3].prompt, /Effort: low\. Standard route:/, 'and the Low contract still rides the prompt');
+      assert.ok(captured[3].prompt.includes(lowLine), 'and the Low contract still rides the prompt');
       si2.lane = () => ({ effort: null, effortSource: 'lain', effective: 'low', family: 'opencode', display: { execution: 'NORMAL' } });
       for await (const ev of rd.run(app, 'the settings button does not open the page', {}, {})) void ev;
       assert.strictEqual(captured[4].effort, null, 'NORMAL sends no variant by default (provider default reasoning)');

@@ -18,6 +18,8 @@ const KEYS = [
   ['Ctrl+PgDn', 'jump straight to the newest output, and keep following it'],
   ['Alt+↑ Alt+↓', 'jump to the previous or next thing YOU said'],
   ['Esc', 'close a panel, or stop a retry wait'],
+  ['Esc Esc', 'rewind the chat to an earlier prompt (empty input)'],
+  ['Ctrl+B', 'send the running command to the background, like /bg'],
   ['drag in the prompt', 'select text — Shift+drag keeps the terminal own selection'],
   ['/mouse', 'if Shift+drag does not work in your terminal, turn capture off'],
   ['Ctrl+C', 'copy the selection; with nothing selected, stop the turn'],
@@ -34,7 +36,7 @@ const GROUPS = [
     '/brief', '/changes', '/undo', '/note', '/tasks', '/artifacts', '/env', '/health', '/lain',
   ]],
   ['This session', [
-    '/model', '/effort', '/provider', '/new', '/clear', '/compact', '/resume', '/sessions',
+    '/login', '/model', '/effort', '/provider', '/new', '/clear', '/compact', '/rewind', '/resume', '/sessions',
     '/token', '/status', '/help', '/exit',
   ]],
 ];

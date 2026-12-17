@@ -12,8 +12,9 @@ function laneOfTurn(app, record) {
 
 function resetOf(f) {
   if (!f) return null;
-  if (f.resumeAt) return f.resumeAt;
-  if (f.retryAfterMs) return Date.now() + f.retryAfterMs;
+  const at = Number(f.resumeAt);
+  if (Number.isFinite(at) && at > Date.now()) return at;
+  if (Number(f.retryAfterMs) > 0) return Date.now() + Number(f.retryAfterMs);
   return null;
 }
 

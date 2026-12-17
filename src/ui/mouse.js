@@ -199,6 +199,13 @@ function handleMouse(ui, ev) {
 
   if (kind !== 'press') return false;
 
+  // THE SCROLL HINT ON THE HEADER'S RULE — click it to return to the newest output.
+  if (m.hintRow && y === m.hintRow && x >= (m.hintCol || 0)) {
+    screen.stickToBottom = true;
+    screen.draw();
+    return true;
+  }
+
   // THE SCROLL ANCHOR ON THE HEADER'S RULE
   if (m.anchorRow && y === m.anchorRow && m.anchorTarget >= 0) {
     if (screen.jumpToRow(m.anchorTarget)) return true;
@@ -219,6 +226,9 @@ function handleMouse(ui, ev) {
     }
     if (item && item.selectable !== false) {
       screen.panel.cursor = idx;
+      if (frame && typeof frame.onCursor === 'function') {
+        try { frame.onCursor(item, { panel: screen.panel, cursor: idx }); } catch { /* advisory */ }
+      }
       ui.refresh();
       return true;
     }

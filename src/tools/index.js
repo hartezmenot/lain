@@ -126,11 +126,13 @@ function inChatLane(sess) { return Boolean(sess && sess.thread === 'chat'); }
  * the same refusal. */
 const CHAT_KEPT_MUTATING = new Set(['shell', 'call_tool']);
 
-/** PHASE 1 PILOT (efficiency): at XHigh effort only, advertise the lean core loadout — the Pi lesson that a small
- *  tool surface costs a fraction of the tokens per request. Advertisement only, exactly like the chat diet above:
- *  dispatch (`active`/`execute`) is untouched, so a hidden tool remains callable via tool_search + call_tool.
- *  Roll down to the next rung only if XHigh measurably improves (wire bytes down, suites green). */
-const XHIGH_LEAN = new Set(['read_file', 'grep', 'glob', 'list_dir', 'edit_file', 'write_file', 'apply_patch', 'shell', 'todo_write', 'ask_user', 'exit_plan', 'tool_search', 'call_tool']);
+/** PHASE 1 ROLLOUT (efficiency): advertise the lean core loadout — the Pi lesson that a small tool surface costs
+ *  a fraction of the tokens per request. Advertisement only, exactly like the chat diet above: dispatch
+ *  (`active`/`execute`) is untouched, so a hidden tool remains callable via tool_search + call_tool.
+ *  Rolled down rung by rung only where it measurably improves: XHigh first (12,696B → 9,394B wire, suites green),
+ *  now High; lower rungs follow only on the same evidence. */
+const LEAN_LOADOUT = new Set(['read_file', 'grep', 'glob', 'list_dir', 'edit_file', 'write_file', 'apply_patch', 'shell', 'todo_write', 'ask_user', 'exit_plan', 'tool_search', 'call_tool']);
+const XHIGH_LEAN = LEAN_LOADOUT;
 
 /** Schemas sent to the model. Selection is a pure function of the lane (and the agent type, below) — never of the turn
  * number or the profile (turn.js: one schema shape for every profile) — and filtering preserves registry order, so the
@@ -141,7 +143,7 @@ function schemas(app, { turn = false, session: turnSession = null, lainEffort = 
   const all = active(() => app, sess);
   // The fixed set; an agent never gets Agent, and an explore agent only reads.
   let list = Object.keys(all);
-  if (lainEffort === 'xhigh') list = list.filter((n) => XHIGH_LEAN.has(n));   // Phase 1 pilot: lean loadout at XHigh only
+  if (lainEffort === 'xhigh' || lainEffort === 'high') list = list.filter((n) => LEAN_LOADOUT.has(n));   // Phase 1 rollout: lean loadout at High and XHigh
   if (inChatLane(sess)) list = list.filter((n) => !all[n].mutates || CHAT_KEPT_MUTATING.has(n));
   if (sess && sess._agentType) list = list.filter((n) => require('../agenttypes').allows(sess._agentSpec || require('../agenttypes').BUILT_IN[sess._agentType], n));   // a type's tools; never Agent or computer
   return list.map((n) => all[n].schema);
@@ -272,4 +274,4 @@ async function execute(name, input, ctx, { canonical = false, deferred = false }
   return post(r);
 }
 
-module.exports = { TOOLS, active, legacyActive, schemas, execute, has, isMutating, effect, names, inChatLane, CHAT_KEPT_MUTATING, XHIGH_LEAN };
+module.exports = { TOOLS, active, legacyActive, schemas, execute, has, isMutating, effect, names, inChatLane, CHAT_KEPT_MUTATING, LEAN_LOADOUT, XHIGH_LEAN };

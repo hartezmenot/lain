@@ -134,4 +134,14 @@ function noteFor(record) {
 const STATED_BLOCKER = /\b(?:blocker|blocked(?: by| on)?|cannot proceed|can'?t proceed|unable to (?:proceed|continue|complete|finish))\b|\bI (?:cannot|can'?t|am unable to|was unable to|could not|couldn'?t) (?:proceed|continue|complete|perform|interact|access|reach|do (?:this|that|it))\b/i;
 function statesBlocker(text) { const t = String(text || '').trim(); return Boolean(t) && STATED_BLOCKER.test(t.slice(-500)); }
 
-module.exports = { stripNegated, isPassingCheck, NOTE, MAX_WAKEUPS, REQUIRES_EXECUTION, ACTION_RE, asksForAction, asksForChange, requiresExecution, decide, noteFor, statesBlocker };
+/** THE SENTENCE THAT NAMES THE BLOCKER, for the status row — the matching line, else the last non-empty line. */
+function blockerText(text) {
+  const t = String(text || '').trim();
+  if (!t) return '';
+  const lines = t.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  const hit = [...lines].reverse().find((l) => STATED_BLOCKER.test(l));
+  const pick = hit || lines[lines.length - 1] || '';
+  return pick.length > 140 ? pick.slice(0, 137) + '…' : pick;
+}
+
+module.exports = { stripNegated, isPassingCheck, NOTE, MAX_WAKEUPS, REQUIRES_EXECUTION, ACTION_RE, asksForAction, asksForChange, requiresExecution, decide, noteFor, statesBlocker, blockerText };

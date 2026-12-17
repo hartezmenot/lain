@@ -4,7 +4,6 @@
 
 const config = require('./config');
 const catalogMod = require('./catalog');
-const connectionsMod = require('./connections');
 
 /** passed in rather than imported back. */
 function register({ define, REGISTRY, C, FLASH_MS }) {
@@ -18,7 +17,7 @@ function register({ define, REGISTRY, C, FLASH_MS }) {
    *  that reads a pipe. */
   const sayCliOnlyApi = (app, lead) => {
     if (lead) app.render.write(C.yellow(`  ${lead}\n`));
-    app.render.write(C.dim('  CLI-only mode: the Model Dashboard does not open. /api add <provider> at a terminal enters a key masked there; otherwise store it through LAIN\'s credential store outside a conversation. Nothing was stored.\n'));
+    app.render.write(C.dim('  /login or /api add <provider>, at a terminal, asks for the key masked and puts it in LAIN\'s credential store. Nothing was stored.\n'));
   };
 
   /** The streams a masked prompt would use, and whether they are a terminal at all. */
@@ -71,7 +70,7 @@ function register({ define, REGISTRY, C, FLASH_MS }) {
     try { pick = require('./harnessapp/accountops').choices(app).find((p) => p.id === providerId) || null; } catch { pick = null; }
     if (!pick) return null;
     if (pick.needsBaseUrl && !baseUrl) {
-      return { why: `${pick.label} needs its endpoint first — add the connection with a baseUrl in ~/.lain/config.json, then /api ${providerId} here` };
+      return { why: `${pick.label} needs its endpoint first — /api add custom <name> <base URL>` };
     }
     return {
       providerId,
@@ -95,14 +94,25 @@ function register({ define, REGISTRY, C, FLASH_MS }) {
       keepCase: true,
       kind: KIND.PROVIDER_SELECTION,
       mode: MODE.EXPANDED,
-      items: choices.map((p) => ({ label: p.host ? `${p.label}   ${p.host}` : p.label, value: p.id })),
+      items: [...choices.map((p) => ({ label: p.host ? `${p.label}   ${p.host}` : p.label, value: p.id })), { label: 'Custom provider   name and base URL', value: 'custom' }],
       footer: '↑↓ select · Enter confirm · Esc cancel',
     });
     if (typeof picked === 'string' && picked) return picked;
     return (picked && picked.id) || null;
   };
 
-  /** The whole CLI-only `/api add` path. Always handled (true) in CLI-only mode: the
+  /** A PROVIDER LAIN DOES NOT KNOW, as the IDE's form takes it: a name and a base URL, typed or asked for. */
+  const customTarget = async (app, apiMod, [nameIn, urlIn, protoIn]) => {
+    const ask = async (question) => { const v = app.ui && typeof app.ui.askUser === 'function' ? await app.ui.askUser({ question, input: 'text' }) : null; return String(v || '').trim(); };
+    const name = nameIn || await ask('Custom provider: its name?');
+    if (!name) return { why: 'cancelled — no name given. /api add custom <name> <base URL> [chat|anthropic]' };
+    const baseUrl = urlIn || await ask(`${name}: its base URL? (for example https://host/v1)`);
+    const bad = baseUrl ? apiMod.validBaseUrl(baseUrl) : 'cancelled — no base URL given';
+    if (bad) return { why: bad };
+    return { providerId: require('./harnessapp/accountops').CUSTOM_ID, name, label: name, baseUrl, protocol: protoIn === 'anthropic' ? 'anthropic' : 'chat' };
+  };
+
+  /** The whole terminal `/api add` path. Always handled (true) in CLI-only mode: the
    *  dashboard door is shut by dashlaunch itself, so falling through to it would only
    *  print "did not open" where guidance or a masked prompt is the answer. */
   const cliOnlyApi = async (app, { args, first, sub, apiMod, dl }) => {
@@ -118,13 +128,13 @@ function register({ define, REGISTRY, C, FLASH_MS }) {
     let nameArg = null;
     if (sub === 'add') nameArg = args[1] || null;
     else if (first) nameArg = first;
-    let target = nameArg ? cliApiTarget(app, apiMod, nameArg) : null;
+    let target = nameArg === 'custom' ? await customTarget(app, apiMod, args.slice(2)) : nameArg ? cliApiTarget(app, apiMod, nameArg) : null;
     if (nameArg && !target) { sayCliOnlyApi(app, `no provider or connection named "${nameArg}" — /api add <provider> chooses one`); return true; }
     if (target && target.why) { sayCliOnlyApi(app, target.why); return true; }
     if (!target) {
       const picked = await pickApiProvider(app);
       if (!picked) { sayCliOnlyApi(app, 'cancelled — no provider chosen. /api add <provider> chooses directly'); return true; }
-      target = cliApiTarget(app, apiMod, picked);
+      target = picked === 'custom' ? await customTarget(app, apiMod, []) : cliApiTarget(app, apiMod, picked);
       if (!target || target.why) { sayCliOnlyApi(app, (target && target.why) || 'that provider cannot be added here'); return true; }
     }
     const entered = await promptMaskedKey(app, `  API key for ${target.label} (hidden — Enter finishes, Ctrl+C cancels): `);
@@ -139,7 +149,7 @@ function register({ define, REGISTRY, C, FLASH_MS }) {
     // key, refresh the catalog. Reused, not copied — so the terminal and the window
     // cannot drift into two key policies.
     const r = await require('./harnessapp/accountops').addKey(app, {
-      provider: target.providerId, key: entered.secret, baseUrl: target.baseUrl || '', protocol: target.protocol || '',
+      provider: target.providerId, name: target.name || '', key: entered.secret, baseUrl: target.baseUrl || '', protocol: target.protocol || '',
     });
     if (!r || !r.ok) { app.render.write(C.yellow(`  ${(r && r.why) || 'the key was not added'}\n`)); return true; }
     // ONLY THE SAFE COMPLETION LINE — the same words the dashboard watch prints, never the key.
@@ -223,12 +233,10 @@ function register({ define, REGISTRY, C, FLASH_MS }) {
   define('/api', {
     // AN INSPECTOR, despite also performing actions: `/api status` lists what the routes serve, which is the last thing that should vanish on a timer.
     surface: true,
-    args: '[add|<provider>|<connection>|refresh [id]|status]  — keys are entered in the Model Dashboard',
-    desc: 'Add or replace an API source in the Model Dashboard, or re-read what the APIs serve',
-    /** THE TERMINAL NEVER TAKES A KEY (Phase 8.3) — a key typed AS a command is refused below.
-     *  The one exception is CLI-only mode, where the dashboard cannot open at all: there (and only
-     *  on a TUI terminal) the key is entered masked via termkey.js and stored through the dashboard's
-     *  own addKey. See cliOnlyApi above. */
+    args: '[add|<provider>|<connection>|refresh [id]|status]  — keys are entered masked, here',
+    desc: 'Add or replace an API key or custom provider, or re-read what the APIs serve',
+    /** A KEY TYPED AS A COMMAND IS REFUSED (below): it would sit in the history. At the terminal UI it is asked for
+     *  masked (termkey.js) and stored through the dashboard's own addKey; the IDE's command box opens the dashboard. */
     async run(app, { args }) {
       const apiMod = require('./apicommand');
       const first = args[0] || '';
@@ -241,8 +249,8 @@ function register({ define, REGISTRY, C, FLASH_MS }) {
         redact.register(String(first).trim());
         redact.scrubHistory(app.input);
         // WHERE KEYS GO comes first: a narrow command surface shows the first row or two.
-        if (process.env.LAIN_NO_DESKTOP === '1' || (app.cfg && app.cfg.cliOnly === true)) {
-          app.render.write(C.yellow('  LAIN never takes a key in the terminal.') + ' CLI-only mode: the dashboard does not open either.\n');
+        if (require('./fabric/dashlaunch').inTerminal(app)) {
+          app.render.write(C.yellow('  LAIN never takes a key in the terminal as a command.') + ' /login <provider> asks for it, masked.\n');
           app.render.write(C.dim('  It was not stored, and it is gone from the input history. Local runtimes (Strata, Ollama) are added in ~/.lain/config.json and need no key; API keys are stored through LAIN\'s credential store, never a conversation.\n'));
         } else {
           app.render.write(C.yellow('  LAIN never takes a key in the terminal.') + ' /api add opens the Model Dashboard, where keys go.\n');
@@ -252,9 +260,8 @@ function register({ define, REGISTRY, C, FLASH_MS }) {
       }
       if (first && !named) return REGISTRY.get('/provider').run(app, { args: ['status'], rest: '' });
       const dl = require('./fabric/dashlaunch');
-      // CLI-ONLY: no dashboard will open (dashlaunch refuses), so add/named/bare take the masked
-      // terminal path — or guidance when there is no terminal to mask on. Non-CLI-only is untouched.
-      if (dl.cliOnly(app)) { await cliOnlyApi(app, { args, first, sub, apiMod, dl }); return; }
+      // AT THE TERMINAL the key is entered at the terminal; nothing opens the IDE.
+      if (dl.inTerminal(app)) { await cliOnlyApi(app, { args, first, sub, apiMod, dl }); return; }
       const since = Date.now();
       const r = await dl.open(app, 'api');
       if (!r.ok) { app.render.write(C.yellow(`  The Model Dashboard did not open: ${r.why}\n`)); return; }
@@ -343,33 +350,6 @@ function register({ define, REGISTRY, C, FLASH_MS }) {
       }
       w(C.dim('\n  readiness is about credentials; availability is about reachability. They are separate.\n'));
       w(C.dim('  /provider refresh [id] re-reads a route\'s catalog (no completion is requested).\n'));
-    },
-  });
-
-  define('/oauth', {
-    flashMs: FLASH_MS,   // a receipt, not an inspector - see FLASH_MS
-    // MACHINERY: about LAIN, not about the work. Goes to the command panel.
-    surface: true,
-    args: '[provider]',
-    desc: 'Authentication routes per provider — never fakes OAuth',
-    run(app, { rest }) {
-      const conns = app.connections();
-      const w = (s) => app.render.write(s);
-      const providers = rest ? [rest] : [...new Set(conns.map((c) => c.provider))];
-      if (!providers.length) { w(C.dim('  No connections configured.\n')); return; }
-      for (const p of providers) {
-        w('\n' + C.bold(p) + '\n');
-        const rows = connectionsMod.authRoutes(p, conns);
-        if (!rows.length) { w(C.dim('  no routes\n')); continue; }
-        for (const r of rows) {
-          const status = r.enabled ? r.status : C.yellow(r.status);
-          w('  ' + r.label.padEnd(30) + status + '\n');
-          if (r.detail) w(C.dim('      ' + r.detail) + '\n');
-        }
-        if (connectionsMod.hasKeylessRoute(p, conns)) {
-          w(C.green('  ✓ a keyless route is already authenticated — no API key needed for this provider\n'));
-        }
-      }
     },
   });
 }

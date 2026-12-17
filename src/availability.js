@@ -118,6 +118,11 @@ class Availability {
 
   noteFailure(id, classified) {
     const e = this._entry(id);
+    // MODEL CAPACITY IS THE SERVER'S POOL, NOT THIS ROUTE: it clears on its own and must not open the breaker.
+    if (classified && classified.capacity) {
+      e.reason = classified.message || 'model capacity exhausted';
+      return this.get(id);
+    }
     // THE ONE PLACE A LIMIT'S CLOCK CROSSES THE PROCESS BOUNDARY.
     const retryMs = Number(classified && classified.retryAfterMs) || 0;
     this._push(id, {

@@ -4,6 +4,9 @@
 
 const http = require('http');
 const crypto = require('crypto');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
 
 const DEFAULTS = Object.freeze({ host: '127.0.0.1', port: 20790, startWithLain: false, expose: 'all', allowRemote: false });
 const TOKEN_REF = 'cred:lain-serve:token';
@@ -75,8 +78,20 @@ function resolveAlias(app, name, { effort = null } = {}) {
     const m = f && f.byModel.get(fam.model);
     if (!m) return null;
     const caps = require('./fabric/effortcaps');
-    const e = effort ? caps.norm(effort) : null;
-    if (effort && (!e || !m.efforts.includes(e))) return { refused: `${m.label} ${m.efforts.length ? `offers ${m.efforts.map(caps.label).join(', ')}` : 'has no configurable effort'}` };
+    const native = Array.isArray(m.efforts) ? m.efforts : [];
+    let e = null;
+    if (effort && !/^(auto|default)$/i.test(String(effort))) {
+      const rawE = caps.norm(effort);
+      if (!rawE) return { refused: `effort is one of ${caps.LEVELS.map(caps.label).join(', ')}` };
+      if (native.length) {
+        if (!native.includes(rawE)) return { refused: `${m.label} offers ${native.map(caps.label).join(', ')}` };
+        e = rawE;
+      } else {
+        // NO NATIVE EFFORT: the client's effort becomes LAIN effort — never sent to the model.
+        if (!caps.LAIN_LEVELS.includes(rawE)) return { refused: `LAIN effort is ${caps.LAIN_LEVELS.map(caps.label).join(', ')}` };
+        e = rawE;
+      }
+    }
     let acct = null;
     if (pin) {
       // AN EXPLICIT BACKING ACCOUNT — only when configured, and only by the alias the person gave it.
@@ -84,7 +99,7 @@ function resolveAlias(app, name, { effort = null } = {}) {
       acct = f.accounts.find((a) => a.alias && a.alias.toLowerCase() === pin.toLowerCase()) || null;
       if (!acct) return { refused: `no account alias "${pin}" on ${f.label}` };
     } else {
-      const r = require('./fabric/policy').resolve(app, { family: f.id, model: m.id, effort: e });
+      const r = require('./fabric/policy').resolve(app, { family: f.id, model: m.id, effort: native.length ? e : null });
       if (!r.ok) return { refused: r.why };
       acct = r.account;
     }
@@ -97,7 +112,15 @@ function resolveAlias(app, name, { effort = null } = {}) {
   const id = raw.replace(/^lain\//, '');
   const list = aliases(app);
   if (!list.some((a) => a.model === id && !a.family)) return null;
-  const pc = require('./provider').resolve({ ...cfgOf(app), model: id, connection: null, _evidence: root(app).connectionEvidence });
+  const caps = require('./fabric/effortcaps');
+  let e = null;
+  if (effort && !/^(auto|default)$/i.test(String(effort))) {
+    const rawE = caps.norm(effort);
+    if (!rawE) return { refused: `effort is one of ${caps.LEVELS.map(caps.label).join(', ')}` };
+    e = rawE;
+  }
+  const baseCfg = cfgOf(app);
+  const pc = require('./provider').resolve({ ...baseCfg, connections: baseCfg.connections || {}, model: id, connection: null, effort: e || undefined, _evidence: root(app).connectionEvidence });
   if (!pc || !pc.protocol || pc.unavailable) return null;
   return pc;
 }
@@ -235,6 +258,13 @@ function start(app, over = {}) {
   const host = String(s.host || DEFAULTS.host);
   if (!LOOPBACK.test(host) && s.allowRemote !== true) return Promise.resolve({ ok: false, why: `listening on ${host} exposes LAIN beyond this machine — set Router Server › allow remote access first` });
   try { token({ create: true }); } catch (e) { return Promise.resolve({ ok: false, why: e.message }); }
+  // READ WHAT EVERY CONNECTED PROVIDER SERVES before the first client asks for /v1/models.
+  if (app && typeof app.ensureCatalog === 'function') {
+    return Promise.resolve(app.ensureCatalog({ announce: false })).catch(() => null).then(() => listen(app, s, host));
+  }
+  return Promise.resolve(listen(app, s, host));
+}
+function listen(app, s, host) {
   return new Promise((resolve) => {
     const server = http.createServer();
     // PORT 0 MEANS "ANY FREE PORT", not "the default": a caller that asks for an ephemeral
@@ -280,7 +310,7 @@ function configure(app, patch = {}) {
   return { ok: true, settings: next };
 }
 
-/** `lain --serve [--port N] [--host H]` — foreground, until Ctrl+C. */
+/** `lain --serve [--port N] [--host H] [--connect-opencode] [--opencode-config PATH]` — foreground, until Ctrl+C. */
 async function cli(argv = []) {
   const { App } = require('./app');
   const app = new App({ out: process.stdout, interactive: false, cwd: process.cwd() });
@@ -290,10 +320,108 @@ async function cli(argv = []) {
   const r = await start(app, over);
   if (!r.ok) { process.stderr.write(`lain --serve: ${r.why}\n`); return 1; }
   process.stdout.write(`LAIN is serving on ${r.url}\n  models: GET ${r.url}/models (${aliases(app).length} aliases)\n  auth:   Authorization: Bearer <your LAIN access token> (Settings › Router Server)\n  Ctrl+C stops it.\n`);
+  if (argv.includes('--connect-opencode')) {
+    const ci = argv.indexOf('--opencode-config');
+    const c = connectOpencode(app, { configPath: ci >= 0 ? argv[ci + 1] : null });
+    if (c.ok) process.stdout.write(`OpenCode connected: ${c.path} (${c.models} LAIN model${c.models === 1 ? '' : 's'} as lain/<model>)\n  Select a model in OpenCode with /models.\n`);
+    else process.stderr.write(`OpenCode was not connected: ${c.why}\n`);
+  } else {
+    process.stdout.write('  OpenCode: add --connect-opencode to write the LAIN provider into OpenCode\'s config\n');
+  }
   await new Promise((resolve) => { const done = () => resolve(); process.once('SIGINT', done); process.once('SIGTERM', done); });
   await stop();
   process.stdout.write('LAIN server stopped.\n');
   return 0;
 }
 
-module.exports = { start, stop, status, configure, cli, aliases, token, regenerate, tokenInfo, fromOpenAI, fromAnthropic, DEFAULTS, TOKEN_REF, resolveAlias };
+// ---- connect this LAIN server to OpenCode --------------------------------------------------
+/** The OpenCode config file: an explicit path, OPENCODE_CONFIG, else ~/.config/opencode/opencode.json(c). */
+function opencodeConfigPath(explicit = null) {
+  if (explicit) return path.resolve(String(explicit));
+  if (process.env.OPENCODE_CONFIG) return path.resolve(process.env.OPENCODE_CONFIG);
+  const base = process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config');
+  const dir = path.join(base, 'opencode');
+  for (const name of ['opencode.json', 'opencode.jsonc']) { const f = path.join(dir, name); if (fs.existsSync(f)) return f; }
+  return path.join(dir, 'opencode.json');
+}
+/** Parse JSON or JSONC (comments and trailing commas) without losing data. */
+function parseConfig(text) {
+  const src = String(text || ''); const out = []; let i = 0; let inStr = false; let q = '';
+  while (i < src.length) {
+    const c = src[i]; const n = src[i + 1];
+    if (inStr) {
+      out.push(c);
+      if (c === '\\') { if (i + 1 < src.length) { out.push(n); i += 2; continue; } }
+      else if (c === q) inStr = false;
+      i += 1; continue;
+    }
+    if (c === '"' || c === "'") { inStr = true; q = c; out.push(c); i += 1; continue; }
+    if (c === '/' && n === '/') { while (i < src.length && src[i] !== '\n') i += 1; continue; }
+    if (c === '/' && n === '*') { i += 2; while (i < src.length && !(src[i] === '*' && src[i + 1] === '/')) i += 1; i += 2; continue; }
+    // A TRAILING COMMA is dropped here, outside strings: a regex over the joined text would also edit values like "a,]".
+    if (c === '}' || c === ']') {
+      let k = out.length - 1;
+      while (k >= 0 && /\s/.test(out[k])) k -= 1;
+      if (k >= 0 && out[k] === ',') out.splice(k, 1);
+    }
+    out.push(c); i += 1;
+  }
+  return JSON.parse(out.join(''));
+}
+function opencodeMajor(app) {
+  try {
+    const s = ((cfgOf(app).runtimes || {}).opencode || {});
+    let bin = s.binary && fs.existsSync(s.binary) ? s.binary : null;
+    if (!bin) bin = require('./pathlookup').find('opencode', process.platform === 'win32' ? ['.exe', '.cmd', ''] : ['']);
+    if (!bin) return 2;
+    const r = require('child_process').spawnSync(bin, ['--version'], { encoding: 'utf8', timeout: 4000, windowsHide: true });
+    const m = /(\d+)\.\d+/.exec(String((r && (r.stdout || r.stderr)) || ''));
+    if (!m) return 2;
+    const major = Number(m[1]);
+    return major === 1 ? 1 : 2;
+  } catch { return 2; }
+}
+/** Write the LAIN server as an OpenAI-compatible provider in OpenCode's config. */
+function connectOpencode(app, { configPath = null, baseUrl = null, version = null } = {}) {
+  const file = opencodeConfigPath(configPath);
+  const st = status(app);
+  const base = String(baseUrl || st.url || `http://${st.host === '::1' ? '[::1]' : st.host}:${st.port}/v1`).replace(/\/+$/, '');
+  let tok;
+  try { tok = token({ create: true }); } catch (e) { return { ok: false, why: e.message }; }
+  let config = {};
+  if (fs.existsSync(file)) {
+    try { config = parseConfig(fs.readFileSync(file, 'utf8')) || {}; } catch (e) { return { ok: false, why: `${file} could not be read as JSON: ${e.message}` }; }
+  }
+  const list = aliases(app).filter((a) => a.family);
+  const major = version ? (String(version).split('.')[0] === '1' ? 1 : 2) : opencodeMajor(app);
+  const effortcaps = require('./fabric/effortcaps');
+  const modelEntry = (a) => {
+    const native = Array.isArray(a.efforts) ? a.efforts : [];
+    const efforts = native.length ? native : effortcaps.LAIN_LEVELS;
+    const capabilities = { tools: true, input: ['text'], output: ['text'] };
+    if (efforts.length) capabilities.reasoning = { supported: true, toggle: true, effort: efforts };
+    return { modelID: a.alias, name: a.alias, capabilities, ...(a.context ? { limit: { context: Number(a.context) } } : {}) };
+  };
+  if (major === 1) {
+    config.provider = config.provider || {};
+    const models = {};
+    for (const a of list) models[a.alias] = { name: a.alias };
+    config.provider.lain = { npm: '@ai-sdk/openai-compatible', name: 'LAIN', options: { baseURL: base, apiKey: tok }, models };
+  } else {
+    config.$schema = config.$schema || 'https://opencode.ai/config.json';
+    config.providers = config.providers || {};
+    const models = {};
+    for (const a of list) {
+      const key = a.alias.replace(/^lain\//, '');
+      models[key] = modelEntry(a);
+    }
+    config.providers.lain = { name: 'LAIN', env: ['LAIN_API_KEY'], package: '@opencode/ai/providers/openai-compatible', settings: { baseURL: base, apiKey: tok }, models };
+  }
+  try {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, `${JSON.stringify(config, null, 2)}\n`);
+  } catch (e) { return { ok: false, why: e.message }; }
+  return { ok: true, path: file, url: base, models: list.length, shape: major === 1 ? 'provider' : 'providers' };
+}
+
+module.exports = { start, stop, status, configure, cli, aliases, token, regenerate, tokenInfo, fromOpenAI, fromAnthropic, DEFAULTS, TOKEN_REF, resolveAlias, connectOpencode, opencodeConfigPath, parseConfig };

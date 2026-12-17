@@ -9,6 +9,7 @@ function handleKey(ui, key) {
 /** Bound to the UI so the body reads exactly as it did as a method. */
 function ROUTE(key) {
   if (!this.enabled) return false;
+  if (key !== 'escape') this._lastEscapeAt = 0;
   const g = this.screen.geometry();
 
   // ESCAPE CLOSES AN OPEN GOAL/PLAN COMPOSER
@@ -125,6 +126,34 @@ function ROUTE(key) {
   // ESCAPE STOPS A RETRY WAIT, before Escape means anything else.
   if (key === 'escape' && this.phase && this.phase.phase === 'RETRYING') return this.cancelRetry();
 
+  // ESC ESC — OPEN REWIND. Empty input opens the prompt list; a draft is
+  // cleared into history first, the same as Claude Code's rewind gesture.
+  if (key === 'escape' && !this.screen.openDiff && !this.app.abort) {
+    const now = Date.now();
+    const line = this.app.input ? String(this.app.input.line || '') : String(this.screen.inputText || '');
+    const last = this._lastEscapeAt || 0;
+    if (last && now - last <= 600) {
+      this._lastEscapeAt = 0;
+      if (line.length) {
+        if (this.app.input && typeof this.app.input.remember === 'function') this.app.input.remember(line);
+        if (this.app.input && typeof this.app.input.setLine === 'function') this.app.input.setLine('');
+        else { this.screen.inputText = ''; this.setInput(''); }
+        require('./operation').note(this, 'Draft kept in history · ↑ to recall', { level: 'info' });
+        this.refresh();
+        return true;
+      }
+      require('./rewind').open(this);
+      return true;
+    }
+    this._lastEscapeAt = now;
+    return false;
+  }
+  // A RUNNING TURN KEEPS ESC AS INTERRUPT — Esc Esc never opens rewind while it runs.
+  if (key === 'escape' && this.app.abort) {
+    this._lastEscapeAt = 0;
+    return false;
+  }
+
   switch (key) {
     case 'pageup': this.screen.scrollWorkspace(-(g.workspace - 2)); return true;
     case 'pagedown': this.screen.scrollWorkspace(g.workspace - 2); return true;
@@ -143,6 +172,14 @@ function ROUTE(key) {
     case 'ctrl-l':
       if (this.screen) { this.screen._lastFrame = null; this.refresh(); return true; }
       return false;
+    case 'ctrl-b': {
+      const bg = require('../bgdetach');
+      const proc = bg.running(this.app).length ? bg.detachProcess(this.app) : null;
+      if (!proc) return false;
+      require('./operation').say(this.app, `Background #${proc.id} · ${String(proc.request).slice(0, 50)}`, 'info');
+      this.refresh();
+      return true;
+    }
     case 'shift-tab': {
       const m = require('../execmode').cycle(this.app.session);
       try { this.app.session.save(); } catch { /* the mode still applies in memory */ }

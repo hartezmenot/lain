@@ -23,8 +23,11 @@ function routeFor(app, role) {
   const f = idx.family(app, d.family);
   const m = f && f.byModel.get(d.model);
   if (!m) return null;
-  const effort = d.effort && m.efforts.includes(d.effort) ? d.effort : null;
-  const r = require('./policy').resolve(app, { family: f.id, model: m.id, effort, policy: d.policy || null, pinned: d.pinned || null });
+  const caps = require('./effortcaps');
+  const effort = d.effort
+    ? (m.efforts.length ? (m.efforts.includes(d.effort) ? d.effort : null) : (caps.LAIN_LEVELS.includes(d.effort) ? d.effort : null))
+    : null;
+  const r = require('./policy').resolve(app, { family: f.id, model: m.id, effort: m.efforts.length ? effort : null, policy: d.policy || null, pinned: d.pinned || null });
   if (!r.ok) return null;
   const x = m.accounts.find((a) => a.id === r.account.id);
   if (!x) return null;

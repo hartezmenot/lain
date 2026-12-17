@@ -225,7 +225,10 @@ function syncTicker(ui) {
   // AND AN EDIT'S DIFF ARRIVING IN THE FEED — ui/turnsections.js `arriving`.
   const landing = ui.enabled && ui.story && require('./turnsections').arriving(ui.story.actions || []);
   const animating = ui.enabled && ui.activity && (ui.activity.busy() || revealing || landing);
-  const working = Boolean(ui.phase || ui.interrupting || ui.waitingUntil);
+  // Background work in flight keeps the redraw clock on, so the DONE row can spin its mark until it ends.
+  const bg = ui.enabled ? require('./activityline').backgroundOf(ui.app) : null;
+  const bgBusy = Boolean(bg && (bg.shell + bg.monitor + bg.agent + bg.preview + bg.check) > 0);
+  const working = Boolean(ui.phase || ui.interrupting || ui.waitingUntil || bgBusy);
   const wanted = ui.enabled && (working || animating);
   const want = animating ? FRAME_MS : TICK_MS;
   if (wanted && ui._tick && ui._tickMs !== want) {

@@ -98,6 +98,11 @@ function readTemplate(src, i) {
       else if (c === '}') depth -= 1;
       else if (c === '`') { const end = readTemplate(src, j); j = end; continue; }
       else if (c === '"' || c === "'") { j = readString(src, j, c); continue; }
+      // A REGEX IN A HOLE — `${x.replace(/"/g, '')}` — whose quote is not the start of a string.
+      else if (c === '/' && /[({[,;=:!&|?+\-*%<>~^]/.test(src.slice(i, j).trimEnd().slice(-1))) {
+        const end = readRegex(src, j);
+        if (end > 0) { j = end; continue; }
+      }
     }
     j += 1;
   }

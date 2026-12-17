@@ -94,8 +94,8 @@ module.exports = async function () {
     // absolute temp path at the user.
     assertNotIncludes(screen, 'via shell', 'the interpreter stamp is not quoted at the user');
 
-    // THE TURN'S STANDING VERDICT IS KEPT — the last command it ran clean.
-    assertIncludes(screen, 'py_compile', 'the verdict the turn ended on survives');
+    // THE FACT FOOTER IS NOT KEPT — the finished turn's command list does not stay glued above READY.
+    assertNotIncludes(screen, 'Commands:', 'the finished-turn fact footer is gone');
   });
 
   await test('QUIET: the work clock is on the row, in HH:MM:SS, for the whole task', async () => {

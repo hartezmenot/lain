@@ -101,7 +101,12 @@ function planFor({ conn, route: r, cfg = {}, chat = 'chat' } = {}) {
   if (fused) return null;
   const dec = declared({ runtime: conn.runtime || null, protocol: conn.protocol || chat, upstreamId: r.upstreamId || r.model, provider: conn.provider, baseUrl: conn.baseUrl });
   if (dec) return forRequest({ levels: dec.levels, defaultEffort: dec.default || null, wire: dec.wire, requested: cfg.effort, profile: cfg.executionProfile });
-  return conn.runtime ? null : forRequest({ levels: [], requested: cfg.effort, profile: cfg.executionProfile });
+  // A RUNTIME OR LOCAL MODEL THAT REPORTS ITS OWN LEVELS keeps them (the runtime handles the level).
+  const row = conn && Array.isArray(conn.models)
+    ? conn.models.find((m) => m && (m.id === (r.upstreamId || r.model) || m.id === r.model)) : null;
+  if (conn.runtime && row && Array.isArray(row.efforts) && row.efforts.length) return null;
+  // NO NATIVE EFFORT (including runtime/local models like Antigravity): LAIN effort — never sent to the model.
+  return forRequest({ levels: [], requested: cfg.effort, profile: cfg.executionProfile });
 }
 
 /**

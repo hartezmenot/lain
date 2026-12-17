@@ -94,6 +94,7 @@ function statusState(ui) {
       stopReason: last.stopReason || null,
       usage: last.usage || null,   // the receipt on the DONE line (ui/activityline.receipt)
       blocker: last.blocker != null ? Boolean(last.blocker) : require('../wakeup').statesBlocker(last.text),
+      blockerText: require('../wakeup').blockerText(last.text),
     } : null,
   };
 }

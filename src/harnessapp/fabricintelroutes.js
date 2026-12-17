@@ -128,7 +128,13 @@ const ROUTES = {
     if (body.model && !m) return bad(`${f.label} does not offer ${body.model}`);
     const caps = require('../fabric/effortcaps');
     const effort = body.effort && body.effort !== 'auto' ? caps.norm(body.effort) : null;
-    if (effort && !(m && m.efforts.includes(effort))) return bad(`${m ? m.label : 'that model'} ${m && m.efforts.length ? `offers ${m.efforts.map(caps.label).join(', ')}` : 'has no configurable effort'}`);
+    if (body.effort && body.effort !== 'auto' && !effort) return bad(`effort is one of ${caps.LEVELS.map(caps.label).join(', ')}`);
+    if (effort) {
+      const native = m && Array.isArray(m.efforts) ? m.efforts : [];
+      if (native.length) {
+        if (!native.includes(effort)) return bad(`${m.label} offers ${native.map(caps.label).join(', ')}`);
+      } else if (!caps.LAIN_LEVELS.includes(effort)) return bad(`LAIN effort is ${caps.LAIN_LEVELS.map(caps.label).join(', ')}`);
+    }
     const execution = require('../profile').normalize(body.execution) || null;
     const policy = ['auto', 'pinned', 'ask'].includes(body.policy) ? body.policy : null;
     // A BACKING ACCOUNT BELONGS IN A DEFAULT ONLY WHEN IT IS PINNED.

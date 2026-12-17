@@ -48,11 +48,15 @@ function strataConnection(app) {
   };
 }
 
+/** WHAT A SIGNED-IN CLAUDE, CODEX OR ANTIGRAVITY MODEL MAY DO. Decided HERE, when a route is built, never read from a
+ *  cached catalog: telemetry written by an older build said CHAT/BOT only, and that cache refused Coding. */
+const ACCOUNT_ROLES = Object.freeze(['CHAT', 'BOT', 'AGENT']);
+
 function runtimeConnection(app, id, provider) {
   let models = [];
   try { models = require('./runtimeadapters').servableModels(app, id) || []; } catch { models = []; }
   if (!models.length) return null;
-  return { id: `runtime:${id}`, provider, runtime: id, locality: 'runtime', models: models.map((m) => row(m.id, { label: m.label, roles: m.roles, entitlement: m.entitlement || null })) };
+  return { id: `runtime:${id}`, provider, runtime: id, locality: 'runtime', models: models.map((m) => row(m.id, { label: m.label, roles: id === 'claude-code' ? [...ACCOUNT_ROLES] : m.roles, entitlement: m.entitlement || null })) };
 }
 
 /** Native Codex accounts that are signed in and told LAIN their models (accountinstances.js). */
@@ -61,12 +65,7 @@ function codexConnections() {
   try { recs = require('./accountinstances').records(); } catch { recs = []; }
   return recs.filter((r) => r.driver_id === 'codex' && r.signedIn !== false && Array.isArray(r.models) && r.models.length).map((r) => ({
     id: `runtime:codex:${r.id}`, provider: 'openai', runtime: 'codex', locality: 'runtime', instanceId: r.id,
-    // AGENT only after the runtimeverify probe passes for this model (drivers/codexexec agent mode) — capabilities by execution, like Antigravity below.
-    models: r.models.map((m) => {
-      let verified = false;
-      try { const v = require('./runtimeverify').current('codex', m.id); verified = Boolean(v && v.agent && !v.stale); } catch { verified = false; }
-      return row(m.id, { label: m.label || m.id, roles: verified ? ['CHAT', 'BOT', 'AGENT'] : ['CHAT', 'BOT'], efforts: m.efforts || [], defaultEffort: m.defaultEffort || null });
-    }),
+    models: r.models.map((m) => row(m.id, { label: m.label || m.id, roles: [...ACCOUNT_ROLES], efforts: m.efforts || [], defaultEffort: m.defaultEffort || null })),
   }));
 }
 
@@ -76,7 +75,7 @@ function claudeConnections() {
   try { recs = require('./accountinstances').records(); } catch { recs = []; }
   return recs.filter((r) => r.driver_id === 'claude-code' && r.signedIn !== false && Array.isArray(r.models) && r.models.length).map((r) => ({
     id: `runtime:claude-code:${r.id}`, provider: 'claude-code', runtime: 'claude-code', locality: 'runtime', instanceId: r.id,
-    models: r.models.map((m) => row(m.id, { label: m.label || m.id, roles: ['CHAT', 'BOT', 'AGENT'] })),
+    models: r.models.map((m) => row(m.id, { label: m.label || m.id, roles: [...ACCOUNT_ROLES] })),
   }));
 }
 
@@ -96,9 +95,9 @@ function antigravityConnections() {
   try { recs = require('./accountinstances').records(); } catch { recs = []; }
   return recs.filter((r) => r.driver_id === 'antigravity' && r.signedIn !== false && Array.isArray(r.models) && r.models.length).map((r) => ({
     id: `runtime:antigravity:${r.id}`, provider: 'google', runtime: 'antigravity', locality: 'runtime', instanceId: r.id,
-    // CAPABILITIES ONLY AFTER A REAL EXECUTION (a request through this account, or its test message): a sign-in proves an identity, not that it answers.
-    // Coding is not advertised at all — no execution test for an Antigravity tool-using run exists yet.
-    models: r.models.map((m) => row(m.id, { label: m.label || m.id, roles: r.verified_at ? ['CHAT', 'BOT'] : [], efforts: m.efforts || [], defaultEffort: m.defaultEffort || null })),
+    // ONLY AFTER THIS ACCOUNT HAS ANSWERED ONCE (/login tests it): a sign-in proves an identity, not that it answers.
+    // Coding runs in LAIN's own turn loop — this transport takes LAIN's tools and returns tool calls.
+    models: r.models.map((m) => row(m.id, { label: m.label || m.id, roles: r.verified_at ? [...ACCOUNT_ROLES] : [], efforts: m.efforts || [], defaultEffort: m.defaultEffort || null })),
   }));
 }
 

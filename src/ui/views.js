@@ -327,10 +327,11 @@ function scrollHint(lines, bodyRows, { stickToBottom, scroll, anchorSpoken }) {
     return `↓ ${spoken - anchorSpoken} new · End`;
   }
   if (total <= bodyRows) return '';
-  // THE KEY IS NAMED, BECAUSE THE WHEEL MAY NOT BE THERE
-  if (scroll <= 0) return '↓ more · PgDn';
+  // THE KEY IS NAMED, BECAUSE THE WHEEL MAY NOT BE THERE.
+  // AND THE WAY BACK TO THE LATEST OUTPUT IS ALWAYS NAMED, clickable on this row (ui/mouse.js).
+  if (scroll <= 0) return '↓ more · PgDn · End';
   if (scroll >= total - bodyRows) return '↑ more · PgUp';
-  return '↕ more · PgUp/PgDn';
+  return '↕ more · PgUp/PgDn · End';
 }
 
 module.exports = {

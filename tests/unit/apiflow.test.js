@@ -279,7 +279,7 @@ module.exports = async function () {
     });
     assert.match(r.out(), /cancelled/i);
     assert.match(r.out(), /credential store/);
-    assert.match(r.out(), /CLI-only/);
+    assert.match(r.out(), /asks for the key masked/);
   });
 
   await test('API (CLI-only): without a TTY there is no prompt and no dashboard — guidance only', async () => {

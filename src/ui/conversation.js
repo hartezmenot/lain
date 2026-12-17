@@ -31,11 +31,11 @@ function sameText(a, b) {
 
 /** WHO ASKED FOR A TURN, AND WHY THE FEED HAS TO KNOW. */
 /** Draw whatever started this turn: the person's words, or — when LAIN asked itself — the one line that says so. */
-function sayInput(out, text, from, typed = false) {
+function sayInput(out, text, from, typed = false, turn = null) {
   if (!String(text || '').trim()) return;
   const note = require('./phrasing').selfAskedCaption(from, typed);
   if (note) { pushNote(out, note, 'info'); return; }
-  pushUser(out, text);
+  pushUser(out, text, { turn });
 }
 
 function activity({ session, current = null, width = 80, transcript = null, liveActions = [], liveNarration = [], liveNotes = [], liveThoughts = [], thoughtsOpen = false, liveUser = null, liveFrom = null, liveTyped = false, extras = [], reveal = null, openDiff = null, closedDiffs = null, shownDiffs = null, now = 0, historyTurns = 0, checkpoints = null, cwd = '' }) {
@@ -123,7 +123,7 @@ function activity({ session, current = null, width = 80, transcript = null, live
     // Anything said BEFORE this turn began belongs above it.
     flushActors(ti);
     // WHAT THE USER SAID, first, because it is what everything under it is a response to.
-    sayInput(said, t.userInput, t.from, t.typed);
+    sayInput(said, t.userInput, t.from, t.typed, ti);
     // THINKING, FOLDED (ui/thoughtrow.js): one line under the message; a reasoning-only answer is said as such below.
     const thoughtRow = require('./thoughtrow');
     const onlyReasoning = !String(t.text || '').trim() && !(t.actions || []).length && String(t.reasoning || '').trim() && t.stopReason !== 'aborted';
@@ -187,7 +187,9 @@ function activity({ session, current = null, width = 80, transcript = null, live
     }
     // A SUCCESS CLAIM THE EVIDENCE CONTRADICTED belongs to THIS turn (app.js stores it on the record).
     if (t.contradiction) pushNote(said, t.contradiction, 'warn');
-    require('../factfooter').push(said, t.facts);   // the fact footer (S4)
+    // The fact footer is NOT kept in the feed: once the turn is DONE, READY or
+    // interrupted, the old command list stayed glued above the input on every
+    // later frame (and after a resume). The status strip owns the resting row.
   }
 
   // Everything said after the last recorded turn — including a review that has
@@ -239,6 +241,12 @@ function activity({ session, current = null, width = 80, transcript = null, live
         Object.defineProperty(lines, 'userAt', { value: Object.create(null), enumerable: false, writable: true });
       }
       for (const k of Object.keys(feedLines.userAt)) lines.userAt[base + Number(k)] = feedLines.userAt[k];
+    }
+    if (feedLines.userTurnAt) {
+      if (!lines.userTurnAt) {
+        Object.defineProperty(lines, 'userTurnAt', { value: Object.create(null), enumerable: false, writable: true });
+      }
+      for (const k of Object.keys(feedLines.userTurnAt)) lines.userTurnAt[base + Number(k)] = feedLines.userTurnAt[k];
     }
     // AND WHERE EACH FILE-NAMING ACTION ROW LANDED, rebased the same way, so a
     // click on `Read src/loader.js` can open src/loader.js. See ui/mouse.js.

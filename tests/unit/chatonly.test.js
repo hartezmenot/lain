@@ -80,7 +80,7 @@ module.exports = async function () {
     const pc = require('../../src/provider').resolve({ connections: {}, model: 'luna-chat-xhigh' });
     assert.ok(!pc.protocol, 'the alias is not a model any route serves');
     const src = fs.readFileSync(path.join(__dirname, '..', '..', 'src', 'modelcommand.js'), 'utf8');
-    assert.ok(/agentGate\(app, model\.id\)/.test(src) && /agentGate\(app, m\.id\)/.test(src), 'both /model setters are gated');
+    assert.ok(/agentGate\(app, model\.id/.test(src) && /agentGate\(app, m\.id/.test(src), 'both /model setters are gated');
   });
 
   await test('CHAT ONLY: ChatGPT Chat usage is its own source — observed, estimated by LAIN, never counted as reported tokens', () => {
