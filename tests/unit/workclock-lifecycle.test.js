@@ -146,6 +146,29 @@ module.exports = async function () {
     assert.strictEqual(ui.clock.state, 'STOPPED', 'the turn lifecycle stops it, and only it');
   });
 
+  await test('CLOCK: a frame cannot restart a clock the turn settled (only a PAUSE is resumed by work)', () => {
+    const c = wc.start(wc.create(), 0);
+    wc.settle(c, 8000);
+    wc.apply(c, 'working', 9000);
+    assert.strictEqual(c.state, wc.STATE.STOPPED, 'a working word after endTurn must not reopen the clock');
+    assert.strictEqual(wc.elapsed(c, 60000), 8000, 'the settled value holds');
+  });
+
+  await test('CLOCK: the timer stops at "done" even though busy is cleared after endTurn', () => {
+    // THE BUG: app.js calls endTurn (settle) while `ui.busy` is still true;
+    // endTurn's own refresh read "WORKING starting…" and `apply('working')`
+    // revived the STOPPED clock, which then ran forever beside a finished turn.
+    const { ui, turnstate } = realUi();
+    ui.busy = true;
+    turnstate.beginTurn(ui);
+    turnstate.endTurn(ui);                 // refreshes with busy still true
+    assert.strictEqual(ui.clock.state, 'STOPPED', `the clock restarted after done (state ${ui.clock.state})`);
+    const held = wc.elapsed(ui.clock);
+    ui.refresh();                          // any later frame, still before setBusy(false)
+    assert.strictEqual(ui.clock.state, 'STOPPED');
+    assert.strictEqual(wc.elapsed(ui.clock, Date.now() + 60000), held, 'and it does not keep moving');
+  });
+
   await test('CLOCK: a second turn resets to zero rather than inheriting the first', () => {
     const { app, ui, turnstate } = realUi();
     turnstate.beginTurn(ui);
