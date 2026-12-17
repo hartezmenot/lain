@@ -159,7 +159,8 @@ async function* runTurn(session, userInput, opts = {}) {
     const fitted = contextfit.fit(session, pc, {
       systemPrompt: opts.systemPrompt,
       // THE HALF THAT CHANGES EVERY TURN, kept out of the cached prefix.
-      live: [liveTail, require('./simpleprompt').effortLine(pc.lainEffort), wakeNote,
+      // THE ROUTE ROW FOR THIS TASK KIND: with a LAIN effort, depth + route; without one, the route alone.
+      live: [liveTail, (() => { const sp = require('./simpleprompt'); const k = sp.taskKind(session); return sp.effortLine(pc.lainEffort, k) || sp.routeLine(k); })(), wakeNote,
         typeof opts.sideContext === 'function' ? await opts.sideContext(step) : ''].filter(Boolean).join('\n\n'),
       cfg,
       surface: COMPACT_SURFACE,

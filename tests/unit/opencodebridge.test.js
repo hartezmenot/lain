@@ -175,7 +175,7 @@ module.exports = async function () {
       assert.strictEqual(captured[0].effort, null, 'no native effort is invented for a LAIN lane');
       si2.lane = () => ({ effort: 'low', effortSource: 'lain', effective: 'low', family: 'opencode' });
       for await (const ev of rd.run(app, 'the settings button does not open the page', {}, {})) void ev;
-      const lowLine = require('../../src/simpleprompt').effortLine('low');   // the contract, whatever its current wording
+      const lowLine = require('../../src/simpleprompt').effortLine('low', 'bugfix');   // the contract for this request's kind, whatever its current wording
       assert.ok(captured[1].prompt.includes(lowLine), 'a chosen Low rides it instead');
       assert.strictEqual(captured[1].effort, 'low', 'and still rides the variant channel, as before');
       si2.lane = () => ({ effort: null, effortSource: 'provider', effective: 'low', family: 'codex' });

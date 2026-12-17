@@ -120,7 +120,7 @@ async function* run(app, text, verdict, { from = null, typed = false, signal = n
     // LAIN EFFORT ON A RUNTIME ROUTE: the runtime does its own tools, so LAIN's knobs cannot reach inside it — the
     // process contract rides the prompt instead (only for a LAIN-source lane; a provider effort goes as the
     // runtime's own variant/flag and is never duplicated as prose).
-    const effortLine = t.lainEffort ? require('./simpleprompt').effortLine(t.lainEffort) : '';
+    const effortLine = t.lainEffort ? require('./simpleprompt').effortLine(t.lainEffort, require('./simpleprompt').taskKind(String(text))) : '';
     const promptText = effortLine ? `${String(text)}\n\n${effortLine}` : String(text);
     for await (const ev of adapter.agent(app, { prompt: promptText, system, model: t.modelId, effort: t.effort, cwd: session.cwd, signal, instanceId: t.instanceId, mcp: bridge ? { url: bridge.url, token: bridge.token } : null })) {
       if (!ev) continue;

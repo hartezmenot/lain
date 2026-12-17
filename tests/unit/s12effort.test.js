@@ -137,19 +137,48 @@ module.exports = async function () {
       const huge = { output: 'x'.repeat(200000) };
       const len = (e) => tb.bound('read_file', {}, huge, { cfg: { lainEffort: e } }).length;
       assert.ok(len('low') < len('medium') && len('medium') < len('high') && len('high') < len('xhigh') && len('xhigh') < len('max'), `${len('low')} < ${len('medium')} < ${len('high')} < ${len('xhigh')} < ${len('max')}`);
-      const line = (e) => require('../../src/simpleprompt').effortLine(e);
-      assert.match(line('low'), /Effort: low\..*reproduce or trap/, 'Low: solid baseline route');
-      assert.match(line('medium'), /Effort: medium\..*sibling code/, 'Medium: root-cause and edge-case depth');
-      assert.match(line('high'), /Effort: high\..*Prevention, guardrails.*never drop a stated requirement/, 'High: prevention, guardrails, and rich capability without dropping requirements');
-      assert.match(line('xhigh'), /Effort: xhigh\..*Hardened architecture and adversarial checks/, 'XHigh: hardened architecture and adversarial checks');
-      assert.match(line('max'), /Effort: max\..*adversarially verified/, 'Max: complete, polished, adversarially verified');
+      const sp = require('../../src/simpleprompt');
+      const line = (e, k) => sp.effortLine(e, k);
+      assert.match(line('low'), /^Effort: low\..*requirement/, 'Low: requirements first');
+      assert.match(line('medium'), /^Effort: medium\..*whole module/, 'Medium: module sweep');
+      assert.match(line('high'), /^Effort: high\..*every caller.*guardrail.*Never drop a stated requirement/s, 'High: callers + guardrail');
+      assert.match(line('xhigh'), /^Effort: xhigh\..*adversarial review/, 'XHigh: second adversarial review');
+      assert.match(line('max'), /^Effort: max\..*adversarially verified/, 'Max: complete, polished, adversarially verified');
       for (const e of ['low', 'medium', 'high', 'xhigh', 'max']) {
-        assert.match(line(e), /Bugfix:/, `${e}: includes Bugfix guidance`);
-        assert.match(line(e), /Implementation:/, `${e}: includes Implementation guidance`);
-        assert.match(line(e), /Long context:/, `${e}: includes Long context guidance`);
+        for (const k of Object.keys(sp.ROUTE)) assert.ok(line(e).includes(sp.ROUTE[k]), `${e}: unknown kind sends the whole table (${k})`);
         assert.match(line(e), /run_background/, `${e}: longer checks launch in the background`);
         assert.match(line(e), /collect/, `${e}: collected before claimed`);
+        assert.match(line(e), /STOP when "Done when" is true/, `${e}: stop rule`);
       }
+      // NEW LOW: bugfix ships a regression test, implementation ships a dedicated test file.
+      assert.match(line('low', 'bugfix'), /regression test fails before the fix and passes after/);
+      assert.match(line('low', 'implement'), /dedicated test file \(\*\.test\.js\)/);
+    });
+
+    await test('RULES TABLE: only the matching route row is sent; the kind is read from the request, and "continue" inherits it', () => {
+      const sp = require('../../src/simpleprompt');
+      const cases = {
+        'fix the timer that keeps moving after done': 'bugfix',
+        'the settings button does not open the page': 'bugfix',
+        'implement a calculator module': 'implement',
+        'add a /rewind command': 'implement',
+        'refactor the compactor': 'refactor',
+        'strip the rewind feature': 'strip',
+        'remove the old login panel': 'strip',
+        'rename foo everywhere': 'sweep',
+        'create a new cli from scratch': 'project',
+        'hello there': '',
+      };
+      for (const [t, k] of Object.entries(cases)) assert.strictEqual(sp.taskKind(t), k, t);
+      const one = sp.effortLine('low', 'bugfix');
+      assert.ok(one.includes(sp.ROUTE.bugfix));
+      for (const k of Object.keys(sp.ROUTE).filter((x) => x !== 'bugfix')) assert.ok(!one.includes(sp.ROUTE[k]), `no ${k} row`);
+      assert.ok(one.length < sp.effortLine('low').length / 2, 'one row is much shorter than the table');
+      const session = { messages: [{ role: 'user', content: 'strip the rewind feature' }, { role: 'assistant', content: 'ok' }, { role: 'user', content: [{ type: 'tool_result', content: 'x' }] }, { role: 'user', content: 'continue' }] };
+      assert.strictEqual(sp.taskKind(session), 'strip', 'continue inherits the last named kind; tool results are skipped');
+      assert.strictEqual(sp.effortLine('turbo', 'bugfix'), '', 'unknown effort: nothing');
+      assert.ok(sp.routeLine('strip').startsWith(sp.ROUTE.strip) && !/Effort:/.test(sp.routeLine('strip')), 'no LAIN effort: the route alone, no effort prose');
+      assert.strictEqual(sp.routeLine(''), '', 'no kind and no effort: nothing added');
     });
 
     await test('S12a MAXTOKENS: a discovered local window earns ctx/4 completion budget, not flat 4096; no window keeps 4096', () => {
@@ -215,11 +244,8 @@ module.exports = async function () {
         assert.ok(toolsOf('xhigh').length < toolsOf('low').length, `XHigh lean wire ${toolsOf('xhigh').length}B < full ${toolsOf('low').length}B`);
         assert.ok(toolsOf('high').length < toolsOf('low').length, `High lean wire ${toolsOf('high').length}B < full ${toolsOf('low').length}B`);
         const tailOf = (e) => seen.find((s) => s.prof === 'NORMAL' && s.e === e).tail;
-        assert.match(tailOf('low'), /Effort: low\. Standard route: restate what .+done.+ means from the assignment/);
-        assert.match(tailOf('medium'), /Effort: medium\. Standard route plus fitting depth/);
-        assert.match(tailOf('high'), /Effort: high\. Standard route plus root-cause depth/);
-        assert.match(tailOf('xhigh'), /Effort: xhigh\. Standard route plus prevention where it fits/);
-        assert.match(tailOf('max'), /Effort: max\. Take the deepest route/);
+        const sp = require('../../src/simpleprompt');
+        for (const e of ['low', 'medium', 'high', 'xhigh', 'max']) assert.ok(tailOf(e).includes(JSON.stringify(sp.effortLine(e)).slice(1, -1)), `${e}: the tail carries the effort contract ("say ok" has no kind, so the whole table)`);
         assert.doesNotMatch(seen[0].system, /Effort: (low|max)/, 'never in the cached prefix');
         process.stdout.write(`      tools ${seen[0].tools.length} B · system ${seen[0].system.length} B — identical across 9 (profile × LAIN effort) requests; reqtrace systemChars ${seen[0].trace.systemChars} · toolSchemaChars ${seen[0].trace.toolSchemaChars} · ${seen[0].trace.toolCount} tools\n`);
         assert.ok(seen.every((x) => { const b = seen.find((y) => y.e === x.e); return x.trace.systemChars === seen[0].trace.systemChars && x.trace.toolSchemaChars === b.trace.toolSchemaChars; }), 'the trace agrees (systemChars identical; toolSchemaChars per effort — lean at XHigh)');
