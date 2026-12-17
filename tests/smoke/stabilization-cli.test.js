@@ -114,9 +114,10 @@ module.exports = async function () {
     assert.match(vis(b.byName.working), liveState);
     assert.ok(!liveState.test(vis(b.byName.done)));
   });
-  await test('CLI B: the finished turn reads CHANGE → RESULT with the hunk shown, then the fact footer names the check', () => {
+  await test('CLI B: the finished turn reads CHANGE → RESULT with the hunk shown, and the fact footer is not glued above the resting row', () => {
     const t = vis(b.byName.done);
-    assert.ok(/CHANGE[\s\S]*retry\.js\s+\+1 -1\s+\[× Diff\][\s\S]*n \* 100[\s\S]*RESULT[\s\S]*doubles[\s\S]*Commands: [^\n]*node check\.js \(exit 0/.test(t), t);
+    assert.ok(/CHANGE[\s\S]*retry\.js\s+\+1 -1\s+\[× Diff\][\s\S]*n \* 100[\s\S]*RESULT[\s\S]*doubles/.test(t), t);
+    assert.ok(!/Commands:/.test(t), `the finished-turn fact footer is gone:\n${t}`);
   });
   // The click lands ON the control: the row is column-aware, and the file name
   // to its left opens the file instead (ui/mouse.js diffAt).

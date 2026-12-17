@@ -218,14 +218,19 @@ class Screen {
     if (this.workspaceScroll > maxScroll) this.workspaceScroll = maxScroll;
 
     // THE FRAME, RECORDED WITH THE REST OF THE GEOMETRY
-    this.rowMap = { cols, contentCol: col0, contentWidth: box.width, gutter: box.left };
+    const hint = this.scrollHint(lines, feedRows);
+    this.rowMap = {
+      cols, contentCol: col0, contentWidth: box.width, gutter: box.left,
+      hintRow: ruleRow && hint ? ruleRow : 0,
+      hintCol: ruleRow && hint ? col0 + Math.max(0, box.width - T.width(` ${hint} `)) : 0,
+    };
     // THE RULE, NOW THAT THE HINT IS KNOWN.
     const anchor = require('./anchors').scrollAnchor(lines, this.workspaceScroll, feedRows);
     this.rowMap.anchorRow = anchor ? ruleRow : 0;
     this.rowMap.anchorTarget = anchor ? anchor.row : -1;
     if (ruleRow) {
       buf.push(L(at(ruleRow, col0) + views.clip(
-        separator(box.width, this.scrollHint(lines, feedRows), anchor ? anchor.mark : ''), box.width,
+        separator(box.width, hint, anchor ? anchor.mark : ''), box.width,
       )));
     }
     const window = lines.slice(this.workspaceScroll, this.workspaceScroll + feedRows);

@@ -76,6 +76,13 @@ module.exports = async function () {
       'the rest of the file must still tokenise');
   });
 
+  await test('SCAN: a regex holding a quote inside a template hole does not swallow what follows', () => {
+    const { tokenize } = require('../../src/jsscan');
+    const src = 'const a = `"${x.replace(/"/g, \'\')}"`;\nconst b = `some names`;\nconst c = `${n / 2}/${m / 3}`;';
+    const t = tokenize(src).tokens.filter((x) => x.type === 'template').map((x) => x.value);
+    assert.deepStrictEqual(t, ['`"${x.replace(/"/g, \'\')}"`', '`some names`', '`${n / 2}/${m / 3}`']);
+  });
+
   await test('SCAN: a template literal holding braces and nested backticks is one token', () => {
     const src = 'const s = `a ${ { k: `${inner}` } } b`; const after = 1;';
     const { tokens } = jsscan.tokenize(src);

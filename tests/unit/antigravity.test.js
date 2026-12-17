@@ -138,13 +138,13 @@ module.exports = async function () {
       assert.strictEqual(view().verified, false, 'signed in, not yet shown to answer');
       const cat = require('../../src/runtimeconnections').connections(app).find((c) => c.instanceId === u.s.target);
       assert.deepStrictEqual(cat.models.map((m) => m.roles), [[], []], 'no role is advertised on a sign-in alone');
-      assert.ok(cat.models.every((m) => !m.roles.includes('AGENT')), 'and Coding is never advertised: no Antigravity tool-using run has been verified');
+      assert.ok(cat.models.every((m) => !m.roles.includes('AGENT')), 'nor Coding');
       // THE TEST MESSAGE, from the window: one real request through THIS account
       const before = log().length;
       const r = await ROUTES['POST /api/intel/verify'](app, { id: u.s.target });
       assert.strictEqual(r.body.ok, true, JSON.stringify(r.body));
       assert.strictEqual(view().verified, true);
-      assert.ok(cat && require('../../src/runtimeconnections').connections(app).find((c) => c.instanceId === u.s.target).models.every((m) => m.roles.includes('CHAT') && m.roles.includes('BOT') && !m.roles.includes('AGENT')));
+      assert.ok(cat && require('../../src/runtimeconnections').connections(app).find((c) => c.instanceId === u.s.target).models.every((m) => m.roles.includes('CHAT') && m.roles.includes('BOT') && m.roles.includes('AGENT')));
       assert.ok(log().length > before, 'a real server process ran the message');
       assert.ok(require('../../src/accountinstances').record(u.s.target).verified_by === 'test');
       // A REAL REQUEST verifies too

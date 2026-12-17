@@ -102,6 +102,15 @@ module.exports = async function () {
     assert.strictEqual(r.retriable, true, 'a rate limit clears on its own — retrying is correct');
   });
 
+  await test('CONTEXT LIMIT: "limit exceeded" about size is compacted, never waited out as a rate limit', () => {
+    const at = (status, m) => { const e = new Error(m); e.status = status; return errors.classify(e).kind; };
+    assert.strictEqual(at(400, 'context length limit exceeded'), errors.KIND.CONTEXT_LIMIT);
+    assert.strictEqual(at(400, 'The context window limit has been reached'), errors.KIND.CONTEXT_LIMIT);
+    assert.strictEqual(at(413, 'payload limit exceeded'), errors.KIND.CONTEXT_LIMIT);
+    // A runtime that wraps a limit in another status still reads as a limit.
+    assert.strictEqual(at(502, 'rate limit exceeded'), errors.KIND.RATE_LIMITED);
+  });
+
   await test('RATE LIMIT: a gateway-wrapped upstream 429 with a stated reset waits that reset', () => {
     // Captured through 9router, 2026-09-18: the router answered 503, so LAIN
     // showed `Network 503` and retried at 5s/10s/15s inside a named 2m window.

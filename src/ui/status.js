@@ -224,7 +224,7 @@ function liveState(s = {}, now = Date.now()) {
       };
     }
     // A TURN THAT CLOSED ON A STATED BLOCKER is not a finished task (wakeup.statesBlocker).
-    if (lastTurn.blocker) return { actor: 'LAIN', word: 'BLOCKED', detail: ['the model reported a blocker', ...bits].join(' · '), colour: 'warn' };
+    if (lastTurn.blocker) return { actor: 'LAIN', word: 'BLOCKED', detail: [lastTurn.blockerText || 'the model reported a blocker', ...bits].join(' · '), colour: 'warn' };
     // ✓ DONE MEANS THE TASK IS VERIFIED, not that the model stopped: a changed
     // tree whose final smoke has not passed since the change is not done (finalsmoke.js).
     if (finalSmoke && finalSmoke.state && finalSmoke.state !== 'NOT_REQUIRED' && finalSmoke.state !== 'PASSED') {
@@ -232,7 +232,13 @@ function liveState(s = {}, now = Date.now()) {
       return { actor: 'LAIN', word: running ? 'VERIFYING' : 'NOT VERIFIED', detail: [finalSmoke.why, ...bits].join(' · '), colour: 'warn' };
     }
     // THE RECEIPT closes a finished turn: `✓ DONE · 2 files changed · 4 tool calls · in 18.2k · out 1.1k · cache 12.8k`.
+    // A background shell still running is NOT done — the turn waits for it.
+    const bg = require('./activityline').backgroundLabel(s.background);
+    const bgNote = bg ? `${bg} still running` : '';
     const receipt = require('./activityline').receipt(lastTurn.usage);
+    if (bgNote) {
+      return { actor: 'LAIN', word: 'WAITING', detail: [bgNote, ...bits, receipt].filter(Boolean).join(' · '), colour: 'warn', tick: false, pulse: true };
+    }
     return { actor: 'LAIN', word: 'DONE', detail: [...bits, receipt].filter(Boolean).join(' · '), colour: 'ok', tick: true };
   }
   return { actor: 'LAIN', word: 'READY', detail: '', colour: 'meta' };
@@ -299,7 +305,7 @@ function statusStrip(s = {}, width = 80, rows = 1, now = Date.now()) {
   const paused = PAUSED_MARK.has(String(st.word || '').toUpperCase());
   const spin = st.colour === 'bad' ? '✕'
     : paused ? 'Ⅱ'
-      : st.spin ? SPIN[Math.floor(now / 250) % SPIN.length]
+      : (st.spin || st.pulse) ? SPIN[Math.floor(now / 250) % SPIN.length]
         : st.tick ? '✓'
           : st.op ? '›' : '·';
   const paint = P[st.colour] || P.plain;

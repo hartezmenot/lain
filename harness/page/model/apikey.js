@@ -73,8 +73,23 @@ function client() {
         o.textContent = p.label + (p.host ? ' — ' + p.host : '');
         sel.appendChild(o);
       });
+      var customOpt = document.createElement('option');
+      customOpt.value = '__custom';
+      customOpt.textContent = 'Custom provider — enter name and base URL';
+      sel.appendChild(customOpt);
       if (preset && list.some(function (p) { return p.id === preset; })) sel.value = preset;
       field('Provider', sel);
+      var cname = document.createElement('input');
+      cname.type = 'text';
+      cname.autocomplete = 'off';
+      cname.spellcheck = false;
+      cname.placeholder = 'e.g. my-gateway';
+      var nameRow = field('Provider name', cname);
+      var proto = document.createElement('select');
+      [['chat', 'OpenAI-compatible (chat)'], ['anthropic', 'Anthropic-compatible (messages)']].forEach(function (x) {
+        var o = document.createElement('option'); o.value = x[0]; o.textContent = x[1]; proto.appendChild(o);
+      });
+      var protoRow = field('Protocol', proto);
       var key = document.createElement('input');
       key.type = 'password';
       key.autocomplete = 'off';
@@ -94,11 +109,17 @@ function client() {
       var state = el('div', 'kstate', '');
       box.appendChild(state);
       box.appendChild(el('div', 'kfine', 'LAIN checks the key with the provider before keeping it, stores it in its own config, and never shows it again — only its first and last characters.'));
-      var pick = function () { return list.filter(function (p) { return p.id === sel.value; })[0] || list[0]; };
+      var custom = function () { return sel.value === '__custom'; };
+      var pick = function () {
+        if (custom()) return { id: '__custom', custom: true, label: cname.value.trim() || 'Custom provider', protocol: proto.value, needsBaseUrl: true, keysUrl: null };
+        return list.filter(function (p) { return p.id === sel.value; })[0] || list[0];
+      };
       var sync = function () {
         var p = pick();
+        nameRow.hidden = !custom();
+        protoRow.hidden = !custom();
         urlRow.hidden = !p.needsBaseUrl;
-        link.hidden = !p.keysUrl;
+        link.hidden = !p.keysUrl || custom();
         link.onclick = function () { if (p.keysUrl) openExternal(p.keysUrl); };
         state.textContent = ''; state.className = 'kstate';
       };
@@ -120,9 +141,11 @@ function client() {
       var submit = async function () {
         if (busy) return;
         var p = pick();
+        if (custom() && !cname.value.trim()) { state.className = 'kstate bad'; state.textContent = 'Give the custom provider a name.'; cname.focus(); return; }
+        if (p.needsBaseUrl && !url.value.trim()) { state.className = 'kstate bad'; state.textContent = 'Enter the base URL.'; url.focus(); return; }
         busy = true; go.disabled = true; sel.disabled = true;
         state.className = 'kstate'; state.textContent = 'Checking the key with ' + p.label + '…';
-        var r = await L.api('/api/accounts/addkey', { provider: p.id, key: key.value, baseUrl: p.needsBaseUrl ? url.value : '' });
+        var r = await L.api('/api/accounts/addkey', { provider: p.id, key: key.value, baseUrl: p.needsBaseUrl ? url.value : '', protocol: p.custom ? p.protocol : '', name: p.custom ? cname.value : '' });
         busy = false; go.disabled = false; sel.disabled = false;
         if (!r || !r.ok) { state.className = 'kstate bad'; state.textContent = (r && r.why) || 'The key was not added.'; key.focus(); return; }
         L.toast((r.replaced ? 'Replaced the key for ' : 'Added ') + r.label + ' · ' + r.key + ' · ' + r.models + ' model' + (r.models === 1 ? '' : 's'));

@@ -598,6 +598,8 @@ under it. Press Ctrl+C to stop the turn first, or wait for it to finish.
 | `Ctrl+Z` `Ctrl+Y` | undo / redo the prompt line |
 | `→` | accept a completion · `←` back in a drill-down |
 | `Esc` | close a menu, dismiss a question, stop a retry wait |
+| `Esc Esc` | rewind the chat to an earlier prompt (empty input; while a turn runs, Esc interrupts) — `/rewind undo` takes the last rewind back |
+| `Ctrl+B` | send the running command to the background, like `/bg`; with none running, move the caret left |
 | `PgUp` `PgDn` `Home` `End` | scroll the conversation |
 | `Ctrl+PgDn` | jump straight to the newest output and follow it again — works with a panel open, types nothing |
 | `Alt+↑` `Alt+↓` | jump to the previous / next thing **you** said — an instruction, a decision, a pasted attachment |
@@ -1183,7 +1185,7 @@ No mode opens `C:\Windows`, `/etc` or `~/.ssh` without asking. `/trust` still
 decides what THIS directory is allowed to do, and `/trust strict` and
 `/trust auto` are the same setting under older names.
 
-### Providers, accounts and keys — `/account`, `/api`, `/model manage` (Phase 8.3)
+### Providers, accounts and keys — `/login`, `/account`, `/api`, `/model manage`
 
 The terminal and the window read and write **one** intelligence fabric
 (`docs/MODEL-SOURCES.md`). You choose a **provider** (Codex, Claude Pro, an API
@@ -1209,32 +1211,43 @@ chooses which of its signed-in accounts serves it.
 /account pin 2          Use one account only — account 2
 /account reorder 2,1,3  fallback priority
 /account rename 1 Work  a display name (the identity is unchanged)
-/account add            open the Model Dashboard to sign in
 /account codex pin 1    the same verbs for another provider
-/account add claude     CLI-only: start Claude's own sign-in here, URL printed
-/account add opencode   CLI-only: OpenCode's own device sign-in; the URL and code are printed here
-/account status|cancel  CLI-only: the sign-in in progress, or stop it
 
-/api                    open the Model Dashboard at API
-/api add                (the same)
+/login                  pick: Claude, Codex, Antigravity, OpenCode, or an API key
+/login codex            the provider's own sign-in; its page opens, the URL is printed too
+/login deepseek         an API provider: its key, entered masked
+/login status|cancel    the sign-in in progress, or stop it (Ctrl+C also stops it)
+/login test             send one short message through Antigravity accounts not yet tested
+/login routes [p]       how each connection authenticates (what /oauth used to show)
+
+/api add                choose an API provider, then its key, masked
+/api add custom <name> <base URL> [chat|anthropic]   a provider LAIN does not know
 /api refresh            re-read what the APIs serve
 /api status             route health
 ```
 
-**The terminal never takes a key.** `/api`, `/api add`, `/account add` and
-`/model manage` open the Model Dashboard — in this LAIN's window, in the LAIN
-already running, or in a window of its own — and the key or sign-in is entered
-there. The terminal is told only the safe result: `API added: DeepSeek API
-(lain:deepseek) · 12 models`. A key typed at the prompt anyway is not stored: it
-is redacted everywhere from then on and removed from the input history.
+**Signing in happens where you asked.** At the terminal, `/login`, `/api add`,
+`/account add` and `/model manage` finish there, in `lain` as in `lain-cli`: a
+subscription opens the provider's own sign-in page, an API key is entered masked.
+Nothing opens the IDE from the terminal. In the IDE's own command box they open
+the Model Dashboard. Both write the **same** account registry, credential store
+and model catalog. A key typed as part of a command is refused, redacted
+everywhere from then on, and removed from the input history. `/oauth` still works
+as the old name of `/login`.
 
-**CLI-only has terminal-native management.** Under `lain-cli` (or
-`cliOnly: true`) no IDE is opened. `/model manage` prints the same management
-facts the dashboard projects; `/account add <claude|codex|antigravity>` starts
-that provider's own sign-in and prints the URL/device code here; `/account
-status` and `/account cancel` drive the same `authsession.js`; `/api add
-<provider>` takes a key masked at the terminal. These write the **same** account
-registry, credential store and model catalog the IDE reads.
+**How each subscription is used.** LAIN runs the coding turn: its prompt,
+`LAIN.md` and `AGENTS.md`, tools, permissions and checkpoints.
+
+- **Codex** and **Antigravity**: LAIN asks the model directly, in its own turn
+  loop. The Codex sign-in stays in that account's own Codex profile, and Codex
+  renews it. LAIN identifies itself as LAIN.
+- **Claude** (subscription): runs through the official `claude` program, because
+  Anthropic allows a Claude subscription only in its own apps. LAIN's prompt
+  replaces Claude Code's, Claude Code's own tools, settings, hooks and
+  `CLAUDE.md` are off, and LAIN's tools are offered over a per-turn MCP bridge.
+  With an Anthropic **API key** (`/login anthropic`) Claude runs directly in
+  LAIN's loop, like any other API.
+- **OpenCode** keeps its own runtime: its free models run only there.
 
 `/status` answers in the same words as the window and Telegram:
 

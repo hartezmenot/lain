@@ -46,7 +46,8 @@ module.exports = async function () {
     assert.strictEqual(r.detail.identity.signedIn, true); assert.strictEqual(r.detail.identity.plan, 'pro');
     assert.ok(!JSON.stringify(r).includes('person@example.com'), 'the email is masked');
     assert.strictEqual(r.state, 'Ready', 'Ready — not Operational until a run through LAIN succeeds');
-    assert.ok(r.execution.chat.ok && r.execution.agent.ok);
+    assert.ok(r.execution.chat.ok, 'the runtime process can still answer');
+    assert.ok(r.execution.agent.ok, 'and code');
     assert.deepStrictEqual(r.detail.models.map((m) => m.alias), ['opus', 'sonnet', 'haiku', 'fable']);
   });
 
@@ -76,8 +77,11 @@ module.exports = async function () {
     assert.strictEqual((await ra.report(app, 'claude-code')).state, 'Operational', 'after a successful run through LAIN');
   });
 
-  await test('CLAUDE CODE: the Coding Agent delegates the turn — the runtime works with its own tools in the project', async () => {
+  await test('CLAUDE CODE: a coding turn runs under LAIN\'s prompt and LAIN\'s tools; a stale cached role cannot refuse it', async () => {
     const si = require('../../src/sessionintel');
+    const tele = ra.cachedTelemetry('claude-code');
+    ra.saveTelemetry('claude-code', { ...tele, models: tele.models.map((m) => ({ ...m, roles: ['CHAT', 'BOT'] })) });   // what an older build wrote
+    require('../../src/appcatalog').invalidate();
     const set = await si.set(app, app.session, { lane: 'coding', value: 'claude-code/sonnet', scope: 'session' });
     assert.ok(set.ok, set.why);
     const rd = require('../../src/runtimedispatch');
@@ -87,12 +91,46 @@ module.exports = async function () {
     app.session.thread = 'coding';
     const evs = [];
     for await (const ev of rd.run(app, 'fix the thing', {}, {})) evs.push(ev);
-    assert.ok(evs.some((e) => e.type === 'notice' && /Claude Code · Edit src\/a\.js/.test(e.message)), 'the runtime’s own tool use is shown');
-    assert.ok(evs.some((e) => e.type === 'text' && /Echo: fix the thing/.test(e.chunk)));
+    assert.ok(evs.some((e) => e.type === 'tool_start' && e.name === 'edit_file' && e.input.path === 'src/a.js'), 'tool use is shown as LAIN shows any other');
     const done = evs.find((e) => e.type === 'done');
     assert.strictEqual(done.record.stopReason, 'end'); assert.strictEqual(done.record.runtime, 'claude-code');
     const argv = fs.readFileSync(claudeArgs, 'utf8').trim().split('\n').map((l) => JSON.parse(l)).filter((a) => a[0] === '-p').pop();
-    assert.ok(argv.includes('--permission-mode') && !argv.includes('--tools'), 'agent mode keeps the runtime’s own tools');
+    const at = (f) => argv[argv.indexOf(f) + 1];
+    assert.strictEqual(at('--tools'), '', 'none of Claude Code’s own tools');
+    assert.strictEqual(at('--setting-sources'), '', 'none of its settings, hooks or CLAUDE.md');
+    assert.ok(at('--system-prompt').startsWith(require('../../src/simpleprompt').stable(app, app.session).slice(0, 400)), 'LAIN’s prompt replaces Claude Code’s');
+    assert.ok(!argv.includes('--append-system-prompt'));
+  });
+
+  await test('LAIN MCP: the bridge lists LAIN tools and runs one through LAIN’s registry', async () => {
+    const wd = tmpdir('lainmcp-');
+    fs.writeFileSync(path.join(wd, 'a.txt'), 'hello from file');
+    const bapp = new App({ out: { write() {}, on() {}, columns: 100, rows: 30, isTTY: false }, interactive: false, cwd: wd });
+    const bridge = await require('../../src/lainmcp').start({ app: bapp, session: bapp.session, turnId: 't-mcp' });
+    try {
+      const rpc = (msg) => new Promise((resolve, reject) => {
+        const u = new URL('/mcp', bridge.url);
+        const body = JSON.stringify(msg);
+        const req = http.request({ hostname: u.hostname, port: u.port, path: u.pathname, method: 'POST', headers: { 'content-type': 'application/json', 'content-length': Buffer.byteLength(body), 'x-lain-token': bridge.token } }, (res) => {
+          let data = ''; res.on('data', (d) => { data += d; }); res.on('end', () => resolve(data ? JSON.parse(data) : null));
+        });
+        req.on('error', reject); req.end(body);
+      });
+      const init = await rpc({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-03-26' } });
+      assert.strictEqual(init.result.serverInfo.name, 'lain');
+      const list = await rpc({ jsonrpc: '2.0', id: 2, method: 'tools/list' });
+      assert.ok(list.result.tools.some((t) => t.name === 'read_file'), 'LAIN tools are offered');
+      assert.ok(!list.result.tools.some((t) => t.name === 'Agent' || t.name === 'ask_user'), 'recursive and interactive tools are not offered');
+      const call = await rpc({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'read_file', arguments: { path: 'a.txt' } } });
+      assert.match(call.result.content[0].text, /hello from file/);
+      assert.ok(!call.result.isError);
+      const noAuth = await new Promise((resolve, reject) => {
+        const u = new URL('/mcp', bridge.url);
+        const req = http.request({ hostname: u.hostname, port: u.port, path: u.pathname, method: 'POST', headers: { 'content-type': 'application/json' } }, (res) => { res.resume(); res.on('end', () => resolve(res.statusCode)); });
+        req.on('error', reject); req.end('{}');
+      });
+      assert.strictEqual(noAuth, 403, 'a request without the turn token is refused');
+    } finally { bridge.close(); }
   });
 
   await test('CLAUDE CODE: cancel stops the registered process; a failed run is a provider failure, never silence', async () => {

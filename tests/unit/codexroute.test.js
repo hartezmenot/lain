@@ -79,7 +79,7 @@ module.exports = async function () {
       assert.deepStrictEqual(acct.routes, [`runtime:codex:${one}`]);
       const ms = A.models(app, one);
       assert.deepStrictEqual(ms.map((m) => m.id).sort(), ['gpt-5.5', 'gpt-6-sol']);
-      assert.ok(ms.every((m) => m.chat && !m.coding), 'Chat / BOT only');
+      assert.ok(ms.every((m) => m.chat && m.coding), 'Coding too — LAIN runs the turn');
       assert.strictEqual(A.modelLabel(app, one, 'gpt-6-sol'), 'GPT-6 Sol', 'Codex\'s own name for it');
     });
 
@@ -120,11 +120,46 @@ module.exports = async function () {
       assert.ok(last.output > 0 && last.input > 0, `Codex's own token counts: ${JSON.stringify([last.input, last.output])}`);
     });
 
-    await test('CODEX ROUTE — CODING: the Coding Agent is never routed to a Codex account (it needs tool calls codex exec does not hand back)', async () => {
+    await test('CODEX ROUTE — CODING: the model is asked directly, with LAIN\'s tools, as LAIN; no codex process and no nested harness', async () => {
+      const http = require('http');
       const [, two] = ids;
-      const r = await si.choose(app, app.session, { lane: 'coding', account: two, model: 'gpt-6-sol' });
-      assert.strictEqual(r.ok, false, 'refused');
-      assert.ok(r.why && r.why.length > 10, r.why);
+      const home = ai.handle(app, two).layout.home;
+      const file = path.join(home, 'auth.json');
+      const before = fs.readFileSync(file, 'utf8');
+      const jwt = `x.${Buffer.from(JSON.stringify({ exp: Math.floor(Date.now() / 1000) + 86400 })).toString('base64url')}.y`;
+      const seen = []; let limited = false;
+      const server = http.createServer((req, res) => {
+        let b = ''; req.on('data', (d) => { b += d; }); req.on('end', () => {
+          seen.push({ url: req.url, headers: req.headers, body: JSON.parse(b) });
+          if (limited) { res.statusCode = 429; res.end(JSON.stringify({ error: { type: 'usage_limit_reached', message: 'The usage limit has been reached', resets_in_seconds: 3600 } })); return; }
+          res.setHeader('content-type', 'text/event-stream');
+          res.write(`data: ${JSON.stringify({ type: 'response.output_item.done', output_index: 0, item: { type: 'function_call', call_id: 'c1', name: 'read_file', arguments: '{"path":"a.txt"}' } })}\n\n`);
+          res.end(`data: ${JSON.stringify({ type: 'response.completed', response: { usage: { input_tokens: 5, output_tokens: 2 } } })}\n\n`);
+        });
+      });
+      await new Promise((r) => server.listen(0, '127.0.0.1', r));
+      process.env.LAIN_CODEX_BASE = `http://127.0.0.1:${server.address().port}`;
+      try {
+        const runs = execLog(home).length;
+        const r = await si.choose(app, app.session, { lane: 'coding', account: two, model: 'gpt-6-sol' });
+        assert.ok(r.ok, r.why);
+        app.session.thread = 'coding';
+        assert.strictEqual(require('../../src/runtimedispatch').routes(app, {}).yes, false, 'LAIN runs the turn itself');
+        const pc = { protocol: 'runtime', runtime: 'codex', connectionId: `runtime:codex:${two}`, model: 'gpt-6-sol' };
+        const ask = async () => { const evs = []; for await (const ev of require('../../src/runtimeprovider').chat(pc, [{ role: 'system', content: 'LAIN RULES' }, { role: 'user', content: 'read it' }], { app, role: 'agent', sessionId: 's1', tools: [{ name: 'read_file', description: 'read', parameters: { type: 'object' } }] })) evs.push(ev); return evs; };
+        await assert.rejects(ask(), /login codex/, 'no ChatGPT sign-in: said plainly, never a chat without tools');
+        fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(before), tokens: { access_token: jwt, account_id: 'acct-2' } }));
+        const evs = await ask();
+        assert.deepStrictEqual(evs.find((e) => e.type === 'tool_calls').calls.map((c) => [c.name, c.input]), [['read_file', { path: 'a.txt' }]]);
+        const q = seen[0];
+        assert.strictEqual(q.url, '/responses'); assert.strictEqual(q.headers.originator, 'lain'); assert.strictEqual(q.headers['chatgpt-account-id'], 'acct-2');
+        assert.strictEqual(q.body.instructions, 'LAIN RULES'); assert.strictEqual(q.body.prompt_cache_key, 's1');
+        assert.strictEqual(execLog(home).length, runs, 'codex exec did not run');
+        limited = true;
+        const e = await ask().then(() => null, (x) => x);
+        const c = require('../../src/errors').classify(e);
+        assert.strictEqual(c.kind, 'RATE_LIMITED'); assert.strictEqual(c.retryAfterMs, 3600000, 'the provider\'s own reset — what the account fallback waits on');
+      } finally { delete process.env.LAIN_CODEX_BASE; fs.writeFileSync(file, before); server.close(); }
     });
 
     await test('CODEX ROUTE — SIGNED OUT: an account that has not signed in has no route, and says why', async () => {

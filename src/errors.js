@@ -24,7 +24,7 @@ const KIND = Object.freeze({
 
 /** A GATEWAY SAYING THE ACCOUNT IS OUT OF MONEY, in the words each one uses. */
 /** A 429 THAT WILL NOT CLEAR BY WAITING. */
-const QUOTA_RE = /insufficient[_ ](?:quota|credit|balance|funds)|quota[_ ]exceeded|exceeded your current quota|out of credits?|no credit(?:s)? remaining|billing[_ ](?:hard[_ ])?limit|payment required|add (?:a payment method|credits)|individual quota|reached (?:the |your )?(?:daily |monthly |hourly |weekly )?(?:request|usage|token|message|generation)s?[_ ]limit|(?:daily|monthly|weekly) (?:limit|quota) (?:reached|exceeded)|(?:usage|request|token) limit (?:has been |was )?(?:reached|exceeded)|credits? (?:exhausted|depleted)|exhausted (?:its |your |the )?credits?|requests? per (?:day|month|week) exceeded/i;
+const QUOTA_RE = /insufficient[_ ](?:quota|credit|balance|funds)|quota[_ ]exceeded|exceeded your current quota|out of credits?|no credit(?:s)? remaining|billing[_ ](?:hard[_ ])?limit|payment required|add (?:a payment method|credits)|individual quota|reached (?:the |your )?(?:daily |monthly |hourly |weekly )?(?:request|usage|token|message|generation)s?[_ ]limit|(?:daily|monthly|weekly) (?:limit|quota) (?:reached|exceeded)|(?:usage|request|token) limit (?:has been |was )?(?:reached|exceeded|hit)|hit (?:the |your )?(?:daily |monthly |hourly |weekly )?(?:usage|request|token) limit|credits? (?:exhausted|depleted)|exhausted (?:its |your |the )?credits?|requests? per (?:day|month|week) exceeded|resources? (?:has been |was )?exhausted/i;
 
 /** A PROVIDER SAYING IT DOES NOT SERVE THIS MODEL. */
 const MODEL_RE = /\b(?:model|deployment)[^.\n]{0,40}\b(?:not found|does not exist|is not available|unavailable|is not supported|unknown|invalid)|\b(?:unknown|invalid|unsupported|unrecognized|unrecognised)[_ ]model|no such model|model_not_found/i;
@@ -34,6 +34,12 @@ const TRANSPORT_RE = /(ECONNREFUSED|ECONNRESET|ECONNABORTED|ENOTFOUND|ETIMEDOUT|
 
 /** A LIMIT THAT STATES WHEN IT ENDS, even when a gateway re-wraps it. */
 const LIMIT_WORDS_RE = /\[429\]|\b429\b|rate[_ -]?limit|usage limit|request limit|too many requests|limit (?:has been |was )?(?:reached|exceeded)/i;
+/** THE REQUEST IS TOO BIG — "context length limit exceeded" is a size, not a rate: waiting cannot clear it, compacting can. */
+const SIZE_RE = /context (?:length|window|limit|size)|too many tokens|maximum context/i;
+/** A GATEWAY SAYING THE MODEL HAS NO CAPACITY RIGHT NOW — a short limit, not an outage. */
+const CAPACITY_RE = /no capacity available|model_capacity_exhausted/i;
+/** How long to wait before retrying a capacity 503 whose window rolls quickly. */
+const CAPACITY_RETRY_MS = 30_000;
 /** The longest stated reset believed at all: a quota week, with room. */
 const MAX_RESET_MS = 14 * 24 * 3600 * 1000;
 
@@ -50,10 +56,11 @@ const DAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 
 /** WHEN THE LIMIT ENDS, in ms from `now`, or 0 when the provider did not say. */
 function resetHintMs(msg, now = Date.now()) {
   const s = String(msg || '');
-  const dur = /(?:reset|resets|try again|retry|available again)\s*(?:after|in)?\s*:?\s*((?:\d+(?:\.\d+)?\s*(?:weeks?|w|days?|d|hours?|hrs?|h|minutes?|mins?|m|seconds?|secs?|s)\b[\s,]*(?:and\s+)?)+)/i.exec(s);
+  // Compact units are common ("Resets in 164h13m57s"): a unit is followed by the next digit, not a word boundary.
+  const dur = /(?:reset|resets|try again|retry|available again)\s*(?:after|in)?\s*:?\s*((?:\d+(?:\.\d+)?\s*(?:weeks?|days?|hours?|hrs?|minutes?|mins?|seconds?|secs?|w|d|h|m|s)(?![a-z])(?:[\s,]*(?:and\s+)?)?)+)/i.exec(s);
   if (dur) {
     let ms = 0;
-    for (const [, n, u] of dur[1].matchAll(/(\d+(?:\.\d+)?)\s*(weeks?|w|days?|d|hours?|hrs?|h|minutes?|mins?|m|seconds?|secs?|s)\b/gi)) ms += Number(n) * UNIT_MS(u);
+    for (const [, n, u] of dur[1].matchAll(/(\d+(?:\.\d+)?)\s*(weeks?|days?|hours?|hrs?|minutes?|mins?|seconds?|secs?|w|d|h|m|s)(?![a-z])/gi)) ms += Number(n) * UNIT_MS(u);
     return ms > 0 && ms <= MAX_RESET_MS ? Math.round(ms) : 0;
   }
   const iso = /(?:reset|resets|resets_at|reset_at|available again|try again)[^0-9]{0,12}(\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)/i.exec(s);
@@ -94,6 +101,7 @@ function classify(err) {
   const status = inner ? Number(inner[1]) : outer;
 
   // ---- A LIMIT WITH A SHORT, STATED RESET: wait exactly that long ----------
+  const capacity = CAPACITY_RE.test(msg);
   const limited = status === 429 || LIMIT_WORDS_RE.test(msg);
   const reset = limited ? resetHintMs(msg) : 0;
   // A STATED RESET OF ANY LENGTH IS A RATE LIMIT WITH A CLOCK: waited for once in the turn when short, handed to WAIT / change-model when long…
@@ -116,7 +124,13 @@ function classify(err) {
       message: err.message || 'the provider quota or credit for this account is exhausted',
     };
   }
-  if (status === 429) {
+  // NO CAPACITY IS THE SERVER'S MODEL POOL, NOT THIS ACCOUNT'S QUOTA: wait briefly and retry the same account.
+  if (capacity) {
+    return { kind: KIND.UNAVAILABLE, retriable: true, status, capacity: true, retryAfterMs: Math.max(retryAfterMs(err), CAPACITY_RETRY_MS), message: err.message || 'model capacity exhausted' };
+  }
+  // A LIMIT WORD IS A LIMIT even when a runtime wraps it in another status (codex exec reports 502).
+  const sized = status === 413 || SIZE_RE.test(msg);
+  if (status === 429 || (limited && !sized)) {
     return { kind: KIND.RATE_LIMITED, retriable: true, status, retryAfterMs: retryAfterMs(err), message: err.message || 'rate limited' };
   }
   // A MODEL THAT IS NOT SERVED IS NOT AN OUTAGE
@@ -131,7 +145,7 @@ function classify(err) {
   if (status === 401 || status === 403) {
     return { kind: KIND.AUTH, retriable: false, status, message: err.message || `authentication failed (HTTP ${status})` };
   }
-  if (status === 413 || /context length|too many tokens|maximum context/i.test(msg)) {
+  if (sized) {
     // WHICH LIMIT, because they have different fixes and only one of them is the one LAIN knew how to attack.
     const count = /(\d[\d,]*)[- ]message limit|message[_ ]limit|too many messages|history exceeds/i.exec(msg);
     const cap = /(\d[\d,]*)[- ]message/i.exec(msg);
@@ -187,7 +201,7 @@ const LAYER = Object.freeze({
   [KIND.UNAVAILABLE]: 'the provider is not answering — this is an outage upstream, not a fault here',
   [KIND.MODEL_UNAVAILABLE]: 'the provider is reachable but does not serve that model — choose another with /models',
   [KIND.TIMEOUT]: 'the provider did not answer in time',
-  [KIND.AUTH]: 'the credential for this connection was refused — check /api or /oauth',
+  [KIND.AUTH]: 'the credential for this connection was refused — /login signs in again',
   [KIND.CONTEXT_LIMIT]: 'the request was larger than this model accepts',
   [KIND.BAD_REQUEST]: 'the provider refused the request as malformed',
   [KIND.ABORTED]: 'you interrupted it',

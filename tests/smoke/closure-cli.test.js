@@ -207,7 +207,7 @@ module.exports = async function () {
   });
   await test('CLI U3: `› cmd`, (N earlier lines), the output tail, the completion; a footer of live key hints', () => {
     const d = vis(sh.byName.done);
-    assert.match(d, /Commands: node -e [^\n]*\(exit 0, \d+(\.\d)?s\)/, `the fact footer names the command and its exit:\n${d}`);
+    assert.ok(!/Commands:/.test(d), `the finished-turn fact footer is not glued above READY:\n${d}`);
     const last = (snap) => snap.text.filter((t) => t.trim()).pop() || '';
     assert.match(last(sh.byName.idle), /\/ commands · @ files · shift\+tab mode\s*$/, `idle footer: ${last(sh.byName.idle)}`);
     assert.match(last(sh.byName.busy), /esc interrupt · ctrl\+o activity · shift\+tab mode\s*$/, `running footer: ${last(sh.byName.busy)}`);

@@ -26,6 +26,7 @@ async function* responsesChat(pc, messages, opts) {
   }
   const payload = { model: pc.model, input, stream: true, store: false };
   if (instructions.length) payload.instructions = instructions.join('\n\n');
+  if (pc.promptCacheKey) payload.prompt_cache_key = String(pc.promptCacheKey);   // one conversation, one cached prefix
   const effort = pc.effort || pc.reasoningEffort || null;
   if (effort) payload.reasoning = { effort };
   if (opts && opts.wireOut) opts.wireOut.effort = effort || null;

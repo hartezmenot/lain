@@ -82,13 +82,15 @@ function stripRoutingNamespace(id, ownConnectionId = null) {
 
 /** A connection's `models` entry may be a bare id or a catalog record. */
 function normalizeEntry(m) {
-  if (typeof m === 'string') return { id: m, root: null, parent: null, ownedBy: null };
+  if (typeof m === 'string') return { id: m, root: null, parent: null, ownedBy: null, label: null };
   if (!m || typeof m !== 'object' || !m.id) return null;
   return {
     id: String(m.id),
     root: m.root ? String(m.root) : null,
     parent: m.parent ? String(m.parent) : null,
     ownedBy: m.owned_by ? String(m.owned_by) : (m.ownedBy ? String(m.ownedBy) : null),
+    // A RUNTIME'S OWN LABEL (Claude Code's "Opus 5.5") is the model's real name; the id alone ("opus") hides the version.
+    label: m.label ? String(m.label) : null,
   };
 }
 
@@ -155,7 +157,7 @@ function build(connections = []) {
       if (require('./retired').modelSystem(modelId)) continue;
 
       if (!models.has(modelId)) {
-        models.set(modelId, { id: modelId, displayName: displayName(modelId), connections: [] });
+        models.set(modelId, { id: modelId, displayName: slot.entry.label || displayName(modelId), connections: [] });
       }
       const efforts = isFamily
         ? [...slot.efforts.keys()].sort((a, b) => (EFFORT_ORDER[a] ?? 99) - (EFFORT_ORDER[b] ?? 99))

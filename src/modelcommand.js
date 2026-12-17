@@ -1,11 +1,12 @@
 'use strict';
 
 /** Why `id` cannot be the default model (it codes), or null. See modelroles.js. */
-function agentGate(app, id) {
+function agentGate(app, id, connectionId = null) {
   const roles = require('./modelroles');
   if (roles.isChatAlias(id)) return roles.check({ modelId: id }, roles.ROLE.AGENT).why;
-  const rt = require('./runtimeconnections').rowFor(app, id);
-  if (rt && !roles.allowed(rt, roles.ROLE.AGENT)) return `${rt.label || id} is not verified for the Coding Agent — use it as the BOT in the gear, or run its Agent test in MODEL › Local`;
+  // ONLY THE CHOSEN ROUTE MATTERS: an API model may share its id with a runtime/local model that is not verified.
+  const rt = require('./runtimeconnections').rowFor(app, id, connectionId || null);
+  if (rt && !roles.allowed(rt, roles.ROLE.AGENT)) return `${rt.label || id} cannot code yet — ${rt.locality === 'local' ? 'pick it again to run its Agent test' : rt.runtime === 'antigravity' ? 'that account has not answered yet; /login test checks it' : 'its Coding check has not passed'}`;
   return null;
 }
 
@@ -13,9 +14,9 @@ function agentGate(app, id) {
  *  VERIFIED Agent test. 'partial' counts as unverified (reported live: a cancelled
  *  test left a partial record that both blocked the pick AND suppressed the retest,
  *  wedging the model unpickable) — picking it re-runs the test instead of refusing. */
-function localUnverified(app, id) {
+function localUnverified(app, id, connectionId = null) {
   try {
-    const rt = require('./runtimeconnections').rowFor(app, id);
+    const rt = require('./runtimeconnections').rowFor(app, id, connectionId || null);
     if (!rt || rt.locality !== 'local') return false;
     const c = require('./localagent').current(app, id);
     return !c || c.result !== 'verified';
@@ -25,7 +26,7 @@ function localUnverified(app, id) {
 /** First coding pick of an unverified local model runs its Agent test once, here in the terminal —
  *  instead of refusing the pick and sending the person to the dashboard to click a test button. */
 async function autoVerifyLocal(app, modelId, laneName, deps = {}) {
-  if (laneName !== 'coding' || !localUnverified(app, modelId)) return null;
+  if (laneName !== 'coding' || !localUnverified(app, modelId, deps.connectionId || null)) return null;
   const run = deps.run || ((a, id) => require('./localagent').run(a, id, { cwd: process.cwd(), signal: (a._cmdAbort && a._cmdAbort.signal) || null }));
   const write = deps.write || ((s) => { try { app.render.write(s); } catch { /* no surface attached */ } });
   write(`  Verifying ${modelId} for the Coding Agent — a one-time test (about a minute)…\n`);
@@ -80,7 +81,7 @@ function manageInTerminal(app, C = null) {
   w(`  current ${laneName === 'chat' ? 'Chat' : 'Coding'}: ${paint.bold(lane.modelLabel || 'no model chosen')}${lane.familyLabel ? paint.dim(` · ${lane.familyLabel}`) : ''}${lane.accountLabel ? paint.dim(` · ${lane.accountLabel}`) : ''}\n`);
   let fams = [];
   try { fams = require('./fabric/index').families(app).filter((f) => f.accounts.length || f.setup.length); } catch { fams = []; }
-  if (!fams.length) w(paint.dim('  No provider has a connected account yet. /account add <provider> starts a sign-in; /api add <provider> adds an API key.\n'));
+  if (!fams.length) w(paint.dim('  No provider has a connected account yet. /login signs in or adds an API key.\n'));
   for (const f of fams) {
     const limited = f.accounts.filter((a) => a.usable && !a.limited).length;
     w(`  ${f.label.padEnd(14)} ${String(f.accounts.length).padStart(2)} account(s), ${limited} usable · ${f.models.length} model(s) · ${f.policyLabel || 'policy'}\n`);
@@ -121,7 +122,7 @@ async function pickCommand(app, { args = [], rest = '' } = {}, { C, config, refr
     // CLI-ONLY has no dashboard to open, so the SAME management facts are printed natively instead of failing.
     if (words0[0] === 'manage') {
       const dl = require('./fabric/dashlaunch');
-      if (dl.cliOnly(app)) { manageInTerminal(app, C); return; }
+      if (dl.inTerminal(app)) { manageInTerminal(app, C); return; }
       const r = await dl.open(app, words0[1] || 'models');
       app.render.write(C.dim(`  ${dl.said(r, 'Models')}\n`));
       return;
@@ -144,7 +145,7 @@ async function pickCommand(app, { args = [], rest = '' } = {}, { C, config, refr
     /** Choose FAMILY + MODEL (+ effort) for this session's lane — the one write. */
     const choose = async (modelId, routeId, effort) => {
       // A local model picked for coding is verified once, here, instead of refused.
-      const verified = await autoVerifyLocal(app, modelId, laneName);
+      const verified = await autoVerifyLocal(app, modelId, laneName, { connectionId: routeId || null });
       if (verified && verified.result === 'cancelled') return { ok: false, why: 'Agent test cancelled — pick the model again to re-run it' };
       const acct = routeId ? A.accountFor(app, routeId) : null;
       const fam = acct ? require('./fabric/index').familyOfAccount(app, acct.id) : null;
@@ -205,8 +206,9 @@ async function pickCommand(app, { args = [], rest = '' } = {}, { C, config, refr
         sourceIssues: require('./catalogstate').issues(app.connections()),
         onPickRoute: (model, conn, effort) => {
           // THE DEFAULT CODES: a local/runtime model not verified for AGENT is refused here (modelroles.js).
-          const gate = laneName === 'coding' ? agentGate(app, model.id) : null;
-          if (gate && !localUnverified(app, model.id)) { w(C.dim(`  ${gate}
+          const routeConn = conn.baseConnectionId || conn.connectionId || null;
+          const gate = laneName === 'coding' ? agentGate(app, model.id, routeConn) : null;
+          if (gate && !localUnverified(app, model.id, routeConn)) { w(C.dim(`  ${gate}
 `)); return; }   // unverified LOCAL: pick proceeds; choose() runs the test
           // THE SESSION'S CHOICE, made once the panel closes (sessionintel.choose is async).
           pending = { model: model.id, route: conn.connectionId, effort };
@@ -237,7 +239,7 @@ async function pickCommand(app, { args = [], rest = '' } = {}, { C, config, refr
       else app.ui.setInput('');
       if (picked && picked.source) { await pickSource(app, picked.source); return; }
       // DID MY MODEL ACTUALLY CHANGE?
-      if (picked && picked.model) {
+      if (pending && picked && picked.model) {
         const chosen = (cat.models || []).find((m) => m.id === picked.model);
         const name = chosen ? chosen.displayName : picked.model;
         const conn = chosen && chosen.connections.find((c) => c.connectionId === picked.connection);
@@ -337,8 +339,9 @@ async function pickCommand(app, { args = [], rest = '' } = {}, { C, config, refr
       w(C.dim(`  "${m.displayName}" has no route that can serve it.\n`));
       return;
     }
-    const gate = laneName === 'coding' ? agentGate(app, m.id) : null;
-    if (gate && !localUnverified(app, m.id)) { w(C.dim(`  ${gate}
+    const routeConn = conn.baseConnectionId || conn.connectionId || null;
+    const gate = laneName === 'coding' ? agentGate(app, m.id, routeConn) : null;
+    if (gate && !localUnverified(app, m.id, routeConn)) { w(C.dim(`  ${gate}
 `)); return; }   // unverified LOCAL: choose() verifies it first
     const chosen = await choose(m.id, conn.connectionId);
     if (!chosen.ok) { w(C.dim(`  ${chosen.why}\n`)); return; }

@@ -27,7 +27,9 @@ async function terminalSignIn(app, family, { name = '', w = (s) => app.render.wr
   let printedUrl = null;
   let last = null;
   const deadline = Date.now() + WAIT_MS;
+  const stop = (app._cmdAbort && app._cmdAbort.signal) || null;   // Ctrl+C
   while (Date.now() < deadline) {
+    if (stop && stop.aborted) { await A.cancel(app, first.id); w(C.dim('  Sign-in cancelled; every other account is untouched.\n')); return A.view(A.get(first.id)); }
     const cur = A.get(first.id);
     if (!cur) break;
     const v = A.view(cur);
@@ -46,7 +48,9 @@ async function terminalSignIn(app, family, { name = '', w = (s) => app.render.wr
     }
     if (!v.active) {
       if (v.state === 'CONNECTED') {
-        w(C.green(`  Connected${v.targetAccountId ? ` as ${v.targetAccountId}` : ''}.`) + C.dim(' /model refresh fills its models; /account lists it.\n'));
+        w(C.green(`  Signed in to ${label}${v.targetAccountId ? ` (${v.targetAccountId})` : ''}.\n`));
+        if (family === 'antigravity') await testAccount(app, v.targetAccountId, { w });
+        w(C.dim('  Choose a model: /model · every account: /account\n'));
         try { require('./appcatalog').invalidate(); const root = app._sibling || app; root._acctMemo = null; root._catMemo = null; } catch { /* rebuilt on the next read */ }
       } else {
         w(C.yellow(`  Sign-in ${String(v.state || 'ended').toLowerCase()}${v.why ? ` — ${v.why}` : ''}\n`));
@@ -55,11 +59,74 @@ async function terminalSignIn(app, family, { name = '', w = (s) => app.render.wr
     }
     await sleep(900);
   }
-  w(C.yellow('  Still waiting for the provider.\n') + C.dim(`  The sign-in continues in this process; /account status shows it, /account add cancel ${family} stops it.\n`));
+  w(C.yellow('  Still waiting for the provider.\n') + C.dim(`  The sign-in continues in this process; /login status shows it, /login cancel ${family} stops it.\n`));
   return A.view(A.get(first.id));
 }
 
-/** `/account add` in CLI-only mode: pick a supported family, start ITS OWN sign-in, and say where the
+/** ONE SHORT REAL MESSAGE THROUGH AN ANTIGRAVITY ACCOUNT. Its models are offered only once the account has answered. */
+async function testAccount(app, id, { w = (s) => app.render.write(s) } = {}) {
+  w(C.dim('  testing the account with one short message…\n'));
+  let r;
+  try { r = await require('./drivers/antigravity').verify(app, id); } catch (e) { r = { ok: false, why: (e && e.message) || String(e) }; }
+  w(r.ok ? C.green('  The account answered — its models are ready.\n') : C.yellow(`  The account is signed in but did not answer: ${r.why}\n`) + C.dim('  /login test tries again.\n'));
+  return r;
+}
+
+/** `/login` — SIGN IN, HERE. A subscription (Claude, Codex, Antigravity, OpenCode) opens the provider's own page in the
+ *  browser; an API provider asks for its key, masked. The IDE is never opened from the terminal. */
+async function login(app, { args = [] } = {}) {
+  const w = (s) => app.render.write(s);
+  const { REGISTRY } = require('./commands');
+  const api = (a) => REGISTRY.get('/api').run(app, { args: a, rest: a.join(' ') });
+  let word = String(args[0] || '').toLowerCase();
+  if (word === 'status') { terminalAuthStatus(app, { w }); return undefined; }
+  if (word === 'cancel') { await terminalCancel(app, args[1] ? String(args[1]).toLowerCase() : null, { w }); return undefined; }
+  if (word === 'routes') return authReport(app, args[1] || '');
+  if (word === 'test') {
+    const rows = require('./accountinstances').records().filter((r) => r.driver_id === 'antigravity' && r.signedIn !== false && (args[1] ? r.id === args[1] : !r.verified_at));
+    if (!rows.length) w(C.dim('  Every signed-in account has already answered.\n'));
+    for (const r of rows) { w(`  ${r.display_name || r.id}\n`); await testAccount(app, r.id, { w }); }   // eslint-disable-line no-await-in-loop
+    return undefined;
+  }
+  if (!word && app.ui && app.ui.enabled) {
+    const { KIND, MODE } = require('./ui/panel');
+    const have = (id) => { try { const f = require('./fabric/index').family(app, id); return f ? f.accounts.length : 0; } catch { return 0; } };
+    const picked = await app.ui.ask({
+      title: 'Log in', keepCase: true, kind: KIND.PROVIDER_SELECTION, mode: MODE.EXPANDED,
+      items: [...Object.entries(SIGN_IN).map(([id, label]) => ({ label: `${label}   ${have(id) ? `${have(id)} connected — add another` : 'sign in with your subscription'}`, value: id })),
+        { label: 'API key   any provider', value: 'api' }],
+      footer: '↑↓ select · Enter confirm · Esc cancel',
+    });
+    word = (typeof picked === 'string' ? picked : (picked && (picked.value || picked.id))) || '';
+    if (!word) { w(C.dim('  Cancelled.\n')); return undefined; }
+  }
+  if (!word) { w(`  /login ${Object.keys(SIGN_IN).join(' · /login ')}\n` + C.dim('  /login <API provider> enters a key · /login status · /login cancel\n')); return undefined; }
+  if (word === 'api') return api(['add', ...args.slice(1)]);
+  if (!SIGN_IN[word]) return api(['add', ...args]);
+  if (!require('./fabric/dashlaunch').inTerminal(app)) return REGISTRY.get('/account').run(app, { rest: 'add' });
+  return terminalSignIn(app, word, { name: args.slice(1).join(' ').trim(), w });
+}
+
+/** What each configured connection authenticates with (`/login routes`, and the old `/oauth <provider>`). */
+function authReport(app, only) {
+  const w = (s) => app.render.write(s);
+  const M = require('./connections');
+  const conns = app.connections();
+  const providers = only ? [only] : [...new Set(conns.map((c) => c.provider))];
+  if (!providers.length) { w(C.dim('  No connections configured.\n')); return; }
+  for (const p of providers) {
+    w('\n' + C.bold(p) + '\n');
+    const rows = M.authRoutes(p, conns);
+    if (!rows.length) { w(C.dim('  no routes\n')); continue; }
+    for (const r of rows) {
+      w('  ' + r.label.padEnd(30) + (r.enabled ? r.status : C.yellow(r.status)) + '\n');
+      if (r.detail) w(C.dim('      ' + r.detail) + '\n');
+    }
+    if (M.hasKeylessRoute(p, conns)) w(C.green('  ✓ a keyless route is already authenticated — no API key needed for this provider\n'));
+  }
+}
+
+/** `/account add` at the terminal: pick a supported family, start ITS OWN sign-in, and say where the
  *  person completes it. No dashboard, no second copy of the account registry. */
 async function terminalAdd(app, args = [], { w = (s) => app.render.write(s), laneFamily = null } = {}) {
   const F = require('./fabric/index');
@@ -145,10 +212,20 @@ function limitsLine(v) {
 }
 
 function register({ define }) {
+  define('/login', {
+    surface: true,
+    args: '[claude|codex|antigravity|opencode|<API provider>|test|status|cancel|routes]',
+    desc: 'Log in to a provider, here in the terminal',
+    run: (app, { args = [] } = {}) => login(app, { args }),
+  });
+  define('/oauth', {
+    surface: true, hidden: true, args: '[provider]', desc: 'Old name of /login',
+    run: (app, { args = [] } = {}) => (args[0] && !SIGN_IN[String(args[0]).toLowerCase()] ? authReport(app, args[0]) : login(app, { args })),
+  });
   define('/account', {
     surface: true,
     args: '[<provider>|all|automatic|ask|pin <n|name>|reorder <n,n,…>|rename <n|name> <alias>|use <name>|add|manage|refresh [name]]',
-    desc: 'The provider\'s backing accounts and how LAIN uses them (policy) — sign-ins in the Model Dashboard, or here in CLI-only mode',
+    desc: 'The provider\'s backing accounts and how LAIN uses them (policy) — /login signs in',
     async run(app, { rest = '' } = {}) {
       const w = (s) => app.render.write(s);
       const words = String(rest).trim().split(/\s+/).filter(Boolean);
@@ -175,7 +252,7 @@ function register({ define }) {
         // authsession.js; the terminal is another. Neither keeps a second account registry.
         if (v === 'add' || v === 'manage') {
           const dl = require('./fabric/dashlaunch');
-          if (dl.cliOnly(app)) { await terminalAdd(app, a, { w, laneFamily: lane.family }); return undefined; }
+          if (dl.inTerminal(app)) { await terminalAdd(app, a, { w, laneFamily: lane.family }); return undefined; }
           // SIGN-INS AND KEYS ARE ENTERED IN THE MODEL DASHBOARD — never here, never in a conversation.
           const since = Date.now();
           const r = await dl.open(app, 'accounts');
@@ -184,8 +261,8 @@ function register({ define }) {
           if (r.ok) dl.watch(since, (e) => { const t = dl.describe(e); if (app.ui && app.ui.enabled) app.ui.noteActor('note', t); else w(`  ${t}\n`); });
           return undefined;
         }
-        if (v === 'status' && require('./fabric/dashlaunch').cliOnly(app)) { terminalAuthStatus(app, { w }); return undefined; }
-        if (v === 'cancel' && require('./fabric/dashlaunch').cliOnly(app)) { await terminalCancel(app, a[0] ? String(a[0]).toLowerCase() : null, { w }); return undefined; }
+        if (v === 'status' && require('./fabric/dashlaunch').inTerminal(app)) { terminalAuthStatus(app, { w }); return undefined; }
+        if (v === 'cancel' && require('./fabric/dashlaunch').inTerminal(app)) { await terminalCancel(app, a[0] ? String(a[0]).toLowerCase() : null, { w }); return undefined; }
         if (v === 'use') {
           // A SPECIFIC BACKING ACCOUNT for this lane (the family follows it). Under "Use one account only" it is the pin.
           const acct = pickAccount(app, a.join(' '));
@@ -270,7 +347,7 @@ function register({ define }) {
   });
 }
 
-const USAGE = '/account automatic · ask · pin <n> · reorder <n,n,…> · rename <n> <alias> · add (sign in here in CLI-only mode; the Model Dashboard otherwise) · status · cancel';
+const USAGE = '/account automatic · ask · pin <n> · reorder <n,n,…> · rename <n> <alias> · add · /login signs in';
 
 function save(app) { try { app.session.save(); } catch { /* saved with the next turn */ } if (app.ui && app.ui.enabled) app.ui.refresh(); }
 
@@ -369,4 +446,4 @@ function registerChannels({ define }) {
   });
 }
 
-module.exports = { register, registerUsage, registerChannels, pickInstance, limitsLine, terminalSignIn, terminalAdd, terminalAuthStatus, terminalCancel, SIGN_IN };
+module.exports = { login, register, registerUsage, registerChannels, pickInstance, limitsLine, terminalSignIn, terminalAdd, terminalAuthStatus, terminalCancel, SIGN_IN };

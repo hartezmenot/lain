@@ -49,6 +49,17 @@ function rejoin(app, session, r) {
   // A transient line that fades (ui/operation.js), never a notice pinned under the view; the result itself rejoins the session.
   try { require('./ui/operation').say(app, `Background done · ${r.label} · ${r.summary}`, r.ok ? 'info' : 'warn'); } catch { /* no renderer */ }
   try { if (app.ui && app.ui.enabled) app.ui.refresh(); } catch { /* nothing drawn */ }
+  require('./bgwake').schedule(app, session);
+}
+
+/** A JOB PAST ITS CHECK-IN TIME that is still going: said to the model, and the job is left running. */
+function stillRunning(app, session, { jobId, label, elapsedMs, tail }) {
+  session._bgResults = Array.isArray(session._bgResults) ? session._bgResults : [];
+  session._bgResults.push({ jobId, kind: 'process', label, ok: null, running: true, summary: `${Math.round(elapsedMs / 60000)}m so far; its result still rejoins when it ends`,
+    counts: null, tail: String(tail || ''), at: Date.now(), delivered: false });
+  if (session._bgResults.length > 20) session._bgResults.shift();
+  try { require('./ui/operation').say(app, `Background still running · ${label}`, 'info'); } catch { /* no renderer */ }
+  require('./bgwake').schedule(app, session);
 }
 
 /** The results not yet seen by the model, as one framed-context section, and marked delivered. */
@@ -59,7 +70,7 @@ function takeContext(session) {
   for (const r of fresh) r.delivered = true;
   const lines = ['# Background results (rejoined)'];
   for (const r of fresh) {
-    lines.push(`#${r.jobId} ${r.kind === 'branch' ? 'branch' : r.kind === 'agent' ? 'agents' : 'process'} · ${r.label} · ${r.ok ? 'OK' : 'NOT OK'} · ${r.summary}${r.step ? ` · plan step: ${r.step}` : ''}`);
+    lines.push(`#${r.jobId} ${r.kind === 'branch' ? 'branch' : r.kind === 'agent' ? 'agents' : 'process'} · ${r.label} · ${r.running ? 'STILL RUNNING' : r.ok ? 'OK' : 'NOT OK'} · ${r.summary}${r.step ? ` · plan step: ${r.step}` : ''}`);
     if (r.tail) lines.push(r.tail.slice(-MAX_TAIL));
   }
   return lines.join('\n');
@@ -86,11 +97,11 @@ function detachProcess(app, which = null, { by = 'the user (/bg)' } = {}) {
     job.resultSummary = s.text;
     job._finish(ok ? 'SUCCEEDED' : 'FAILED', { result: { exitCode: code }, error: ok ? null : s.text });
     app.jobs.changed();
-    rejoin(app, session, { jobId: job.id, kind: 'process', label: entry.label, ok, summary: s.text, counts: s.counts,
+    rejoin(app, session, { jobId: job.id, kind: 'process', label: entry.label, ok, cancelled: job.state === 'CANCELLED', summary: s.text, counts: s.counts,
       tail: String(output || '').slice(-MAX_TAIL), step: job.planStep, turnId, pid: entry.pid || null, at: Date.now() });
   }, by);
   app.jobs.changed();
   return job;
 }
 
-module.exports = { register, running, detachProcess, takeContext, rejoin, summarize, DETACHED_CAP_MS };
+module.exports = { register, running, detachProcess, takeContext, rejoin, stillRunning, summarize, DETACHED_CAP_MS };

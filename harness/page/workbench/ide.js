@@ -336,8 +336,10 @@ function client() {
 
   // ---- opening and creating ------------------------------------------------
   async function pickFolder(title) {
-    var r = await L.hostCall('pickFolder', { title: title });
-    if (r) return r.cancelled ? null : (r.path || null);
+    var r = null;
+    try { r = await L.hostCall('pickFolder', { title: title }); } catch (e) { r = null; }
+    // A REAL HOST PICKER answered. When the host has no picker (browser/WebKit surface replies ok:false), fall through to the typed path.
+    if (r && r.ok !== false) return r.cancelled ? null : (r.path || null);
     // A HOST OLDER THAN THE PICKER: the same question, typed.
     var v = await L.dialog({ title: title, text: 'Type the full path of the folder.', fields: [{ key: 'path', label: 'Folder', placeholder: 'D:\\projects\\my-app' }], ok: 'Choose' });
     return v && v.path && v.path.trim() ? v.path.trim() : null;

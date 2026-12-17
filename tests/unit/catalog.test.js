@@ -159,6 +159,15 @@ module.exports = async function () {
     assert.strictEqual(r.effort, null);
   });
 
+  await test('a runtime label names the model, not just its alias id', () => {
+    const cat = catalog.build([
+      { id: 'runtime:claude-code', provider: 'claude-code', models: [{ id: 'claude-code/opus', label: 'Opus 5.5 · Claude Code' }] },
+    ]);
+    const m = cat.byId.get('claude-code/opus');
+    assert.strictEqual(m.displayName, 'Opus 5.5 · Claude Code');
+    assert.strictEqual(catalog.find(cat, 'opus 5.5').id, 'claude-code/opus');
+  });
+
   await test('find() matches display name AND raw upstream id', () => {
     const cat = catalog.build(CONNS);
     assert.strictEqual(catalog.find(cat, 'claude-opus-5').id, 'claude-opus-5');

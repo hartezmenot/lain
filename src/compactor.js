@@ -138,13 +138,157 @@ function applyPending(session) {
   return spliceSummary(session, p.tailHead, p.summary, p.model);
 }
 
+function stripNoise(text) {
+  return String(text || '')
+    .replace(/<lain-context>[\s\S]*?<\/lain-context>/g, '')
+    .replace(/<summary of the earlier conversation>[\s\S]*?<\/summary>/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function clip(text, max = 180) {
+  const s = String(text || '').trim();
+  return s.length <= max ? s : `${s.slice(0, max - 1)}…`;
+}
+
+/** A call's arguments as an object: turn.js stores them as a JSON string. */
+function argsOf(tc) {
+  let a = tc && tc.arguments;
+  if (typeof a === 'string') { try { a = JSON.parse(a); } catch { a = null; } }
+  return a && typeof a === 'object' ? a : {};
+}
+
+/** The sections of the summary one message carries, if it carries one. */
+function extractPriorSections(message) {
+  const out = { goal: [], decisions: [], files: [], open: [] };
+  const text = message && typeof message.content === 'string' ? message.content : '';
+  const m = text.match(/<summary of the earlier conversation>\n([\s\S]*?)\n<\/summary>/);
+  if (!m) return out;
+  let cur = null;
+  for (const raw of m[1].split('\n')) {
+    const line = raw.trim();
+    if (/^##\s+Goal/i.test(line)) { cur = 'goal'; continue; }
+    if (/^##\s+Decisions/i.test(line)) { cur = 'decisions'; continue; }
+    if (/^##\s+Files changed/i.test(line)) { cur = 'files'; continue; }
+    if (/^##\s+Open items/i.test(line)) { cur = 'open'; continue; }
+    if (/^##\s+/i.test(line)) { cur = null; continue; }
+    if (cur && line && line !== '- none' && line !== 'none') {
+      out[cur].push(line.replace(/^[-*]\s*/, ''));
+    }
+  }
+  return out;
+}
+
+/** Deterministic checkpoint + bullet-point note builder (zero LLM calls).
+ *  Strips noise (raw tool outputs, <lain-context>, verbose narration), preserves
+ *  structured state (goal, decisions, files changed, checks, todos, next step),
+ *  and points to external memory (retainedResults + project memory) for cache recall. */
+function buildCheckpoint(session, head) {
+  let priorOpen = [];
+  const goals = [];
+  const decisions = [];
+  const files = new Set();
+  const checks = [];
+  const toolById = new Map();
+
+  for (const m of head) {
+    if (!m) continue;
+    if (m.role === 'user') {
+      // An earlier summary may sit anywhere in the head (rewind's "summarize from here" appends one), so each is carried in its own place.
+      const prior = extractPriorSections(m);
+      for (const g of prior.goal) if (!goals.includes(g)) goals.push(g);
+      for (const d of prior.decisions) if (!decisions.includes(d)) decisions.push(d);
+      for (const f of prior.files) { if (f.startsWith('check: ')) checks.push(f.slice(7)); else files.add(f); }
+      if (prior.open.length) priorOpen = prior.open;
+      const clean = clip(stripNoise(m.content), 220);
+      if (clean && !goals.includes(clean)) goals.push(clean);
+    } else if (m.role === 'assistant') {
+      for (const tc of (m.tool_calls || [])) {
+        if (!tc) continue;
+        if (tc.id) toolById.set(String(tc.id), tc);
+        const args = argsOf(tc);
+        if (['edit_file', 'apply_patch', 'write_file', 'delete_file', 'move_file'].includes(tc.name)) {
+          for (const p of [args.path, args.from, args.to]) if (p) files.add(String(p));
+        }
+      }
+      const clean = stripNoise(m.content);
+      if (clean && clean.length > 12) {
+        const bullet = clip(clean, 160);
+        if (!decisions.includes(bullet)) decisions.push(bullet);
+      }
+    } else if (m.role === 'tool') {
+      const tc = toolById.get(String(m.tool_call_id));
+      if (tc && tc.name === 'shell') {
+        const args = argsOf(tc);
+        const cmd = args.command ? clip(String(args.command).replace(/\s+/g, ' '), 80) : 'shell';
+        const body = String(m.content || '');
+        const exitM = body.match(/exit(?: code)?[:\s]+(\d+)/i);
+        const status = exitM ? `exit ${exitM[1]}` : (/\b(fail|error)\b/i.test(body.slice(0, 300)) ? 'error' : 'ran');
+        checks.push(`${cmd} (${status})`);
+      }
+    }
+  }
+
+  // Include session evidence modified/verified files if available.
+  if (session && session.evidence && typeof session.evidence === 'object') {
+    for (const f of (session.evidence.modified || [])) files.add(String(f));
+  }
+
+  const goalLines = goals.length
+    ? [goals[0], ...goals.slice(-3).filter((g) => g !== goals[0])].map((g) => `- ${g}`)
+    : ['- Continue current task'];
+
+  const decisionLines = decisions.length
+    ? decisions.slice(-6).map((d) => `- ${d}`)
+    : ['- none'];
+
+  const fileLines = [
+    ...Array.from(files).slice(-12).map((f) => `- ${f}`),
+    ...checks.slice(-4).map((c) => `- check: ${c}`),
+  ];
+  if (!fileLines.length) fileLines.push('- none');
+
+  const todos = Array.isArray(session && session.todos) ? session.todos : [];
+  const openLines = [];
+  let nextStep = null;
+  for (const t of todos) {
+    if (!t || !t.content) continue;
+    const mark = t.status === 'completed' ? 'x' : t.status === 'in_progress' ? '>' : t.status === 'failed' ? '!' : ' ';
+    if (t.status !== 'completed') openLines.push(`- [${mark}] ${clip(t.content, 140)}`);
+    if (!nextStep && (t.status === 'in_progress' || t.status === 'pending')) nextStep = t.content;
+  }
+  if (!openLines.length && priorOpen.length) {
+    for (const o of priorOpen.slice(-5)) openLines.push(`- ${o}`);
+  }
+  if (!openLines.length) openLines.push('- none');
+
+  if (!nextStep) {
+    nextStep = goals.length > 1 ? goals[goals.length - 1] : 'Continue from the kept recent messages below.';
+  }
+
+  const retainedCount = Array.isArray(session && session.retainedResults) ? session.retainedResults.length : 0;
+  const memNote = `- Dropped tool outputs are cached in external memory (${retainedCount} prior + newly dropped); use retrieve_result(id) if exact output is needed.`;
+
+  return [
+    '## Goal',
+    ...goalLines,
+    '## Decisions',
+    ...decisionLines,
+    '## Files changed',
+    ...fileLines,
+    '## Open items',
+    ...openLines,
+    '## Next step',
+    `- ${clip(nextStep, 200)}`,
+    '## External memory',
+    memNote,
+  ].join('\n');
+}
+
 /** Compact now (force) or when due.
- *  OFF THE MAIN LANE: when merely due (not forced, not critical), the summariser runs
- *  in the background and its result is applied at the next turn boundary — the user's
- *  turn never waits on a summary, and on a single-request local server the summarise
- *  call never preempts a coding turn. `contextfit` elision covers the window meanwhile.
- *  Forced, or within 3% of the usable window, still compacts synchronously. */
-async function maybe(session, cfg, { force = false, signal = null } = {}) {
+ *  Uses deterministic checkpoint + bullet-point notes + noise removal + external memory
+ *  cache (zero LLM calls, zero token waste, instant at any turn boundary). */
+async function maybe(session, cfg, { force = false } = {}) {
   const provider = require('./provider');
   const pc = provider.resolve(cfg || {});
   if (!session || !Array.isArray(session.messages)) return null;
@@ -156,37 +300,14 @@ async function maybe(session, cfg, { force = false, signal = null } = {}) {
   const critical = (session.contextChars() / perToken) >= usableTokens(pc) * 0.97;
   if (!force && !critical && !due(session, pc, cfg)) return null;
 
-  // A background summarise is already running: await it only when forced/critical.
-  if (session._pendingCompaction && !session._pendingCompaction.ready) {
-    if (!force && !critical) return null;
-    await session._pendingCompaction.promise.catch(() => null);
-    const done = applyPending(session);
-    if (done) return done;
-    if (!force && !critical) return null;
-  }
-
   const cut = cutIndex(session.messages);
   if (cut < 2) return null;
   const head = session.messages.slice(0, cut);
   const tailHead = session.messages[cut];
 
-  if (!force && !critical) {
-    // Background: snapshot the head, summarise off-lane, apply at the next boundary.
-    const cheapModel = (cfg && cfg.compactModel) || cfg.model;
-    session._pendingCompaction = {
-      tailHead, ready: false, summary: null, model: cheapModel || null,
-      promise: summarise(cfg, head, {}).then((s) => {
-        const p = session._pendingCompaction;
-        if (p) { p.summary = s; p.ready = true; }
-        return s;
-      }).catch(() => null),
-    };
-    return null;
-  }
-
-  const summary = await summarise(cfg, head, { signal });
+  const summary = buildCheckpoint(session, head);
   if (!summary) return null;
-  return spliceSummary(session, tailHead, summary, ((cfg && cfg.compactModel) || cfg.model) || null);
+  return spliceSummary(session, tailHead, summary, 'deterministic-checkpoint');
 }
 
 /** `Compacted · 142k → 18k` */
@@ -195,4 +316,4 @@ function line(r) {
   return `Compacted · ${k(r.before)} → ${k(r.after)}`;
 }
 
-module.exports = { maybe, due, line, cutIndex, render, PROMPT };
+module.exports = { maybe, due, line, cutIndex, render, buildCheckpoint, syncDropped, PROMPT };

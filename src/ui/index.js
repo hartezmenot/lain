@@ -187,6 +187,7 @@ class UI {
   setBusy(on) { this.busy = Boolean(on); this.refresh(); }
   /** The input row's content AND where the caret is in it. */
   setInput(text, cursor = null) {
+    if (this._lastEscapeAt) this._lastEscapeAt = 0;
     const s = String(text || '');
     this.screen.inputText = s;
     this.screen.inputCursorAt = cursor == null ? s.length : Math.max(0, Math.min(s.length, cursor));

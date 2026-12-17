@@ -153,8 +153,8 @@ through its provider's own flow in its own private profile; OpenCode uses its ow
 and its tokens stay in that profile, never in LAIN.
 
 Pick a provider. Pick a model. Pick effort (how much the AI thinks).
-In `lain-cli` (and with `/model`, `/api`, `/account`) these are managed
-in the terminal. The IDE never opens from the CLI — on Windows or Linux.
+`/login` signs in from the terminal — a subscription or an API key — and
+`/model` picks. The IDE never opens from the terminal, on Windows or Linux.
 
 A local model server works too — for example **Strata** on your own PC.
 No account and no key are needed for local models.

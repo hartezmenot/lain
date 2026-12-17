@@ -184,6 +184,12 @@ function lane(app, session = app.session, which = 'coding') {
     const r = A.routeFor(app, acct.id, catalogIdOf(entry, acct.id, model.value));
     if (r.ok) { route = r.connectionId; catalogModel = r.model; } else { why = r.why; needs = r.code === 'NOT_OFFERED' ? 'model' : 'account'; }
   } else { needs = 'family'; why = 'choose a provider'; }
+  // A STORED ROUTE THAT LOST ITS ROLE (e.g. a runtime made chat-only) is refused at the turn,
+  // not silently run as a chat with no tools in the Coding lane.
+  if (route) {
+    const gate = roleGate(root(app), catalogModel || model.value, { model: catalogModel || model.value, connectionId: route }, L, A);
+    if (gate) { route = null; needs = 'model'; why = gate.why; }
+  }
   let modelLabel = (entry && entry.label) || model.value || '';
   if (!entry && model.value) { try { modelLabel = A.modelLabel(app, acct ? acct.id : null, model.value); } catch { /* the id */ } }
   // A STORED ACCOUNT THIS MACHINE DOES NOT HAVE is still the choice — reported, never sent through.

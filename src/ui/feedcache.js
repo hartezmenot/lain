@@ -65,6 +65,9 @@ function copyOf(lines) {
   if (lines.userAt) {
     Object.defineProperty(out, 'userAt', { value: lines.userAt, enumerable: false, writable: true });
   }
+  if (lines.userTurnAt) {
+    Object.defineProperty(out, 'userTurnAt', { value: lines.userTurnAt, enumerable: false, writable: true });
+  }
   // AND `fileAt`, the third channel.
   if (lines.fileAt) {
     Object.defineProperty(out, 'fileAt', { value: lines.fileAt, enumerable: false, writable: true });

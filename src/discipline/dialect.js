@@ -123,6 +123,31 @@ function resolve(name, input, family) {
   return { calls, from: name };
 }
 
+/** The names the prompt must use for this family: the tools the model actually sees, not the canonical labels. */
+function promptNames(family) {
+  const d = DIALECTS[family];
+  if (!d || family === 'local') return null;
+  const aliasOf = (canonical, fallback) => {
+    const hit = Object.entries(d).find(([, x]) => x.canonical === canonical);
+    return hit ? hit[0] : fallback;
+  };
+  return {
+    edit: aliasOf('edit_file', 'apply_patch'),
+    write: aliasOf('write_file', 'write_file'),
+    shell: aliasOf('run_bash', 'shell'),
+    read: aliasOf('read_file', 'read_file'),
+    search: aliasOf('grep', 'grep'),
+  };
+}
+
+/** One line telling the model the actual tool names for its dialect (GLM: str_replace, bash; Claude: Edit, Bash). */
+function promptNote(family) {
+  const n = promptNames(family);
+  if (!n) return '';
+  return `# Tool names in this session\nUse \`${n.edit}\` to edit an existing file, \`${n.write}\` to write a whole file, `
+    + `\`${n.shell}\` to run commands, and \`${n.read}\`/\`${n.search}\` to inspect.`;
+}
+
 /** The schemas a turn offers: rendered in the model's dialect, which the session remembers so execute() can resolve it. */
 function forTurn(session, schemas, model, cfg) {
   const family = familyOf(model, cfg);
@@ -132,4 +157,4 @@ function forTurn(session, schemas, model, cfg) {
 
 function dropUndefined(o) { const r = {}; for (const [k, v] of Object.entries(o || {})) if (v !== undefined && v !== null && v !== '') r[k] = v; return r; }
 
-module.exports = { OPS, DIALECTS, opOf, familyOf, render, resolve, forTurn, patchToCalls, argvToCommand };
+module.exports = { OPS, DIALECTS, opOf, familyOf, render, resolve, forTurn, promptNames, promptNote, patchToCalls, argvToCommand };

@@ -1313,8 +1313,10 @@ function client() {
         rr.family.models.forEach(function (m) { msel.appendChild(new Option(m.label, m.id)); });
         msel.value = st.model;
         var m = rr.family.models.filter(function (x) { return x.id === st.model; })[0];
-        (m ? m.efforts : []).forEach(function (e) { esel.appendChild(new Option(EFF[e] || e, e)); });
-        esel.value = st.effort; esel.disabled = !(m && m.efforts.length);
+        // NO NATIVE EFFORT: LAIN effort — the same levels the composer shows.
+        var levels = m ? (m.efforts.length ? m.efforts : ['low', 'medium', 'high', 'xhigh', 'max']) : [];
+        levels.forEach(function (e) { esel.appendChild(new Option((m && !m.efforts.length ? 'LAIN · ' : '') + (EFF[e] || e), e)); });
+        esel.value = st.effort; esel.disabled = !levels.length;
         rr.family.accounts.forEach(function (a) { psel.appendChild(new Option('Only ' + a.name, 'pinned:' + a.id)); });
         psel.value = st.policy === 'pinned' ? 'pinned:' + st.pinned : st.policy;
       });

@@ -335,6 +335,12 @@ module.exports = async function () {
       assert.strictEqual(serve.resolveAlias(app, 'lain/codex/gpt-6-sol@Work').accountId, B.id, 'by the alias the person gave it');
     });
 
+    await test('SERVE: an OpenCode config with comments and trailing commas is read without changing any string', () => {
+      const { parseConfig } = require('../../src/serve');
+      const text = '{\n  // note\n  "a": "x,]",\n  "b": "y, }", /* c */\n  "url": "http://h/v1",\n  "list": [1, 2, ],\n}\n';
+      assert.deepStrictEqual(parseConfig(text), { a: 'x,]', b: 'y, }', url: 'http://h/v1', list: [1, 2] });
+    });
+
     await test('CLI: /account shows the family, its policy and numbered accounts; pin, automatic, reorder and rename write the ONE fabric', async () => {
       const { app, B } = await codexApp({ aLimited: false });
       const commands = require('../../src/commands');

@@ -8,7 +8,7 @@ const T = require('./turnoutcome');
 const BUDGET = Object.freeze({ noProgress: 2, providerRestarts: 3, crashResumes: 2, goalTurns: 6 });
 const RESTART_DELAYS_MS = Object.freeze([20000, 60000, 180000]);
 /** Submissions LAIN makes on its own. Anything else came from a person and resets the budget. */
-const AUTOMATIC = new Set(['phase-continue', 'goal-continue', 'auto-resume', 'provider-restart', 'account-fallback', 'rate-limit-resume', 'handover']);
+const AUTOMATIC = new Set(['phase-continue', 'goal-continue', 'auto-resume', 'provider-restart', 'account-fallback', 'rate-limit-resume', 'handover', 'bg-complete']);
 const LOG_MAX = 20;
 
 function blank() { return { noProgress: 0, providerRestarts: 0, crashResumes: 0, goalTurns: 0, log: [], last: null }; }

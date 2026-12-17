@@ -72,7 +72,7 @@ async function telemetry(app, { prev = null } = {}) {
 function execution(app, tele) {
   if (!binary(app)) return { chat: { ok: false, why: 'not installed' }, agent: { ok: false, why: 'not installed' } };
   if (tele && tele.identity && !tele.identity.signedIn) return { chat: { ok: false, why: 'Claude Code is not signed in — sign in inside Claude Code' }, agent: { ok: false, why: 'not signed in' } };
-  return { chat: { ok: true, how: 'claude -p (no tools)' }, agent: { ok: true, how: 'claude -p with its own tools, in the project folder' } };
+  return { chat: { ok: true, how: 'claude -p (no tools)' }, agent: { ok: true, how: 'claude -p with LAIN\'s tools, in the project folder' } };
 }
 
 /** Claude Code's `rate_limit_event` → provider windows (as reported, never averaged). */
@@ -111,10 +111,11 @@ function envFor(app, instanceId) {
 }
 
 /** Run once; yields provider events and returns the result record. */
-async function* runStream(app, { prompt, system = null, model = null, effort = null, mode = 'chat', cwd = process.cwd(), signal = null, onMeta = null, instanceId = null } = {}) {
+async function* runStream(app, { prompt, system = null, model = null, effort = null, mode = 'chat', cwd = process.cwd(), signal = null, onMeta = null, instanceId = null, mcp = null } = {}) {
   const bin = binary(app);
   if (!bin) { const e = new Error('Claude Code is not installed'); e.status = 503; throw e; }
-  const env = envFor(app, instanceId);
+  // LAIN'S COMPACTION OWNS THE CONTEXT: Claude Code's own auto-compaction is off for an agent run.
+  const env = { ...envFor(app, instanceId), ...(mode === 'agent' ? { DISABLE_AUTO_COMPACT: '1' } : {}) };
   const args = ['-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--permission-prompts', 'none'];
   if (model) args.push('--model', model);
   // THE LANE'S EFFORT in Claude Code's own form (fabric/effortcaps.js) — only a level the model declares.
@@ -124,7 +125,25 @@ async function* runStream(app, { prompt, system = null, model = null, effort = n
     if (system) args.push('--system-prompt', system);
   } else {
     args.push('--permission-mode', settings(app).permissionMode || 'acceptEdits');
-    if (system) args.push('--append-system-prompt', require('../discipline/constitution').wrap('claude-code', system));
+    // THE AGENT TURN USES LAIN'S TOOLS AND LAIN'S HISTORY: no Claude Code
+    // built-in tools, no Claude Code sessions, and only the LAIN MCP server.
+    args.push('--no-session-persistence');
+    if (mcp && mcp.url) {
+      const cfg = {
+        mcpServers: {
+          lain: {
+            command: process.execPath,
+            args: [path.join(__dirname, '..', '..', 'tools', 'lain-mcp', 'server.js')],
+            env: { LAIN_MCP_URL: mcp.url, LAIN_MCP_TOKEN: mcp.token },
+          },
+        },
+      };
+      args.push('--mcp-config', JSON.stringify(cfg), '--strict-mcp-config', '--tools', '', '--allowedTools', 'mcp__lain__*');
+      // ONE SET OF RULES: LAIN's prompt REPLACES Claude Code's, and none of its settings, hooks or CLAUDE.md files load.
+      args.push('--setting-sources', '');
+      if (system) args.push('--system-prompt', system);
+    }
+    else if (system) args.push('--append-system-prompt', require('../discipline/constitution').wrap('claude-code', system));
   }
   const run = cliexec.start(bin, args, { cwd, env, stdin: prompt, signal, purpose: `runtime:${ID}`, label: `Claude Code · ${mode}` });
   // THE RUN IS THIS ACCOUNT'S WORK — connecting or switching another account asks accountwork before it touches anything.
@@ -186,10 +205,10 @@ async function* chat(pc, messages, opts = {}) {
   yield* runStream(app, { prompt, system, model: alias, effort: pc.reasoningEffort || null, mode: 'chat', cwd: opts.cwd || process.cwd(), signal: opts.signal, instanceId, onMeta: (m) => remember(app, alias, m, instanceId) });
 }
 
-/** The Coding Agent path: a task → Claude Code works in the project with its own tools. */
-async function* agent(app, { prompt, system = null, model = null, effort = null, cwd, signal, instanceId = null }) {
+/** The Coding Agent path: a task → Claude Code works in the project with LAIN's tools (lainmcp.js). */
+async function* agent(app, { prompt, system = null, model = null, effort = null, cwd, signal, instanceId = null, mcp = null }) {
   const alias = String(model || '').replace(/^claude-code\//, '') || null;
-  yield* runStream(app, { prompt, system, model: alias, effort, mode: 'agent', cwd, signal, instanceId, onMeta: (m) => remember(app, alias, m, instanceId) });
+  yield* runStream(app, { prompt, system, model: alias, effort, mode: 'agent', cwd, signal, instanceId, mcp, onMeta: (m) => remember(app, alias, m, instanceId) });
 }
 
 /** What a run revealed — windows, the model an alias resolved to, the outcome — kept with the telemetry. */

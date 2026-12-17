@@ -10,6 +10,7 @@ const ROUTES = {
   'POST /api/server/status': async (app) => ok({ server: serve.status(app), aliases: serve.aliases(app).length }),
   'POST /api/server/start': async (app) => { const r = await serve.start(app); return r.ok ? ok({ server: serve.status(app) }) : bad(r.why, 409); },
   'POST /api/server/stop': async (app) => { await serve.stop(); return ok({ server: serve.status(app) }); },
+  'POST /api/server/connect-opencode': async (app, body = {}) => { const r = serve.connectOpencode(app, { configPath: body.configPath || null }); return r.ok ? ok({ result: r }) : bad(r.why); },
   'POST /api/server/configure': async (app, body = {}) => { const r = serve.configure(app, body); return r.ok ? ok({ server: serve.status(app) }) : bad(r.why); },
   'POST /api/server/token': async (app, body = {}) => (body.reveal === true ? ok({ token: serve.token({ create: true }) }) : ok({ token: null, info: serve.tokenInfo() })),
   'POST /api/server/regenerate': async () => ok({ token: serve.regenerate() }),

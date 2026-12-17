@@ -8,7 +8,7 @@ const http = require('http');
 const CLIENT_ID = '1071006060591-tmhssin2h21lcre235vtolojh4g403ep.apps.googleusercontent.com';
 const CLIENT_SECRET = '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';   // public installed-app constant (RFC 8252 §8.5)
 const SCOPES = ['cloud-platform', 'userinfo.email', 'userinfo.profile', 'cclog', 'experimentsandconfigs'].map((s) => `https://www.googleapis.com/auth/${s}`);
-const UA = 'antigravity/1.20.3 windows/x86_64';
+const UA = 'antigravity/2.41.1 windows/x86_64';
 const META = Object.freeze({ ideType: 9, platform: 5, pluginType: 2 });
 const MAX_OUTPUT = 16384;   // the provider's ceiling (400 above it — recorded by the references)
 const THINKING = Object.freeze({ none: 0, minimal: 128, low: 1024, medium: 4096, high: 8192, xhigh: 12288, max: 16000 });
@@ -224,6 +224,16 @@ function geminiSchema(node) {
 
 function callId(i, name, args) { return `call_${crypto.createHash('sha256').update(`${i} ${name} ${JSON.stringify(args || {})}`).digest('hex').slice(0, 24)}`; }
 function argsOf(a) { if (a && typeof a === 'object') return a; try { const v = JSON.parse(String(a || '{}')); return v && typeof v === 'object' ? v : {}; } catch { return {}; } }
+// GEMINI 3 REQUIRES THE THOUGHT SIGNATURE that came with each functionCall part to be sent back.
+// Keep the real one when we have it; Google's documented sentinel lets a call without one still run.
+const THOUGHT_SKIP = 'skip_thought_signature_validator';
+const thoughtSignatures = new Map();
+function rememberSignature(id, sig) {
+  if (!id || !sig) return;
+  if (thoughtSignatures.size >= 512) thoughtSignatures.delete(thoughtSignatures.keys().next().value);
+  thoughtSignatures.set(String(id), String(sig));
+}
+function needsThoughtSignature(model) { return /gemini-(?:[3-9]|\d{2,})(?:[.\-]|$)/i.test(String(model || '')); }
 function resultOf(text) { try { const v = JSON.parse(String(text)); return v && typeof v === 'object' && !Array.isArray(v) ? v : { result: v }; } catch { return { result: String(text || '') }; } }
 
 /** LAIN's messages → the Cloud Code envelope. Internal shape: tool_calls [{id, name, arguments}], tool {tool_call_id}. */
@@ -236,7 +246,17 @@ function envelope({ project, model, effort = null }, messages, tools) {
     if (m.role === 'assistant') {
       const parts = [];
       if (text) parts.push({ text });
-      for (const tc of m.tool_calls || []) { names.set(String(tc.id), String(tc.name)); parts.push({ functionCall: { name: String(tc.name), args: argsOf(tc.arguments !== undefined ? tc.arguments : tc.input) } }); }
+      for (const tc of m.tool_calls || []) {
+        const id = String(tc.id); const name = String(tc.name);
+        names.set(id, name);
+        const part = { functionCall: { name, args: argsOf(tc.arguments !== undefined ? tc.arguments : tc.input) } };
+        const explicit = tc.thoughtSignature || tc.thought_signature;
+        const cached = id ? thoughtSignatures.get(id) : null;
+        const sig = typeof explicit === 'string' && explicit ? explicit : cached;
+        if (sig) part.thoughtSignature = sig;
+        else if (needsThoughtSignature(model)) part.thoughtSignature = THOUGHT_SKIP;
+        parts.push(part);
+      }
       contents.push({ role: 'model', parts: parts.length ? parts : [{ text: '' }] });
       continue;
     }
@@ -268,8 +288,17 @@ async function* chat({ token, project, model, effort = null }, messages, opts = 
   const native = value.response || value;
   const c = (native.candidates || [])[0] || {};
   const calls = [];
+  let responseSignature = null;
   for (const part of (c.content && c.content.parts) || []) {
-    if (part.functionCall && typeof part.functionCall.name === 'string') { calls.push({ id: callId(calls.length, part.functionCall.name, part.functionCall.args), name: part.functionCall.name, input: part.functionCall.args || {}, malformed: null }); continue; }
+    const partSig = part.thoughtSignature || part.thought_signature || (part.functionCall && (part.functionCall.thoughtSignature || part.functionCall.thought_signature));
+    if (typeof partSig === 'string' && partSig) responseSignature = partSig;
+    if (part.functionCall && typeof part.functionCall.name === 'string') {
+      const id = callId(calls.length, part.functionCall.name, part.functionCall.args);
+      const sig = typeof partSig === 'string' && partSig ? partSig : responseSignature;
+      if (sig) rememberSignature(id, sig);
+      calls.push({ id, name: part.functionCall.name, input: part.functionCall.args || {}, malformed: null, ...(sig ? { thoughtSignature: sig } : {}) });
+      continue;
+    }
     if (typeof part.text === 'string' && part.text) yield part.thought ? { type: 'reasoning', chunk: part.text } : { type: 'text', chunk: part.text };
   }
   if (calls.length) yield { type: 'tool_calls', calls };

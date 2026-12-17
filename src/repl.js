@@ -168,6 +168,12 @@ async function start(app) {
     // arming exit instead read as "Ctrl+C does nothing" for the whole sweep.
     const working = Boolean(app._cmdAbort && !app._cmdAbort.signal.aborted)
       || Boolean(app.abort && !app.abort.signal.aborted);
+    // CTRL+C CLOSES AN OPEN PANEL — rewind, a picker, a question — and still counts as the
+    // first of the two presses: two leave from anywhere, whatever is open.
+    if (!working && app.ui.enabled && app.ui.panel.visible) {
+      app.ui.panel.close(null);
+      app.ui.refresh();
+    }
     const d = onInterrupt({ working, armedAt: app._exitArmedAt }, Date.now());
     if (d.action === 'cancel') {
       // SHOWN BEFORE THE UNWIND, not after it.

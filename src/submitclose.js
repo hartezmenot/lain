@@ -35,8 +35,11 @@ async function after(app, record, text) {
   }
 
   // THE FAMILY'S ACCOUNT POLICY FIRST (Phase 8.3, fabric/fallback.js) Automatic fallback moves to the next eligible account of the same family for the…
+  // A LIMIT REACHED is either stopReason 'rate-limited' (long reset) or 'provider' after retries (short/unstated reset or QUOTA); both belong to the account policy.
+  const failed = record.providerFailure;
+  const limitStop = record.stopReason === 'rate-limited' || (failed && (failed.kind === 'RATE_LIMITED' || failed.kind === 'QUOTA'));
   let fallback = null;
-  if (record.stopReason === 'rate-limited' && record.providerFailure && !app.wantExit) {
+  if (limitStop && failed && !app.wantExit) {
     try { fallback = require('./fabric/fallback').onTurnLimited(app, record); } catch { fallback = null; }
     if (fallback && fallback.action === 'switched') {
       if (app.ui.enabled) app.ui.noteActor('note', fallback.text); else app.render.notice('info', fallback.text);
@@ -80,6 +83,8 @@ async function after(app, record, text) {
 
   // AND IF NOBODY IS LOOKING, SAY SO
   require('./notify').turnEnded(app, record);
+  // A JOB THAT ENDED AFTER THIS TURN'S LAST STEP has no other request to ride on (bgwake.js).
+  require('./bgwake').schedule(app, app.session);
   return record;
 }
 

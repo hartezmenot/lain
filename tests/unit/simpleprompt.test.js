@@ -61,5 +61,21 @@ module.exports = async function () {
     // A plan, or a real todo list, satisfies it — the nudge is not repeated over a checklist.
     assert.strictEqual(says([{ role: 'user' }, turn(2)], { plan: { steps: [{ text: 'one', status: 'active' }] } }), '');
     assert.strictEqual(says([{ role: 'user' }, turn(2)], { todos: [{ content: 'one', status: 'in_progress' }] }), '# Todo\n[>] one');
+
+    // A FINISHED plan from the last task is history, not a checklist for this one.
+    assert.match(says([{ role: 'user' }, turn(2)], {
+      plan: { steps: [{ text: 'old', status: 'done' }] },
+      todos: [{ content: 'old', status: 'completed' }],
+    }), /No checklist yet\. Call todo_write now/, 'a done-only plan does not suppress the nudge');
+  });
+
+  await test('LIVE: a long read-only turn is told to stop re-reading and edit; an edit call silences it', () => {
+    const reads = Array.from({ length: 12 }, () => ({ role: 'assistant', tool_calls: [{ function: { name: 'bash', arguments: '{"command":"sed -n 1,80p src/a.js"}' } }] }));
+    const say = (calls) => sp.live({ messages: [{ role: 'user', content: 'fix it' }, ...calls], plan: { steps: [{ text: 'fix', status: 'active' }] }, todos: [{ content: 'fix', status: 'in_progress' }], _toolDialect: 'glm' });
+    assert.match(say(reads), /12 tool calls this turn and no file edit yet[\s\S]*str_replace/, 'names the GLM edit tool');
+    assert.ok(!/no file edit yet/.test(say(reads.concat([{ role: 'assistant', tool_calls: [{ function: { name: 'str_replace', arguments: '{}' } }] }]))), 'an edit call ends the nudge');
+
+    const note = sp.live({ messages: [{ role: 'user' }, reads[0]], _toolDialect: 'glm' });
+    assert.match(note, /Tool names in this session[\s\S]*`str_replace`[\s\S]*`bash`/, 'the prompt names the tools the model actually has');
   });
 };

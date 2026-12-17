@@ -19,7 +19,9 @@ Usage
                             Offer (or stop offering) LAIN in Windows' "Open with" and the folder menu —
                             per-user; it never becomes the default program for any file type
   lain --serve              Serve LAIN's models to other apps (OpenAI/Anthropic-compatible, 127.0.0.1)
-                            [--port N] [--host H]; clients use your LAIN access token, never a provider key
+                            [--port N] [--host H] [--connect-opencode] [--opencode-config PATH]
+                            --connect-opencode writes the LAIN provider into OpenCode's config
+                            clients use your LAIN access token, never a provider key
   lain --bot                Run the configured messaging gateway in the foreground
   lain --bot-check <name>   Observe telegram, discord or whatsapp configuration
 
@@ -81,6 +83,8 @@ function parseArgs(argv) {
       case '--serve': opts.serve = true; break;
       case '--port': opts.port = argv[++i]; break;
       case '--host': opts.host = argv[++i]; break;
+      case '--connect-opencode': opts.connectOpencode = true; break;
+      case '--opencode-config': opts.opencodeConfig = argv[++i]; break;
       case '--dev': opts.dev = true; break;
       case '--open': opts.open = argv[++i] || ''; opts.desktop = true; break;
       case '--register-open-with': opts.assoc = 'register'; break;
@@ -188,7 +192,7 @@ async function main(argv) {
     return 0;
   }
   // LAIN AS A LOCAL MODEL SERVER (serve.js): LAIN's accounts for other applications, on loopback.
-  if (opts.serve) return require('./serve').cli([...(opts.port ? ['--port', String(opts.port)] : []), ...(opts.host ? ['--host', String(opts.host)] : [])]);
+  if (opts.serve) return require('./serve').cli([...(opts.port ? ['--port', String(opts.port)] : []), ...(opts.host ? ['--host', String(opts.host)] : []), ...(opts.connectOpencode ? ['--connect-opencode'] : []), ...(opts.opencodeConfig ? ['--opencode-config', String(opts.opencodeConfig)] : [])]);
 
   // THE POST-INSTALL VERIFICATION COMMAND
   if (opts.doctor) {

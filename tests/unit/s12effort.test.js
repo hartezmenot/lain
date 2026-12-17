@@ -138,12 +138,15 @@ module.exports = async function () {
       const len = (e) => tb.bound('read_file', {}, huge, { cfg: { lainEffort: e } }).length;
       assert.ok(len('low') < len('medium') && len('medium') < len('high') && len('high') < len('xhigh') && len('xhigh') < len('max'), `${len('low')} < ${len('medium')} < ${len('high')} < ${len('xhigh')} < ${len('max')}`);
       const line = (e) => require('../../src/simpleprompt').effortLine(e);
-      assert.match(line('low'), /Effort: low\..*reproduce or trap/, 'Low: the standard trap-first route (the parity default, old Medium)');
-      assert.match(line('medium'), /Effort: medium\..*sibling code/, 'Medium: fitting sibling depth (old High)');
-      assert.match(line('high'), /Effort: high\..*root-cause/, 'High: root-cause depth where systemic (old XHigh)');
-      assert.match(line('xhigh'), /Effort: xhigh\..*prevention where it fits/, 'XHigh: prevention where it fits (old Max)');
-      assert.match(line('max'), /Effort: max\..*deepest route.*adversarially/, 'Max: the new deepest, most aggressive rung');
+      assert.match(line('low'), /Effort: low\..*reproduce or trap/, 'Low: solid baseline route');
+      assert.match(line('medium'), /Effort: medium\..*sibling code/, 'Medium: root-cause and edge-case depth');
+      assert.match(line('high'), /Effort: high\..*Prevention, guardrails.*never drop a stated requirement/, 'High: prevention, guardrails, and rich capability without dropping requirements');
+      assert.match(line('xhigh'), /Effort: xhigh\..*Hardened architecture and adversarial checks/, 'XHigh: hardened architecture and adversarial checks');
+      assert.match(line('max'), /Effort: max\..*adversarially verified/, 'Max: complete, polished, adversarially verified');
       for (const e of ['low', 'medium', 'high', 'xhigh', 'max']) {
+        assert.match(line(e), /Bugfix:/, `${e}: includes Bugfix guidance`);
+        assert.match(line(e), /Implementation:/, `${e}: includes Implementation guidance`);
+        assert.match(line(e), /Long context:/, `${e}: includes Long context guidance`);
         assert.match(line(e), /run_background/, `${e}: longer checks launch in the background`);
         assert.match(line(e), /collect/, `${e}: collected before claimed`);
       }
@@ -159,18 +162,19 @@ module.exports = async function () {
       assert.strictEqual(noCtx.maxTokens, 4096, 'no discovered window keeps the old default');
     });
 
-    await test('S12a LEAN PILOT: XHigh advertises the lean core loadout only; every other rung advertises all; dispatch unchanged', () => {
+    await test('S12a LEAN ROLLOUT: High and XHigh advertise the lean core loadout; Low/Medium/Max advertise all; dispatch unchanged', () => {
       const app = appWith('http://127.0.0.1:9/v1');
       const reg = require('../../src/tools');
       const names = (e) => reg.schemas(app, { turn: true, session: app.session, lainEffort: e }).map((s) => s.name);
       const full = names('low');
-      const lean = names('xhigh');
-      assert.ok(lean.length < full.length, `xhigh ${lean.length} < full ${full.length}`);
-      for (const n of lean) assert.ok(full.includes(n), `${n} is a subset of the full set`);
-      for (const n of ['read_file', 'grep', 'edit_file', 'write_file', 'shell', 'todo_write', 'call_tool']) assert.ok(lean.includes(n), `${n} kept at XHigh`);
-      for (const n of ['Agent', 'web_fetch', 'memory']) assert.ok(!lean.includes(n), `${n} hidden at XHigh pilot`);
+      for (const e of ['high', 'xhigh']) {
+        const lean = names(e);
+        assert.ok(lean.length < full.length, `${e} ${lean.length} < full ${full.length}`);
+        for (const n of lean) assert.ok(full.includes(n), `${n} is a subset of the full set`);
+        for (const n of ['read_file', 'grep', 'edit_file', 'write_file', 'shell', 'todo_write', 'call_tool']) assert.ok(lean.includes(n), `${n} kept at ${e}`);
+        for (const n of ['Agent', 'web_fetch', 'memory']) assert.ok(!lean.includes(n), `${n} hidden at ${e}`);
+      }
       assert.deepStrictEqual(names('medium'), full);
-      assert.deepStrictEqual(names('high'), full);
       assert.deepStrictEqual(names('max'), full);
       assert.ok(reg.has('Agent', app), 'hidden tools remain dispatchable — advertisement only');
     });
@@ -206,8 +210,10 @@ module.exports = async function () {
           assert.ok(!('reasoning_effort' in s.body) && !('enable_thinking' in s.body) && !('thinking' in s.body), 'nothing undeclared on the wire');
         }
         const toolsOf = (e) => seen.find((s) => s.prof === 'NORMAL' && s.e === e).tools;
-        assert.ok(JSON.parse(toolsOf('xhigh')).length < JSON.parse(toolsOf('low')).length, 'Phase 1 pilot: XHigh advertises the lean core loadout');
+        assert.ok(JSON.parse(toolsOf('xhigh')).length < JSON.parse(toolsOf('low')).length, 'Phase 1 rollout: XHigh advertises the lean core loadout');
+        assert.ok(JSON.parse(toolsOf('high')).length < JSON.parse(toolsOf('low')).length, 'Phase 1 rollout: High advertises the lean core loadout (rolled down after XHigh improved)');
         assert.ok(toolsOf('xhigh').length < toolsOf('low').length, `XHigh lean wire ${toolsOf('xhigh').length}B < full ${toolsOf('low').length}B`);
+        assert.ok(toolsOf('high').length < toolsOf('low').length, `High lean wire ${toolsOf('high').length}B < full ${toolsOf('low').length}B`);
         const tailOf = (e) => seen.find((s) => s.prof === 'NORMAL' && s.e === e).tail;
         assert.match(tailOf('low'), /Effort: low\. Standard route: restate what .+done.+ means from the assignment/);
         assert.match(tailOf('medium'), /Effort: medium\. Standard route plus fitting depth/);
