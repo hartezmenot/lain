@@ -195,24 +195,66 @@ function live(session, app = null) {
 }
 
 /**
- * LAIN EFFORT'S CONTRACT (S12a, revised): effort is the *approach*, not the deliverable — the same solution by a
- * route whose extra steps are taken only where they fit. LADDER SHIFT: the old compressed Low was removed; Low is
- * now the standard trap→fix→verify route (the default, at parity with a good provider default), Medium adds fitting
- * sibling depth, High root-cause depth, XHigh prevention, and Max is the deepest route of all. ACCURACY FIRST
- * (2026-12): effort buys verification against the assignment, never volume — every rung starts from what "done"
- * means in the assignment (outcome + constraints), verifies each stated requirement, obeys every constraint, and
- * stops when the assignment is verified. Tokens spent without changing correctness against the assignment are waste
- * at every rung. Every rung launches longer checks with run_background while work continues and collects them
- * before claiming they passed. In the live tail — never the cached prefix.
+ * LAIN EFFORT'S CONTRACT (2026-12 rules table): effort is DEPTH, the task kind is the ROUTE. The request is
+ * classified once (taskKind) and only the matching route row is sent — not every kind on every request — so
+ * the tail stays short. Unknown kind: the whole table. NEW LOW (ladder round 1): the low route is the old
+ * Medium for bugfix and long context and the old High for implementation (new behaviour ships with a test);
+ * each rung above adds depth to the same route. Every rung: requirements first, verify each, stop when
+ * "Done when" holds; longer checks run in the background and are collected before claimed. Live tail only.
  */
-const EFFORT_LINE = Object.freeze({
-  low: 'Effort: low. Solid baseline route: list every stated requirement and constraint first, then deliver a clean, verified solution. Bugfix: reproduce or trap it, check sibling code for the same pattern, add a regression check, and verify the blast radius. Implementation: design clean modular structure, handle multi-operator/multi-input and error/edge cases (throw or return Error on invalid input or division by zero), and always create and run a dedicated test file (*.test.js) verifying normal and failure paths at the module boundary (never skip the test file). New project: structure clean modules with config/error handling, runnable tests, and clear README/usage. Long context: full-repo sweep of all occurrences, callers, and invariants with before/after cross-checks. Launch longer checks with run_background and collect them before claiming they passed.',
-  medium: 'Effort: medium. Root-cause and edge-case depth: checklist every requirement and constraint first and re-verify every item at the end. Bugfix: find the habitat/invariant/shared pathway, fix at the source, check sibling code, and add a regression test. Implementation: build extensible modular code with strict input validation, explicit error handling (throw on invalid input or division by zero), and a dedicated test file (*.test.js) covering normal and edge cases. New project: deliver a well-structured multi-module project with CLI/API ergonomics, validation, automated test suite, and docs. Long context: full-repo sweep of all occurrences, callers, data/control flow, and invariants with before/after cross-checks and regression tests. Launch longer checks with run_background and collect them before claiming results.',
-  high: 'Effort: high. Prevention, guardrails, and rich capability (never drop a stated requirement while going deep): checklist every requirement and constraint, and confirm forbidden scopes stayed untouched. Bugfix: remove the habitat, sweep for the same pattern, and add a guardrail (test, lint, type, or documented rule) so this class of bug cannot return. Implementation: add rich capabilities, strict input validation/guardrails (throw on invalid input or division by zero), and a comprehensive test file (*.test.js) for normal, boundary, and failure paths. New project: deliver a production-ready project layout with clean separation of concerns, CLI/UX polish, full test suite, and documentation. Long context: full-repo sweep of all occurrences, callers, and invariants, plus guardrails and cross-module regression verification. Launch longer checks with run_background and collect them before claiming results.',
-  xhigh: 'Effort: xhigh. Hardened architecture and adversarial checks: checklist every requirement and constraint, and try to break each assumption before stopping. Bugfix: trap against criteria, eliminate the root habitat, sweep the repo for sibling bugs, add a permanent guardrail, and verify no regressions. Implementation: deliver hardened, extensible architecture with rich features, defensive error handling (throw on invalid input or division by zero), and a thorough test file (*.test.js) with unit + edge/adversarial tests. New project: deliver a hardened, production-ready project with strict validation, comprehensive test suite, CLI/UX polish, and complete docs. Long context: full-repo sweep and adversarial cross-check of every occurrence, caller, invariant, and constraint with permanent guardrails. Launch longer checks with run_background and collect them before claiming results.',
-  max: 'Effort: max. Complete, polished, adversarially verified route: checklist every requirement and constraint, and try to make each one fail before claiming pass. Bugfix: trap against criteria, remove habitat, sweep the whole repo, add a guardrail, and adversarially verify. Implementation: deliver a complete, polished solution (clean UX/CLI/UI/docs where fitting) with explicit error handling and a comprehensive test file (*.test.js) covering edge-case and adversarial tests. New project: deliver a complete, polished, documented project with full test coverage and adversarial verification of every entry point. Long context: full-repo sweep and adversarial cross-check of every requirement, invariant, caller, and constraint, proving no stale references or regressions remain. Skip any step that cannot improve correctness or deliverable quality, and say so. Launch longer checks with run_background and collect them before claiming results.',
+const ROUTE = Object.freeze({
+  bugfix: 'Route (bugfix): reproduce or trap it -> find the root cause -> fix at the source -> check sibling code for the same pattern. Done when: a regression test fails before the fix and passes after, and siblings are checked.',
+  implement: 'Route (implement): find the existing pattern -> build it in clean modules -> connect the callers -> test. Validate input; throw or return an error on invalid input. Done when: the new behaviour has a dedicated test file (*.test.js) covering normal, boundary and failure paths, and it passes.',
+  refactor: 'Route (refactor): list the current behaviour -> restructure -> update every caller. Done when: the same checks pass with the same behaviour and no old path is left.',
+  strip: 'Route (strip): mark each piece base, extra or shared -> cut the extra -> fix its users -> polish. Done when: the base still works, zero leftovers (imports, config, docs, tests, UI) and no gap in the UI.',
+  project: 'Route (new project): lay out clean modules -> config and error handling -> runnable test suite -> README with usage. Done when: it runs and its tests pass from a clean checkout.',
+  sweep: 'Route (long context): find every occurrence, caller, data/control flow and invariant across the repo -> change -> cross-check before and after. Done when: no stale reference is left and the checks pass.',
 });
-function effortLine(lainEffort) { return EFFORT_LINE[String(lainEffort || '').toLowerCase()] || ''; }
+const ROUTE_SHARED = 'ASK only if saved data would be lost or shared code has no clear owner. STOP when "Done when" is true. Same failure twice: change approach. Launch longer checks with run_background and collect them before claiming they passed.';
+const DEPTH = Object.freeze({
+  low: 'Effort: low. List every stated requirement and constraint first and verify each before stopping. Follow the route once, fully.',
+  medium: 'Effort: medium. Everything in low, plus sweep the whole module you touch for the same pattern and its edge cases, and re-verify every requirement at the end.',
+  high: 'Effort: high. Everything in medium, plus trace every caller and data path across the repo, add a guardrail (test, lint, type or documented rule) so this class of problem cannot return, and confirm forbidden scopes stayed untouched. Never drop a stated requirement while going deep.',
+  xhigh: 'Effort: xhigh. Everything in high, plus a second, adversarial review: try to break each assumption and requirement before stopping.',
+  max: 'Effort: max. Everything in xhigh, plus a complete, polished result (UX/CLI/docs where fitting), adversarially verified at every entry point. Skip any step that cannot improve correctness and say so.',
+});
+// FIRST MATCH WINS: strip before bugfix ("remove the broken panel"), sweep before refactor ("rename it everywhere").
+const KIND_RE = [
+  ['strip', /\b(strip|cut out|rip out|get rid of|remove (the |this |that |all |every )?([\w-]+ ){0,2}(feature|module|support|option|command|code|ui|panel|page|screen|setting)s?|dead code)\b/i],
+  ['project', /\b(new project|from scratch|scaffold|create (a|an) (new )?(app|application|project|cli|library|website|site|game))\b/i],
+  ['sweep', /\b(across the (repo|codebase|project)|everywhere|all (occurrences|callers|usages|uses)|(whole|entire) (repo|codebase))\b/i],
+  ['refactor', /\b(refactor\w*|restructure|reorgani[sz]e|clean ?up|extract|rename|dedup\w*)\b/i],
+  ['bugfix', /\b(bugs?|fix\w*|broken|crash\w*|regress\w*|errors?|fails?|failing|wrong|not working|doesn'?t work|does not|still (moving|running|showing|ticking)|hangs?|stuck|leak\w*)\b/i],
+  ['implement', /\b(implement\w*|add(s|ing)?|build|support|feature|create|new (command|endpoint|option|page|tool|setting))\b/i],
+];
+function userTexts(session) {
+  const messages = (session && Array.isArray(session.messages)) ? session.messages : [];
+  const out = [];
+  for (let i = messages.length - 1; i >= 0 && out.length < 6; i--) {
+    const m = messages[i];
+    if (!m || m.role !== 'user') continue;
+    const t = typeof m.content === 'string' ? m.content
+      : Array.isArray(m.content) ? m.content.map((p) => (p && p.type !== 'tool_result' && typeof p.text === 'string' ? p.text : '')).join(' ') : '';
+    if (t.trim()) out.push(t);
+  }
+  return out;
+}
+/** THE TASK KIND of a request (text), or of a session: its latest user message that names one ("continue" inherits). '' when nothing marks it. */
+function taskKind(textOrSession) {
+  const texts = typeof textOrSession === 'string' ? [textOrSession] : userTexts(textOrSession);
+  for (const t of texts) for (const [kind, re] of KIND_RE) if (re.test(t)) return kind;
+  return '';
+}
+function effortLine(lainEffort, kind = '') {
+  const depth = DEPTH[String(lainEffort || '').toLowerCase()];
+  if (!depth) return '';
+  const route = ROUTE[kind];
+  return route ? [depth, route, ROUTE_SHARED].join('\n')
+    : [depth, 'Follow only the route that matches the task:', ...Object.values(ROUTE), ROUTE_SHARED].join('\n');
+}
+/** THE ROUTE ALONE, for a request with no LAIN effort (a provider's native effort sets the depth): the matching row, or nothing. */
+function routeLine(kind) { return ROUTE[kind] ? [ROUTE[kind], ROUTE_SHARED].join('\n') : ''; }
+const EFFORT_LINE = Object.freeze(Object.fromEntries(Object.keys(DEPTH).map((e) => [e, effortLine(e)])));
 
 /** Cached per session: the stable half changes only when the person changes it (accepting a plan, the view). */
 function of(app, { session = null } = {}) {
@@ -225,4 +267,4 @@ function of(app, { session = null } = {}) {
   return { stable: s._simplePrompt.stable, live: live(s, app) };
 }
 
-module.exports = { of, base, rules, live, stable, effortLine, EFFORT_LINE, callsThisTurn, turnCalls, openPlan, batchSection, parallelSection };
+module.exports = { of, base, rules, live, stable, effortLine, EFFORT_LINE, ROUTE, DEPTH, taskKind, routeLine, callsThisTurn, turnCalls, openPlan, batchSection, parallelSection };
