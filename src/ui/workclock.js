@@ -86,7 +86,11 @@ function reading(c, now = Date.now()) {
 function apply(c, state, now = Date.now()) {
   if (!c) return c;
   switch (state) {
-    case 'working': return resume(c, now);
+    // ONLY A PAUSE IS UNDONE BY WORK. A STOPPED clock is the turn's receipt:
+    // endTurn settles it while `busy` is still true, so a frame drawn then reads
+    // WORKING — reviving it here made the timer run on after "done". Restarting
+    // a stopped clock is beginTurn's call (start / resume), never a frame's.
+    case 'working': return c.state === STATE.PAUSED ? resume(c, now) : c;
     case 'paused': return pause(c, now);
     // success / error / idle: see the header. Terminal state is endTurn's.
     default: return c;
