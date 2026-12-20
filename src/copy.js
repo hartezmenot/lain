@@ -63,6 +63,8 @@ function toClipboard(raw) {
     try {
       const r = spawnSync(a.cmd, a.args, {
         input: a.encode ? a.encode(text) : text,
+        // NO PIPE BACK: wl-copy and xclip stay behind to serve the clipboard, and a pipe they still hold froze LAIN for the whole timeout.
+        stdio: ['pipe', 'ignore', 'ignore'],
         windowsHide: true,
         timeout: 5000,
       });
@@ -100,6 +102,7 @@ function fromClipboard() {
         const LF = String.fromCharCode(10);
         let text = String(r.stdout || '').split(CR + LF).join(LF);
         if (text.endsWith(LF)) text = text.slice(0, -1);
+        if (text.includes(String.fromCharCode(0))) return { ok: false, error: 'the clipboard holds a picture, not text' };
         return { ok: true, text: text.slice(0, MAX_CHARS) };
       }
       lastError = `${a.cmd} exited ${r.status}`;

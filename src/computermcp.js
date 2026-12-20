@@ -18,7 +18,6 @@ const MAX_BATCH = 20;
 /** The three verdicts, from the one place that owns them. */
 const { VERDICT } = require('./harness/checks');
 
-const HOME = () => process.env.LAIN_HOME || require('./home').userHome();
 /** WHERE ITS HELPER PROGRAMS ARE BUILT: beside the app (an installed version's own folder, or a checkout's native/build) — never in the person's data folder. */
 const BUILD = () => path.join(__dirname, '..', 'native', 'build', 'computermcp');
 const SOURCE = path.join(__dirname, 'computermcp', 'bridge.cs');

@@ -13,9 +13,6 @@ const HIDDEN = new Set([
 
 /** OPERATIONS THAT RECORD PROJECT INTELLIGENCE. */
 const WRITE_OPS = {
-  concept: new Set(['define', 'forget']),
-  architecture: new Set(['declare', 'verify', 'seed']),
-  wiring: new Set(['connect', 'disconnect']),
   scratch: new Set(['promote']),
 };
 
@@ -89,7 +86,7 @@ function denies(name, input, session, isMutating) {
   if (!why) return null;
   return `DENIED READ_ONLY_TASK: ${why}, and the person declared this task read-only. `
     + 'This refuses the WRITE, not the task: reading, listing, searching, symbols, the project index, '
-    + 'architecture/wiring/concept reads, git inspection and observation all remain available. '
+    + 'git inspection and observation all remain available. '
     + 'Continue the investigation and report what you find; if something genuinely cannot be established without a change, say exactly what.';
 }
 
@@ -103,7 +100,7 @@ function offered(names, session) {
 function statusLine(session) {
   if (!active(session)) return '';
   return 'Capability mask: READ-ONLY (declared by the person). File writers are not offered and every change is refused — '
-    + 'including running tests, installs, formatters, commits and recording architecture/wiring/vocabulary; '
+    + 'including running tests, installs, formatters, commits and recording facts; '
     + 'reading, searching, symbols, the project index, git inspection and observation are available. '
     + 'The task itself is NOT refused — investigate and report. Nothing derived here is recorded to .lain/.';
 }

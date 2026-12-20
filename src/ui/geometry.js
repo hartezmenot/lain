@@ -73,7 +73,7 @@ function panelRows(screen, rows) {
   const wanted = screen.panel.isCompletion || screen.panel.mode === 'compact'
     ? Math.min(12, Math.max(5, n + CHROME))
     : isOutput
-      ? Math.min(Math.max(18, Math.floor(rows * 0.6)), Math.max(5, n + CHROME))
+      ? Math.min(screen.panel.items.some((i) => i.picture) ? rows : Math.max(18, Math.floor(rows * 0.6)), Math.max(5, n + CHROME))
       : Math.min(18, Math.max(6, Math.floor(rows * 0.5)));
   // Never let the panel starve the workspace and input entirely.
   return Math.min(wanted, Math.max(0, rows - 6));

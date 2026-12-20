@@ -12,9 +12,6 @@ const DECLARED = Object.freeze([
 const RETIRED = Object.freeze(new Set([SOURCE.CHATGPT_WEB, SOURCE.GEMINI_WEB]));
 const RETIRED_WHY = 'The ChatGPT and Gemini website sources were retired in LAIN — connect the provider as an account or runtime instead (MODEL › Sources).';
 
-/** No website source is constructed any more (see DECLARED). */
-const PLANS = Object.freeze({});
-
 function store(app) {
   if (!app) return new Map();
   if (!app._modelSources) app._modelSources = new Map();

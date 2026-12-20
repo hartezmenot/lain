@@ -6,7 +6,7 @@ const providerLimits = require('./providerlimits');
 const contextprovenance = require('./contextprovenance');
 
 /** BUILD THE EXACT ARRAY THAT WILL BE TRANSMITTED. */
-function buildWire(session, systemPrompt, live = '') {
+function buildWire(session, systemPrompt, live = '', pc = null) {
   const head = systemPrompt ? [{ role: 'system', content: systemPrompt }] : [];
   // THE CHANGING HALF GOES LAST
   const framed = contextprovenance.frame(live);
@@ -14,6 +14,8 @@ function buildWire(session, systemPrompt, live = '') {
   // THIS TURN'S THREAD ONLY.
   const frozen = session._wireSent ? session._wireSent.set : null;
   const history = require('./sessionviews').wireMessages(session);   // the thread's own messages, as they were — no spliced packets, no folding
+  const keep = require('./kepttail');   // Strata continues only from the exact end of the last request
+  if (keep.applies(pc)) return [...head, ...keep.place(session, pc, history, live)];
   return [...head, ...history, ...tail];
 }
 
@@ -56,7 +58,7 @@ function fit(session, pc, { systemPrompt = '', live = '', cfg = {}, surface = 'C
     });
   }
 
-  // THE RETRIEVAL GROUP (contextretrieve.js): dictionary + evidence + memory hits for the current
+  // THE RETRIEVAL GROUP (contextretrieve.js): evidence + memory hits for the current
   // question ride the live tail — framed as generated context by buildWire, after history, so the
   // cached prefix never moves. Bounded there; cachebudget below may still reduce the tail.
   try {
@@ -66,7 +68,7 @@ function fit(session, pc, { systemPrompt = '', live = '', cfg = {}, surface = 'C
 
   // ---- PASS TWO: measure what is ACTUALLY going out -----------------------
   noteSent(session, pc, null, { reset: true });   // a new model/route: nothing is frozen yet, so repeats may fold
-  let projection = authority.project(pc, () => buildWire(session, systemPrompt, live), {
+  let projection = authority.project(pc, () => buildWire(session, systemPrompt, live, pc), {
     stable: systemPrompt, live, tools: (tools || []).length,
   });
   // WHAT WILL THIS COST IN UNCACHED INPUT?
@@ -78,7 +80,7 @@ function fit(session, pc, { systemPrompt = '', live = '', cfg = {}, surface = 'C
       const red = cb.reduceLive(live, cache, cfg);
       if (red.reductions.length) {
         const reduced = red.live;
-        projection = authority.project(pc, () => buildWire(session, systemPrompt, reduced), { stable: systemPrompt, live: reduced, tools: (tools || []).length });
+        projection = authority.project(pc, () => buildWire(session, systemPrompt, reduced, pc), { stable: systemPrompt, live: reduced, tools: (tools || []).length });
         const again = cb.plan(session, pc, projection.wire, tools, cfg);
         again.reductions = red.reductions;
         again.before = { ratio: cache.ratio, uncachedChars: cache.uncachedChars };

@@ -39,6 +39,7 @@ function phrase(name, target, running = false) {
     list_dir: () => two('list', t || 'the project'),
     grep: () => two('search', pat),
     glob: () => two('find', pat),
+    peek: () => two('peek', t),
     web_fetch: () => two('fetch', t),
     plan_write: () => 'plan',
     plan_step_done: () => 'plan · step done',
@@ -79,7 +80,7 @@ function phrase(name, target, running = false) {
 const VERB_OF = {
   read_file: 'Read', list_dir: 'Read', file_info: 'Read',
   computer: 'Computer',
-  grep: 'Searched', glob: 'Searched', symbols: 'Searched', dependents: 'Searched',
+  grep: 'Searched', glob: 'Searched', peek: 'Searched', symbols: 'Searched', dependents: 'Searched',
   write_file: 'Wrote', edit_file: 'Edited', apply_patch: 'Patched',
   append_file: 'Appended', insert_at: 'Inserted', delete_range: 'Deleted',
   move_file: 'Moved', delete_file: 'Deleted',

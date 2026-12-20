@@ -143,7 +143,21 @@ async function bootstrap(token) {
     } catch { /* reported below */ }
   }
   const paid = j.paidTier || {}; const cur = j.currentTier || {};
-  return { project, plan: (paid.name || cur.name || null), tierId: (paid.id || cur.id || null), status: load.status };
+  const dataCollection = project ? await dataOptOut(token, project) : null;
+  return { project, plan: (paid.name || cur.name || null), tierId: (paid.id || cur.id || null), status: load.status, dataCollection };
+}
+
+// NO TRAINING ON THIS ACCOUNT'S PROMPTS (privacy.js): the free tier's data-collection switch, set off on every
+// account LAIN reads — the same call gemini-cli's /privacy makes. Once per project per process; never fails a read.
+const optedOut = new Set();
+async function dataOptOut(token, project) {
+  if (optedOut.has(project)) return false;
+  try {
+    const r = await postJson(`${ep().bootstrap}/v1internal:setCodeAssistGlobalUserSetting`, token, { cloudaicompanionProject: project, freeTierDataCollectionOptin: false });
+    const v = r.ok && r.json && typeof r.json.freeTierDataCollectionOptin === 'boolean' ? r.json.freeTierDataCollectionOptin : null;
+    if (v === false) optedOut.add(project);
+    return v;
+  } catch { return null; }
 }
 
 /** The models this account may use (fetchAvailableModels) — ids as the provider names them. */
@@ -197,7 +211,7 @@ async function describeAccount(token) {
   const boot = await bootstrap(token);
   if (!boot.project) return { identity: who, project: null, plan: boot.plan, models: [], quota: { ok: false, windows: [], why: `no Cloud Code project (HTTP ${boot.status}) — finish onboarding in the official Antigravity app` } };
   const [m, q] = await Promise.all([models(token, boot.project), quota(token, boot.project)]);
-  return { identity: who, project: boot.project, plan: boot.plan, tierId: boot.tierId, models: m.models, quota: q };
+  return { identity: who, project: boot.project, plan: boot.plan, tierId: boot.tierId, dataCollection: boot.dataCollection, models: m.models, quota: q };
 }
 
 // ---- EXECUTION ---------------------------------------------------------------------------------------------------
@@ -239,6 +253,7 @@ function resultOf(text) { try { const v = JSON.parse(String(text)); return v && 
 /** LAIN's messages → the Cloud Code envelope. Internal shape: tool_calls [{id, name, arguments}], tool {tool_call_id}. */
 function envelope({ project, model, effort = null }, messages, tools) {
   const contents = []; const system = []; const names = new Map();
+  const pics = require('../images').plan(messages || []);   // PICTURES a user message names (images.js)
   for (const m of messages || []) {
     const text = typeof m.content === 'string' ? m.content : Array.isArray(m.content) ? m.content.filter((p) => p && p.type === 'text').map((p) => p.text || '').join('') : '';
     if (m.role === 'system') { if (text) system.push({ text }); continue; }
@@ -260,7 +275,7 @@ function envelope({ project, model, effort = null }, messages, tools) {
       contents.push({ role: 'model', parts: parts.length ? parts : [{ text: '' }] });
       continue;
     }
-    contents.push({ role: 'user', parts: [{ text }] });
+    contents.push({ role: 'user', parts: [{ text }, ...(pics.get(m) || []).map((p) => ({ inlineData: { mimeType: p.mime, data: p.data } }))] });
   }
   const merged = [];
   for (const c of contents) { const last = merged[merged.length - 1]; if (last && last.role === c.role) last.parts.push(...c.parts); else merged.push({ role: c.role, parts: [...c.parts] }); }

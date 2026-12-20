@@ -314,4 +314,4 @@ const tools = {
   },
 };
 
-module.exports = { tools, resolve, rel, truncationRisk, TRUNCATION_FLOOR_BYTES, TRUNCATION_RATIO };
+module.exports = { tools, resolve, rel, missing, truncationRisk, TRUNCATION_FLOOR_BYTES, TRUNCATION_RATIO };

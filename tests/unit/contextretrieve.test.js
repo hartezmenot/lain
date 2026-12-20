@@ -1,49 +1,21 @@
 'use strict';
 
 /**
- * THE RETRIEVAL GROUP (src/contextretrieve.js) — dictionary + addressable evidence + project
+ * THE RETRIEVAL GROUP (src/contextretrieve.js) — addressable evidence + project
  * memory matched to the current question, deduped against recent history, stale evidence
  * excluded. The injection point itself (contextfit live tail) is covered by the fit suites;
  * here the recall() contract is pinned directly.
  */
 
 const assert = require('assert');
-const fs = require('fs');
-const path = require('path');
 const { test, tmpdir } = require('../helpers');
 
 module.exports = async function () {
   const cr = require('../../src/contextretrieve');
-  const dictionary = require('../../src/dictionary');
   const memory = require('../../src/memory');
 
   const root = tmpdir('retrieve-proj-');
-  fs.writeFileSync(path.join(root, 'cart.js'), "'use strict';\nfunction applyDiscount(total, rate) { const r = Math.min(1, Math.max(0, rate)); return total * (1 - r); }\nmodule.exports = { applyDiscount };\n");
-  const dict = dictionary.load(root);
-  const def = dictionary.define(dict, { term: 'discount clamp', purpose: 'Clamps the rate between 0 and 1. SENTINEL-ZEBRA-42.', location: 'cart.js::applyDiscount', invariant: 'never returns a negative total' });
-  assert.ok(def.ok, def.error);
-  assert.ok(dictionary.save(root, dict));
-
   const sess = (messages, extra = {}) => ({ cwd: root, messages, ...extra });
-
-  await test('RETRIEVE: a dictionary term the question touches is injected with its location pointer', () => {
-    const s = sess([{ role: 'user', content: 'Where is the discount clamp defined, and what does it guarantee?' }]);
-    const out = cr.recall(s);
-    assert.match(out, /SENTINEL-ZEBRA-42/, out);
-    assert.match(out, /cart\.js::applyDiscount/, out);
-    assert.match(out, /never returns a negative total/, out);
-  });
-
-  await test('RETRIEVE: a term already in recent history is not injected twice (compaction summary wins)', () => {
-    const entry = dictionary.get(dictionary.load(root), 'discount clamp');
-    const s = sess([
-      { role: 'user', content: 'Where is the discount clamp defined?' },
-      { role: 'assistant', content: dictionary.render(entry) },
-      { role: 'user', content: 'And where is the discount clamp defined?' },
-    ]);
-    const out = cr.recall(s);
-    assert.ok(!out.includes('SENTINEL-ZEBRA-42'), `already in context, must not repeat: ${out}`);
-  });
 
   await test('RETRIEVE: evidence hits inject fresh entries and never stale ones', () => {
     const s = sess([{ role: 'user', content: 'What did the clamp check show?' }], {
@@ -70,7 +42,7 @@ module.exports = async function () {
   await test('RETRIEVE: no match, no session, or a tool-only tail injects nothing', () => {
     assert.strictEqual(cr.recall(sess([{ role: 'user', content: 'What is the weather on Mars today?' }])), '');
     assert.strictEqual(cr.recall({ cwd: root, messages: [] }), '');
-    assert.strictEqual(cr.recall(sess([{ role: 'tool', tool_call_id: 'c1', content: 'discount clamp SENTINEL-ZEBRA-42' }])), '');
+    assert.strictEqual(cr.recall(sess([{ role: 'tool', tool_call_id: 'c1', content: 'the queue migration' }])), '');
     assert.strictEqual(cr.lastUserText(sess([
       { role: 'user', content: 'first question' },
       { role: 'tool', tool_call_id: 'c1', content: 'tool noise' },

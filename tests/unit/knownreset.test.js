@@ -85,6 +85,22 @@ module.exports = async function () {
     assert.strictEqual(errors.resetHintMs('no clock here', now), 0);
   });
 
+  await test('KNOWN RESET: Claude Code\'s "resets 8:40pm (zone)" is a limit with a clock, in that zone', () => {
+    const H = 3600000; const now = Date.parse('2026-12-20T12:24:42Z');   // 8:24pm in Singapore
+    const say = (t) => `Claude Code: You've hit your 5-hour limit · resets ${t}`;
+    assert.strictEqual(errors.resetHintMs(say('8:40pm (Asia/Singapore)'), now), Date.parse('2026-12-20T12:40:00Z') - now);
+    assert.strictEqual(errors.resetHintMs(say('12:20am (Asia/Singapore)'), now), Date.parse('2026-12-20T16:20:00Z') - now);
+    assert.strictEqual(errors.resetHintMs(say('9am (Asia/Singapore)'), now), Date.parse('2026-12-21T01:00:00Z') - now);
+    assert.strictEqual(errors.resetHintMs(say('Dec 26 at 9am (Asia/Singapore)'), now), Date.parse('2026-12-26T01:00:00Z') - now);
+    assert.strictEqual(errors.resetHintMs(say('Jan 1, 9am (America/New_York)'), now), Date.parse('2027-01-01T14:00:00Z') - now);
+    assert.ok(errors.resetHintMs(say('8:20pm (Asia/Singapore)'), now) < 60000, 'a limit that just ended is not tomorrow\'s');
+    assert.ok(errors.resetHintMs(say('9am (Not/AZone)'), now) <= 24 * H);
+    assert.strictEqual(errors.resetHintMs(say('Foo 12 at 9am'), now), 0);
+    const e = new Error(say('8:40pm (Asia/Singapore)')); e.status = 502;
+    assert.strictEqual(errors.classify(e).kind, 'RATE_LIMITED');
+    assert.strictEqual(errors.classify(Object.assign(new Error('You hit your context limit'), { status: 400 })).kind, 'CONTEXT_LIMIT');
+  });
+
   await test('KNOWN RESET UX: the row names the model and the reset, quietly — no durable note that outlives recovery', () => {
     // Real TTY, 2026-09-19: the row quoted the provider body ("429 Too Many Requests — Rate limit exceeded
     // for …  Resets in 4…") and a NOTE "MODEL INTERRUPTED — rate-limited" stayed under every later turn.

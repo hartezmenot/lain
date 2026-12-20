@@ -123,6 +123,9 @@ class InteractionPanel {
 
   /** Open a panel. Returns a promise that settles when the user picks or cancels. */
   open(adapter) {
+    // A PANEL REPLACED IS A PANEL CANCELLED: whoever awaited it is told now. Left unsettled, the await never ends — the
+    // trust question under the session picker parked the REPL loop, and Enter did nothing from then on.
+    if (this._resolve) { const r = this._resolve; this._resolve = null; r(null); }
     this.stack = [adapter];
     this.error = null;
     // An adapter may say where the cursor belongs — a list of 1,151 models is
@@ -432,6 +435,7 @@ function wrapItems(items, inner) {
   for (const item of items || []) {
     const text = String((item && item.label) == null ? '' : item.label).replace(/\s+$/, '');
     if (!text.trim()) { out.push({ ...item, label: '', selectable: false }); continue; }
+    if (item.picture) { out.push(item); continue; }   // never re-spaced
 
     // THE LIMIT IS DECIDED PER ROW, BEFORE THE ROW IS BUILT.
     const words = text.split(/\s+/).filter(Boolean);

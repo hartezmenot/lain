@@ -4,7 +4,7 @@
 
 const OPS = Object.freeze({
   'read-resource': ['read_file', 'list_dir', 'file_info', 'read_symbol'],
-  'search-project': ['grep', 'glob', 'symbols', 'locate', 'dependents', 'understand'],
+  'search-project': ['grep', 'glob', 'symbols', 'locate', 'peek', 'dependents', 'understand'],
   'modify-resource': ['write_file', 'edit_file', 'apply_patch', 'append_file', 'insert_at', 'delete_range', 'move_file', 'delete_file', 'replace_symbol', 'insert_near_symbol', 'remove_symbol', 'rename_symbol'],
   'execute-command': ['run_bash', 'run_powershell', 'run_cmd', 'run_tests', 'run_background', 'python_run', 'process_run'],
   'inspect-history': ['review_changes', 'recall_evidence'],

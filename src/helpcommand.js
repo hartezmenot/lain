@@ -21,6 +21,7 @@ const KEYS = [
   ['Esc Esc', 'rewind the chat to an earlier prompt (empty input)'],
   ['Ctrl+B', 'send the running command to the background, like /bg'],
   ['drag in the prompt', 'select text — Shift+drag keeps the terminal own selection'],
+  ['right click a code block', 'copy the whole block; drag over it to copy part'],
   ['/mouse', 'if Shift+drag does not work in your terminal, turn capture off'],
   ['Ctrl+C', 'copy the selection; with nothing selected, stop the turn'],
   ['Ctrl+X, Ctrl+V', 'cut the selection, paste the clipboard'],

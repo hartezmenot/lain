@@ -38,7 +38,7 @@ function statusLine(app) {
   const s = app.session;
   const ph = phaseInfo(s);
   const w = wb.of(s);
-  if (w.quota && w.quota.state === 'QUOTA_PAUSED') return `Paused · ${w.quota.provider || 'the provider'} limit reached`;
+  if (w.quota && w.quota.state === 'QUOTA_PAUSED') return `Paused · ${w.quota.provider || 'the provider'} limit reached${require('./quotapause').willResume(w.quota) ? ` · continues by itself ${require('./ratelimit').at(w.quota.predictedReset)}` : ''}`;
   // THE EXECUTION HOST (a CLI, or this window's own Core) closed while the task had work left — named for what closed
   // (spec §111: "Paused · CLI closed"); a Core that closed or a host that crashed mid-turn is the execution host.
   const lease = surfaceOf(app);

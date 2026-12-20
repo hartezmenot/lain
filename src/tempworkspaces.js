@@ -65,24 +65,6 @@ function register(ws, { sessionId = null, holder = '', label = '', kind = null }
 
 // ---- facts that move a record ------------------------------------------------
 
-/** The child finished and its changes were harvested (candidates.harvest). */
-function candidateReady(id, cand, { failed = false, why = '' } = {}) {
-  const rec = read(id);
-  if (!rec) return null;
-  const files = (cand && cand.files) || [];
-  rec.candidate = cand ? {
-    ...(rec.candidate && rec.candidate.patch ? { patch: rec.candidate.patch } : {}),
-    id: cand.id, role: cand.role, files: files.map((f) => f.path), verdictOk: Boolean(cand.verdict && cand.verdict.ok),
-    reasons: (cand.verdict && cand.verdict.reasons) || [],
-    hash: sha(JSON.stringify(files.map((f) => [f.status, f.path, f.from || '', f.after == null ? null : sha(String(f.after))]))),
-    stored: cand.stored != null ? Boolean(cand.stored) : Boolean(files.length),
-  } : null;
-  if (failed) return note(rec, STATE.FAILED, why || 'the child did not finish');
-  if (cand && files.length && !(cand.verdict && cand.verdict.ok)) return note(rec, STATE.BLOCKED, `candidate refused: ${(cand.verdict.reasons || []).join('; ')}`);
-  if (!files.length) return note(rec, STATE.NOTHING_PROPOSED, 'no change to integrate');
-  return note(rec, STATE.CANDIDATE_READY, `${files.length} file(s) proposed`);
-}
-
 /** ARCHIVE A PATCH that exists nowhere else (an A/B candidate is not a stored candidates.js record): written before the workspace may become eligible. */
 function archive(id, patchText) {
   const rec = read(id);
@@ -96,12 +78,6 @@ function archive(id, patchText) {
 }
 
 function byCandidate(candidateId) { return all().find((r) => r.candidate && r.candidate.id === candidateId) || null; }
-
-/** integrate() is starting: written BEFORE any canonical write. */
-function integrating(candidateId) {
-  const rec = byCandidate(candidateId);
-  return rec && ![STATE.DELETED, STATE.DELETING].includes(rec.state) ? note(rec, STATE.INTEGRATING) : rec;
-}
 
 /** integrate() finished: the receipt of what landed and the canonical bytes it left. */
 function integrated(candidateId, { done = [], conflicts = [], failed = [], proposed = [] } = {}) {
@@ -225,7 +201,6 @@ function guard(rec, target) {
   if (!/^lain-/.test(path.basename(t))) return { ok: false, why: `DENIED: ${path.basename(t)} is not a LAIN workspace name` };
   const protectedRoots = [rec.root, path.join(__dirname, '..'), os.homedir(), require('./config').configDir(), path.dirname(rec.root || t)];
   try { protectedRoots.push(require('./harnesslocation').root && require('./harnesslocation').root()); } catch { /* no harness */ }
-  try { for (const w of Object.values(require('./workerruntime').manifest())) if (w.defaultStore) protectedRoots.push(w.defaultStore); } catch { /* no manifest */ }
   // The target may not BE a protected root, CONTAIN one, or sit inside one — except a root that also contains the temp root itself
   for (const p of protectedRoots.filter(Boolean).map(real)) {
     if (t === p || inside(p, t) || (inside(t, p) && !inside(root, p))) return { ok: false, why: `DENIED: ${t} overlaps the protected ${p}` };
@@ -375,9 +350,7 @@ function purge(id, app = null, { reason = 'removed by the person' } = {}) {
   return { ok: true, why: [] };
 }
 
-function receiptOf(id) { try { return JSON.parse(fs.readFileSync(path.join(receiptsDir(), `${id}.json`), 'utf8')); } catch { return null; } }
-
 module.exports = {
-  STATE, RETAINED, tempRoot, register, archive, candidateReady, integrating, integrated, rejected, noteRun,
-  eligibility, attempt, sweep, reconcile, purge, guard, busy, read, all, receiptOf, byCandidate,
+  STATE, RETAINED, tempRoot, register, archive, integrated, rejected, noteRun,
+  eligibility, attempt, sweep, reconcile, purge, guard, busy, read, all, byCandidate,
 };

@@ -54,7 +54,7 @@ function key(o) {
   // WHICH DIFF IS OPEN, and where history ends — both change what is drawn.
   parts.push('d', o.openDiff || '', 'h', o.historyTurns || 0);
   // Which diffs are collapsed, and — only while an edit is arriving — the frame's time.
-  parts.push('x', o.closedDiffs || '', 'a', o.arriving || 0);
+  parts.push('x', o.closedDiffs || '', 'a', o.arriving || 0, 'q', o.openPrompts || 0);
   return parts.join(',');
 }
 
@@ -72,7 +72,7 @@ function copyOf(lines) {
   if (lines.fileAt) {
     Object.defineProperty(out, 'fileAt', { value: lines.fileAt, enumerable: false, writable: true });
   }
-  for (const key of ['diffAt', 'hunkAt']) {
+  for (const key of ['diffAt', 'hunkAt', 'userRowAt', 'codeAt']) {
     if (lines[key]) Object.defineProperty(out, key, { value: lines[key], enumerable: false, writable: true });
   }
   return out;

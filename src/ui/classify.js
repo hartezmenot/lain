@@ -88,8 +88,6 @@ const SEP = '[\\s,.!?…:;-]';
 const REVISION = new RegExp(`^\\s*(?:(?:${REVISION_WORD}|${ACK_WORD})${SEP}*)*`
   + `${REVISION_WORD}(?:${SEP}*(?:${REVISION_WORD}|${ACK_WORD}))*${SEP}*$`, 'i');
 const ACKNOWLEDGEMENT = new RegExp(`^\\s*(?:${ACK_WORD}${SEP}*)+$`, 'i');
-/** Either of the two, which is the test the editing pass asks. */
-const FILLER = new RegExp(`^\\s*(?:(?:${REVISION_WORD}|${ACK_WORD})${SEP}*)+$`, 'i');
 
 /** A WHOLE LINE THAT RESTATES THE REQUEST, anywhere in the message. */
 const RESTATES = new RegExp(
@@ -265,40 +263,6 @@ function sentencesOf(text) {
   return out;
 }
 
-/** How many of the closing schema's own headings this message carries. */
-function schemaHeadings(text) {
-  let n = 0;
-  let fenced = false;
-  for (const line of String(text == null ? '' : text).split('\r\n').join('\n').split('\n')) {
-    if (FENCE.test(line)) { fenced = !fenced; continue; }
-    if (fenced) continue;
-    if (SCHEMA_HEADING.test(line)) { n += 1; continue; }
-    // `How to run: npm start` is a heading AND its content on one line — the
-    // form the prompt asks for by name. ui/markdown.js draws it as a callout.
-    if (/^\s*(?:[-*+]\s+)?(?:\*\*)?\s*how\s+to\s+(?:run|test)\b/i.test(line)) n += 1;
-  }
-  return n;
-}
-
-/** WHICH CLASS IS THIS WHOLE MESSAGE. */
-function classifyVisibleMessage(text, ctx = {}) {
-  const src = String(text == null ? '' : text);
-  const sentences = sentencesOf(src).map((s) => ({ text: s, ...classifySentence(s, ctx) }));
-  const headings = schemaHeadings(src);
-  if (headings >= 2) {
-    return { class: CLASS.SUMMARY, why: `carries ${headings} of the closing schema's own headings`, sentences };
-  }
-  // THE MOST CONSEQUENTIAL SENTENCE WINS, in the order the classes are declared to matter.
-  const rank = [CLASS.ASK_USER, CLASS.BLOCKER, CLASS.ERROR, CLASS.FINDING,
-    CLASS.HYPOTHESIS, CLASS.COMPLETION, CLASS.OTHER,
-    CLASS.OPERATIONAL_INTENT, CLASS.INTERNAL_RECONSIDERATION, CLASS.SELF_NARRATION];
-  for (const k of rank) {
-    const hit = sentences.find((s) => s.class === k);
-    if (hit) return { class: k, why: hit.why, sentences };
-  }
-  return { class: CLASS.OTHER, why: 'nothing was said', sentences };
-}
-
 /** WHAT THE FEED DOES WITH A CLASS — the policy, written once. */
 function renderPolicy(cls) {
   const quiet = cls === CLASS.OPERATIONAL_INTENT
@@ -323,8 +287,6 @@ function explain(text, ctx = {}) {
 
 module.exports = {
   CLASS, DECISION,
-  classifyVisibleMessage, classifySentence, renderPolicy, explain, sentencesOf,
-  schemaHeadings,
-  // The vocabulary, for ui/condense.js — which does the EDITING this classifies.
-  MAX_LINE, CARRIES_RESULT, SENTENCE_SPLIT, FENCE, FILLER, SCHEMA_HEADING, SCHEMA_WORDS,
+  classifySentence, renderPolicy, explain, sentencesOf,
+  MAX_LINE, CARRIES_RESULT, SENTENCE_SPLIT, FENCE, SCHEMA_HEADING, SCHEMA_WORDS,
 };

@@ -3,7 +3,6 @@
 /** THE DESKTOP CONTROL WINDOW — a second window, on top, while LAIN has control. */
 
 const fs = require('fs');
-const os = require('os');
 const path = require('path');
 const { spawn } = require('child_process');
 

@@ -86,6 +86,7 @@ function adapter({ provider, resumeAt, model, alternative = null, exhausted = fa
     mode: MODE.EXPANDED,
     items,
     cursor: items.findIndex((i) => i.value),
+    limitWait: CHOICE.WAIT,   // the answer when the limit resets with nobody here (quotapause.wake)
     footer: '↑↓ choose · Enter confirm · Esc = wait',
   };
 }
@@ -150,7 +151,8 @@ async function handle(app, record, text) {
   }
 
   // WAIT (also what Escape means)
-  app.abort = new AbortController();
+  const wait = new AbortController(); app.abort = wait;
+  let mine = true;
   let ok;
   try {
     ok = await app.ui.waitForReset(resumeAt, {
@@ -158,11 +160,19 @@ async function handle(app, record, text) {
       label: `waiting for ${f.provider || 'the provider'} to reset`,
     });
   } finally {
-    app.abort = null;
+    mine = app.abort === wait;   // a new message may have ended the wait and own the turn now
+    if (mine) app.abort = null;
   }
   // Interrupted mid-wait: the user came back and wants control. Not a failure
   // and not a completion — the prompt simply returns to them.
-  if (!ok) { app.transient('info', 'stopped waiting — the prompt is yours'); return record; }
+  if (!ok) {
+    require('./quotapause').hold(app);
+    // A MESSAGE THAT QUEUED BEHIND THE WAIT is what comes next: no other turn is ending to deliver it.
+    const queued = mine && !app.wantExit ? app.drainSteers() : [];
+    if (queued.length) return await app.submit(queued.join('\n'), { sameTask: true, from: 'steer', typed: true });
+    app.transient('info', 'stopped waiting — the prompt is yours');
+    return record;
+  }
   if (app.ui.enabled) app.ui.noteActor('note', 'the rate limit reset — carrying on');
 
   // THE ONE PLACE LAIN STILL COMPOSES A PROMPT, AND WHY

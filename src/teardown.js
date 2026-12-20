@@ -8,7 +8,7 @@
  *  "LAIN won't quit" bugs present. Order is preserved; only the wait is capped. */
 const STEP_TIMEOUT_MS = 4000;
 
-async function shutdown(viewApp, { why = 'the session ended', closeWindow = true } = {}) {
+async function shutdown(viewApp, { why = 'the session ended', closeWindow = true, jobs = 'stop' } = {}) {
   // IT ALWAYS SHUTS DOWN THE PROCESS, NOT A CONVERSATION
   const app = viewApp && viewApp._sibling ? viewApp._sibling : viewApp;
   const problems = [];
@@ -46,7 +46,8 @@ async function shutdown(viewApp, { why = 'the session ended', closeWindow = true
   await step('background jobs', () => app.jobs.cancelAll(why));
 
   // AND THE SHELL JOBS, WHICH ARE ACTUAL CHILD PROCESSES.
-  await step('shell jobs', () => { if (app._jobs) app._jobs.stopAll(why); });
+  // `jobs: 'keep'` — the person said to leave them running, or LAIN is restarting: those that can, stay (jobkeeper.js).
+  await step('shell jobs', () => { if (!app._jobs) return; if (jobs === 'keep') app._jobs.releaseAll(); app._jobs.stopAll(why); });
 
   // AND EVERY PROJECT TERMINAL.
   await step('project terminals', () => require('./pty').closeAll(app));
@@ -67,7 +68,6 @@ async function shutdown(viewApp, { why = 'the session ended', closeWindow = true
   await step('the harness services', () => require('./harnesslink').shutdown(app));
   await step('the computer bridge', () => { if (app._desktop) app._desktop.bridge.close(why); });
   await step('the control window', () => require('./controlwindow').close(app));
-  await step('the specialist workers', () => require('./workerruntime').settle(app));
 
   // THE NATIVE WINDOW AND ITS CHANNEL.
   if (closeWindow) {

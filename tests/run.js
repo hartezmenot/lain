@@ -113,6 +113,8 @@ if (!process.env.LAIN_V1_CONFIG) {
 require('./harness/isolation').ensure();
 process.on('exit', () => { require('./harness/isolation').cleanup(); });
 if (!process.env.LAIN_TEMP_ROOT) process.env.LAIN_TEMP_ROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'lain-test-ws-'));
+// A turn under test never starts the supervisor to be guided by it; guide.test.js turns this on for itself.
+if (process.env.LAIN_SUPERVISOR_GUIDE == null) process.env.LAIN_SUPERVISOR_GUIDE = 'off';
 if (!process.env.LAIN_HOME) {
   process.env.LAIN_HOME = path.join(process.env.LAIN_CONFIG_DIR, 'supervisor-home');
 } else if (path.resolve(process.env.LAIN_HOME) === path.resolve(REAL_HOME)) {

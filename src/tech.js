@@ -103,22 +103,6 @@ function owns(tech, rel) {
   return tech.ext.some((e) => p.endsWith(e));
 }
 
-/** The extension a NEW file of this technology gets, or '' when unknown. */
-function primaryExt(tech) {
-  return tech && tech.ext && tech.ext.length ? tech.ext[0] : '';
-}
-
-/** Rewrite one path from one technology to another. */
-function retarget(rel, from, to) {
-  const p = String(rel || '').replace(/\\/g, '/');
-  const ext = primaryExt(to);
-  if (!ext) return '';
-  const cur = path.posix.extname(p);
-  if (!cur) return '';
-  // A HEADER HAS NO COUNTERPART in a language without headers, so `scanner.hpp` and `scanner.cpp` would both become `scanner.py` and one would silently…
-  return p.slice(0, -cur.length) + ext;
-}
-
 /** Which technologies are actually present in this tree, with the evidence. */
 function detect(root) {
   const { walk } = require('./tools/search');
@@ -154,4 +138,4 @@ function detect(root) {
   return out.sort((a, b) => (b.files - a.files) || (b.evidence.length - a.evidence.length));
 }
 
-module.exports = { TECH_KIND, ROWS, resolve, vocabulary, owns, primaryExt, retarget, detect, normalise, AGENT_RE };
+module.exports = { TECH_KIND, ROWS, resolve, vocabulary, owns, detect, normalise, AGENT_RE };

@@ -19,7 +19,9 @@
  * lookup tables and vocabulary, and flagging them would bury the one that
  * matters. So a literal is only reported when a JSON file with a MATCHING NAME
  * also exists — `enemies.json` beside an `ENEMIES` literal — which is the shape
- * of a half-done migration and almost nothing else.
+ * of a half-done migration and almost nothing else. A generic name (`manifest`)
+ * can still name two unrelated things, so a pair whose keys have nothing in
+ * common is not reported.
  */
 
 const fs = require('fs');
@@ -82,11 +84,74 @@ function topLevelMembers(text) {
     if (t.type !== 'punct') { if (depth === 1) contents += 1; continue; }
     if (t.value === '{' || t.value === '[') { depth += 1; started = true; continue; }
     if (t.value === '}' || t.value === ']') { depth -= 1; if (started && depth === 0) break; continue; }
+    // Parentheses nest too, or every comma between call arguments is a member.
+    if (started && t.value === '(') { depth += 1; continue; }
+    if (started && t.value === ')') { depth -= 1; continue; }
     if (depth === 1 && t.value === ',') commas += 1;
     else if (depth === 1) contents += 1;
   }
   // n members have n-1 separating commas; an empty literal has no contents.
   return contents === 0 ? 0 : commas + 1;
+}
+
+/**
+ * The top-level keys of the outermost object literal in `text`, or null when
+ * they cannot all be read: an array, a spread, a computed key, an accessor.
+ */
+function literalKeys(text) {
+  let tokens;
+  try { tokens = require('../../src/jsscan').tokenize(text).tokens; } catch { return null; }
+  const open = tokens.findIndex((t) => t.type === 'punct' && (t.value === '{' || t.value === '['));
+  if (open < 0 || tokens[open].value !== '{') return null;
+  const keys = new Set();
+  let depth = 1;
+  let atKey = true;
+  for (let i = open + 1; i < tokens.length; i += 1) {
+    const t = tokens[i];
+    const punct = t.type === 'punct' ? t.value : null;
+    if (depth === 1 && punct === '}') return keys;
+    if (atKey) {
+      const next = tokens[i + 1];
+      if (punct || !next || next.type !== 'punct' || ![':', ',', '(', '}'].includes(next.value)) return null;
+      keys.add(t.type === 'string' ? t.value.slice(1, -1) : String(t.value));
+      atKey = false;
+      continue;
+    }
+    if (punct === '{' || punct === '[' || punct === '(') depth += 1;
+    else if (punct === '}' || punct === ']' || punct === ')') depth -= 1;
+    else if (depth === 1 && punct === ',') atKey = true;
+  }
+  return null;                                          // never closed: not read
+}
+
+/**
+ * Do the keys PROVE a literal and a JSON file hold different data?
+ *
+ * Only when both sides can be read and share no key at all. The JSON is also
+ * looked at one level down, because a migration often wraps the table it moved
+ * (`{ "enemies": { "slime": … } }`). Anything unreadable, or a list of rows
+ * keyed by position rather than by name, is not proof, and the name match
+ * stands. A shared format field (`version`) says nothing about the data.
+ */
+const FORMAT_KEYS = new Set(['version', 'schema', '$schema', 'schemaVersion']);
+
+function holdsDifferentData(keys, jsonText) {
+  const ours = [...(keys || [])].filter((k) => !FORMAT_KEYS.has(k));
+  if (!ours.length) return false;
+  let data;
+  try { data = JSON.parse(jsonText.replace(/^\uFEFF/, '')); } catch { return false; }
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return false;
+  const theirs = new Set(Object.keys(data).filter((k) => !FORMAT_KEYS.has(k)));
+  if (!theirs.size) return false;
+  for (const v of Object.values(data)) {
+    if (Array.isArray(v)) {
+      if (v.some((x) => x && typeof x === 'object')) return false;
+      for (const x of v) theirs.add(String(x));
+    } else if (v && typeof v === 'object') {
+      for (const k of Object.keys(v)) theirs.add(k);
+    }
+  }
+  return !ours.some((k) => theirs.has(k));
 }
 
 /**
@@ -113,7 +178,7 @@ function bigLiterals(model, source) {
     // or a string cannot be counted as a top-level member.
     const entries = topLevelMembers(text);
     if (entries < DATASET_ENTRIES) continue;
-    out.push({ name: s.name, line: s.startLine, entries });
+    out.push({ name: s.name, line: s.startLine, entries, keys: literalKeys(text) });
   }
   return out;
 }
@@ -201,7 +266,7 @@ function discover(root) {
     const literals = bigLiterals(model, src);
     if (!literals.length) continue;
     for (const lit of literals) {
-      const twin = jsons.find((j) => namesMatch(lit.name, j.rel));
+      const twin = jsons.find((j) => namesMatch(lit.name, j.rel) && !holdsDifferentData(lit.keys, read(j.abs)));
       if (!twin) continue;
       const loaders = loadersFor.get(twin.rel) || [];
       findings.push(F2.make({

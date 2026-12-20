@@ -2,8 +2,8 @@
 
 /** NEWLINE-JSON OVER A LOCAL SOCKET — the ONE transport both supervision daemons speak.
  *
- *  The Rust supervisor (supervisor.js: TCP loopback port) and the worker host
- *  (workerhost.js: unix socket / Windows named pipe) used to each hand-roll the
+ *  The Rust supervisor (supervisor.js: TCP loopback port) and a former worker host
+ *  (unix socket / Windows named pipe) used to each hand-roll the
  *  same request/reply framing — connect, write one JSON line, read one JSON line,
  *  timeout, error strings. This module is that framing once. A daemon differs only
  *  in its target and label; discovery, lifecycle and versions stay with each client.

@@ -174,7 +174,6 @@ function client() {
         if (!p) { L.toast('Open a file first — its language decides which server restarts.', true); return; }
         inv('lsp.restart', { path: p }).then(function (r) { if (r && r.ok !== false) L.toast(r.text || 'restarted'); });
       } },
-      { title: 'LAIN: Reconcile Project', sub: 'Architecture vs disk', icon: 'check', kw: 'architecture drift missing damaged reconcile', run: function () { inv('project.reconcile').then(function (r) { showRead('Reconcile project', r); }); } },
     ];
   }
 

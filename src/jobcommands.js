@@ -25,7 +25,7 @@ const elapsedOf = (ms) => require('./ui/workclock').hhmmss(ms);
 function rows(app, C) {
   const all = app.jobs.all();
   const shells = (app._jobs ? app._jobs.all() : []).map((j) => { const s = j.summary(); return `  ${C.dim(`#${s.id}`)} ${s.done ? (s.exitCode === 0 ? C.green('COMPLETED') : C.yellow(s.state)) : C.cyan('RUNNING')}  ${String(j.label || s.command).replace(/\s+/g, ' ').slice(0, 46)}${C.dim(' ·bg')}  ${C.dim(elapsedOf(s.elapsedMs))}`; });
-  const ends = C.dim('  Background jobs end when LAIN exits.');
+  const ends = C.dim('  Quitting LAIN asks whether background shells keep running.');
   if (!all.length && !shells.length) return [C.dim('  Nothing has been started yet.'), ends];
   return [...shells, ...all.map((j) => {
     const id = C.dim(`#${j.id}`);
@@ -244,7 +244,7 @@ define('/steer', {
 function summary(app, C, w) {
   const all = app.jobs.all().filter((j) => !j.primary);
   const shells = app._jobs ? app._jobs.all() : [];
-  const ENDS = '  Background jobs end when LAIN exits.';
+  const ENDS = '  Quitting LAIN asks whether background shells keep running.';
   for (const j of shells) {
     const s = j.summary();
     w(`  ${C.dim(`#${s.id}`)}  ${s.done ? (s.exitCode === 0 ? C.green('COMPLETED') : C.yellow(s.state)) : C.cyan('RUNNING')}  ${String(j.label || s.command).replace(/\s+/g, ' ').slice(0, 50)}  ${C.dim(elapsedOf(s.elapsedMs))}${j.logFile ? C.dim(`  ${j.logFile}`) : ''}`);

@@ -6,9 +6,6 @@ const tech = require('./tech');
 
 // ----------------------------------------------------------------- signals --
 
-/** Verbs that mean "the final state should differ", not "add something". */
-const VERB_RE = /\b(?:migrat\w*|convert(?:ed|ing)?|port(?:ed|ing)?|switch(?:ed|ing)?|transition\w*|translat\w*|re-?writ\w*|replac\w*|turn(?:ed|ing)?|chang\w*|mov\w*|merg\w*|consolidat\w*|unif\w*|split|separat\w*|extract\w*)\b/i;
-
 /** The directional phrase. Without one there is no target and no migration. */
 const TO_RE = /\b(?:in)?to\s+(?:an?\s+|the\s+|use\s+|using\s+)?([A-Za-z][A-Za-z0-9_+#.-]*(?:\s+[A-Za-z][A-Za-z0-9_+#.-]*)?)/i;
 const FROM_RE = /\bfrom\s+(?:an?\s+|the\s+|using\s+)?([A-Za-z][A-Za-z0-9_+#.-]*)/i;
@@ -78,17 +75,6 @@ function inferTech(text, exceptName) {
     return word;
   }
   return '';
-}
-
-/** Does this request ask for a structural migration? */
-function looksLikeMigration(text) {
-  const s = String(text || '').replace(/\s+/g, ' ');
-  if (!s) return false;
-  if (ARROW_RE.test(s)) return true;
-  if (WITH_RE.test(s)) return true;
-  if (!VERB_RE.test(s)) return false;
-  if (MERGE_RE.test(s) || SPLIT_RE.test(s) || EXTRACT_RE.test(s)) return true;
-  return TO_RE.test(s) || FROM_RE.test(s);
 }
 
 /** Read the request into the parts a contract is made of. */
@@ -227,54 +213,7 @@ function questions(draft, { candidates = [], dataResources = [], sourcePresent =
   return out;
 }
 
-/** Which option does this answer mean? */
-function resolveAnswer(question, answer) {
-  const a = String(answer == null ? '' : answer).trim();
-  if (!a) return { index: -1, value: null, free: '' };
-  const opts = question.options || [];
-  const exact = opts.findIndex((o) => o.toLowerCase() === a.toLowerCase());
-  if (exact >= 0) return { index: exact, value: (question.values || [])[exact] || null, free: '' };
-  const n = /^\d+$/.test(a) ? Number(a) - 1 : -1;
-  if (n >= 0 && n < opts.length) return { index: n, value: (question.values || [])[n] || null, free: '' };
-  if (/^[A-Za-z]$/.test(a)) {
-    const i = a.toUpperCase().charCodeAt(0) - 65;
-    if (i >= 0 && i < opts.length) return { index: i, value: (question.values || [])[i] || null, free: '' };
-  }
-  const starts = opts.findIndex((o) => o.toLowerCase().startsWith(a.toLowerCase()) || a.toLowerCase().startsWith(o.toLowerCase().slice(0, 12)));
-  if (starts >= 0) return { index: starts, value: (question.values || [])[starts] || null, free: '' };
-  return { index: -1, value: null, free: a };
-}
-
-/** Fold an answer into the draft. */
-function applyAnswer(draft, question, answer) {
-  const r = resolveAnswer(question, answer);
-  const d = draft;
-  d.answers = d.answers || {};
-  d.answers[question.id] = { question: question.question, answer: String(answer || ''), index: r.index };
-
-  if (r.free) {
-    // Free text is kept verbatim and treated as a scope or a note, never
-    // silently rounded to an option nobody picked.
-    if (question.id === 'scope') { d.paths = [...new Set([...(d.paths || []), ...parse(r.free).paths])]; d.scopeNote = r.free; }
-    else d.note = `${d.note ? `${d.note} ` : ''}${r.free}`;
-    return d;
-  }
-  const v = r.value || {};
-  if (question.id === 'scope') {
-    if (v.kind === 'project') d.projectWide = true;
-    else if (v.kind === 'component') { d.component = v.name; d.paths = [...new Set([...(d.paths || []), ...(v.paths || [])])]; }
-  } else if (question.id === 'old') {
-    d.dispositionHint = v.fate === 'FALLBACK' || v.fate === 'COEXIST' ? 'KEEP' : v.fate;
-    d.coexist = v.fate === 'COEXIST' || v.fate === 'FALLBACK';
-    d.fallback = v.fate === 'FALLBACK';
-  } else if (question.id === 'data') {
-    d.dataHint = v.data === 'ASK' ? '' : v.data;
-    d.dataIndividually = v.data === 'ASK';
-  }
-  return d;
-}
-
 module.exports = {
-  looksLikeMigration, parse, questions, resolveAnswer, applyAnswer, cleanName, AMBIGUOUS,
-  VERB_RE, TO_RE, FROM_RE, WITH_RE, ARROW_RE, MERGE_RE, SPLIT_RE, WHOLE_RE, STOPWORDS,
+  parse, questions, cleanName, AMBIGUOUS,
+  TO_RE, FROM_RE, WITH_RE, ARROW_RE, MERGE_RE, SPLIT_RE, WHOLE_RE, STOPWORDS,
 };

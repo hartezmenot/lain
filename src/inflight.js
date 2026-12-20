@@ -173,6 +173,7 @@ function noteJob(session, job, command) {
   const rec = {
     id: job.id, pid: (job.child && job.child.pid) || null, owner: process.pid,
     command: String(command || job.command || '').slice(0, 200), cwd: job.cwd || session.cwd,
+    label: job.label || null, ...(job.orphan === 'keep' ? { log: job.logFile, status: job.statusFile } : {}),   // where a later LAIN finds it (jobreattach.js)
     turnId: (session.inflight && session.inflight.turnId) || null, startedAt: new Date().toISOString(), state: 'RUNNING',
   };
   list.push(rec);

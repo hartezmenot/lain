@@ -1,145 +1,99 @@
 'use strict';
 
-/**
- * IMAGES IN A TERMINAL — and the lie that was available here.
- *
- * A TUI cannot show a picture. The tempting fix is to render the PNG as ASCII
- * blocks and let the conversation proceed as though somebody had looked at it.
- * That is the false-verification failure the whole evidence model exists to
- * prevent, wearing a different hat: an ASCII approximation of a screenshot is
- * not the screenshot, and a person who "saw" one has not seen the thing being
- * asked about.
- *
- * So OUTPUT states the FACTS — measured from the file's own header — and says
- * NOT SEEN. Every time.
- */
+/** PICTURES: pasted as a file, named in the message, and sent as each provider's own image part — never as bytes in text. */
 
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
-const zlib = require('zlib');
 const { test, tmpdir } = require('../helpers');
 
-const img = require('../../src/ui/images');
-const panes = require('../../src/ui/panes');
-
-const plain = (s) => String(s).replace(/\x1b\[[0-9;]*m/g, '');
-
-/** A real PNG of a known size, written byte by byte so the test owns the truth. */
-function png(dir, name, w, h) {
-  const crcTable = [];
-  for (let n = 0; n < 256; n++) {
-    let c = n;
-    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
-    crcTable[n] = c >>> 0;
-  }
-  const crc32 = (b) => {
-    let crc = 0xffffffff;
-    for (const byte of b) crc = crcTable[(crc ^ byte) & 0xff] ^ (crc >>> 8);
-    return (crc ^ 0xffffffff) >>> 0;
-  };
-  const chunk = (type, data) => {
-    const len = Buffer.alloc(4); len.writeUInt32BE(data.length);
-    const td = Buffer.concat([Buffer.from(type, 'ascii'), data]);
-    const crc = Buffer.alloc(4); crc.writeUInt32BE(crc32(td));
-    return Buffer.concat([len, td, crc]);
-  };
-  const ihdr = Buffer.alloc(13);
-  ihdr.writeUInt32BE(w, 0); ihdr.writeUInt32BE(h, 4);
-  ihdr[8] = 8; ihdr[9] = 2;
-  const raw = Buffer.alloc((w * 3 + 1) * h);
-  const file = path.join(dir, name);
-  fs.writeFileSync(file, Buffer.concat([
-    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
-    chunk('IHDR', ihdr), chunk('IDAT', zlib.deflateSync(raw)), chunk('IEND', Buffer.alloc(0)),
-  ]));
-  return file;
-}
-
 module.exports = async function () {
-  await test('IMAGE: dimensions are MEASURED from the file, not guessed', () => {
-    const dir = tmpdir('img-');
-    const d = img.describe(png(dir, 'shot.png', 320, 180));
-    assert.strictEqual(d.ok, true);
-    assert.strictEqual(d.width, 320);
-    assert.strictEqual(d.height, 180);
-    assert.ok(d.bytes > 0);
+  const images = require('../../src/images');
+  const dir = tmpdir('lain-img-');
+  const png = Buffer.from('89504e470d0a1a0a0000000d4948445200000001000000010806000000', 'hex');
+  const file = path.join(dir, 'shot.png');
+  fs.writeFileSync(file, png);
+  const msg = `what is wrong here? [Image #1: ${file}]`;
+  const b64 = png.toString('base64');
+
+  await test('IMAGES: raw bytes pasted as text become a note; the words around them are kept', () => {
+    const bad = `see this \ufffdPNG\n\u001a\n\u0000\u0000\u0000\nIHDR\u0000\u0002\ufffd IEND\ufffdB\`\ufffd and fix it`;
+    const out = images.clean(bad);
+    assert.ok(!out.includes('\u0000') && !out.includes('IHDR'), out);
+    assert.match(out, /^see this \[a picture was pasted here as raw bytes; it could not be kept — paste it again\] .*and fix it$/);
+    assert.strictEqual(images.clean('plain text'), 'plain text');
   });
 
-  await test('IMAGE: a file it cannot parse says UNKNOWN, not a plausible number', () => {
-    // A believable wrong number is worse than an admitted gap.
-    const dir = tmpdir('img-');
-    const bad = path.join(dir, 'truncated.png');
-    fs.writeFileSync(bad, Buffer.from([137, 80, 78, 71]));      // signature only
-    const d = img.describe(bad);
-    assert.strictEqual(d.ok, true, 'the file exists, which is itself a fact');
-    assert.strictEqual(d.width, null);
-    assert.strictEqual(d.height, null);
+  await test('IMAGES: a paste keeps the file, the box shows [Image #N], and sending names the file', () => {
+    const app = { session: { id: 'sess-img-1' } };
+    const r = images.keep(app, png, 'image/png');
+    assert.ok(r.ok && r.token === '[Image #1]' && fs.existsSync(r.file), JSON.stringify(r));
+    assert.strictEqual(images.expand('look [Image #1] and [Image #9]', app._pastedImages), `look [Image #1: ${r.file}] and [Image #9]`);
+    assert.ok(!images.keep(app, png, 'application/pdf').ok, 'only pictures');
+    assert.ok(!images.keep(app, Buffer.alloc(images.MAX_BYTES + 1), 'image/png').ok, 'size limit');
   });
 
-  await test('IMAGE: a missing file is a plain refusal', () => {
-    const d = img.describe(path.join(tmpdir('img-'), 'nope.png'));
-    assert.strictEqual(d.ok, false);
-    assert.match(d.why, /no such file/);
+  await test('IMAGES: OpenAI chat, Anthropic, Responses and Gemini each get their own image part', () => {
+    const msgs = [{ role: 'system', content: 'sys' }, { role: 'user', content: msg }];
+    const a = require('../../src/provider').toAnthropic(msgs).messages[0];
+    assert.deepStrictEqual(a.content[0], { type: 'image', source: { type: 'base64', media_type: 'image/png', data: b64 } });
+    assert.strictEqual(a.content[1].text, msg);
+    const g = require('../../src/drivers/antigravityapi').envelope({ project: 'p', model: 'gemini-3-flash' }, msgs, []);
+    const parts = JSON.stringify(g);
+    assert.ok(parts.includes(`"inlineData":{"mimeType":"image/png","data":"${b64}"}`), parts.slice(0, 300));
+    const plain = require('../../src/provider').toAnthropic([{ role: 'user', content: 'no picture' }]).messages[0];
+    assert.strictEqual(plain.content, 'no picture', 'a message without a picture is unchanged');
   });
 
-  await test('IMAGE: OUTPUT states NOT SEEN — and never renders the picture', () => {
-    // The assertion this whole file exists for.
-    const dir = tmpdir('img-');
-    const file = png(dir, 'capture.png', 1280, 720);
-    const lines = plain(panes.outputView({
-      outputs: [{ command: 'python vision.py', output: `saved ${file}\nOCR confidence 0.81`, exitCode: 0 }],
-      width: 100,
-    }).join('\n'));
-    assert.match(lines, /NOT SEEN/);
-    assert.match(lines, /1280×720/, 'the real measured size');
-    assert.match(lines, /capture\.png/);
-    assert.match(lines, /a terminal cannot show an image/);
-    // No block-drawing characters: an ASCII rendering would be the lie.
-    assert.ok(!/[▀▄█░▒▓]/.test(lines), 'nothing may approximate the picture');
+  await test('IMAGES: the wire bodies — OpenAI chat image_url and Responses input_image', async () => {
+    const http = require('http');
+    const seen = [];
+    const srv = http.createServer((req, res) => {
+      let b = ''; req.on('data', (c) => { b += c; }); req.on('end', () => {
+        seen.push(JSON.parse(b));
+        res.writeHead(200, { 'content-type': 'text/event-stream' });
+        if (req.url.includes('responses')) res.end('data: {"type":"response.output_text.delta","delta":"ok"}\n\ndata: {"type":"response.completed","response":{"status":"completed","usage":{}}}\n\n');
+        else res.end('data: {"choices":[{"delta":{"content":"ok"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n');
+      });
+    });
+    await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+    const base = `http://127.0.0.1:${srv.address().port}/v1`;
+    try {
+      const msgs = [{ role: 'user', content: msg }];
+      for await (const _ of require('../../src/provider').openaiChat({ baseUrl: base, model: 'm', apiKey: 'k', protocol: 'chat' }, msgs, {})) { /* drain */ }
+      for await (const _ of require('../../src/responsesapi').responsesChat({ baseUrl: base, model: 'm', apiKey: 'k', protocol: 'responses' }, msgs, {})) { /* drain */ }
+    } finally { srv.close(); }
+    const chat = seen[0].messages.find((m) => m.role === 'user');
+    assert.deepStrictEqual(chat.content[1], { type: 'image_url', image_url: { url: `data:image/png;base64,${b64}` } });
+    const resp = seen[1].input.find((m) => m.role === 'user');
+    assert.deepStrictEqual(resp.content[1], { type: 'input_image', image_url: `data:image/png;base64,${b64}` });
   });
 
-  await test('IMAGE: paths are found in output the command did not know was an image', () => {
-    // A shell command, a test that writes a diff image, a script that saves a
-    // plot — none of them declare that they produced a picture.
-    const dir = tmpdir('img-');
-    const a = png(dir, 'one.png', 10, 10);
-    const b = png(dir, 'two.png', 20, 20);
-    const lines = plain(panes.outputView({
-      outputs: [{ command: 'npm test', output: `wrote ${a}\nand ${b}`, exitCode: 0 }], width: 100,
-    }).join('\n'));
-    assert.match(lines, /one\.png/);
-    assert.match(lines, /two\.png/);
-    assert.match(lines, /10×10/);
+  await test('IMAGES: a resumed session with bytes pasted as text loads clean', () => {
+    const { Session } = require('../../src/session');
+    const s = new Session({ cwd: dir });
+    s.messages.push({ role: 'user', content: 'look \ufffdPNG\u0000\u0000IHDR\u0000 here' });
+    s.save();
+    const back = Session.resume(s.id);
+    assert.ok(!back.messages[0].content.includes('\u0000'), back.messages[0].content);
+    assert.match(back.messages[0].content, /^look \[a picture was pasted/);
   });
 
-  await test('IMAGE: output with no image is completely unchanged', () => {
-    // The notice must mean something; attaching it to everything is how it
-    // stops being read.
-    const lines = plain(panes.outputView({
-      outputs: [{ command: 'npm test', output: '281 passed', exitCode: 0 }], width: 100,
-    }).join('\n'));
-    assert.ok(!/NOT SEEN/.test(lines));
-    assert.match(lines, /281 passed/);
-  });
-
-  await test('IMAGE: only real image extensions count', () => {
-    assert.strictEqual(img.isImage('a.png'), true);
-    assert.strictEqual(img.isImage('a.JPG'), true);
-    assert.strictEqual(img.isImage('a.txt'), false);
-    assert.strictEqual(img.isImage('a.pngx'), false);
-  });
-
-  await test('IMAGE: a capture existing is still not a person having looked', () => {
-    // THE FOUR-CANDIDATE JUDGMENT FLOW WAS REMOVED (2026-09-15) — it opened an
-    // HTML page in the machine's browser, which is the one thing the native
-    // Harness exists to stop doing. What it guarded is kept and is asserted
-    // here: LAIN reports an image as a real file it has NOT seen, and nothing
-    // anywhere upgrades "a screenshot exists" into "somebody looked at it".
-    const dir = tmpdir('img-');
-    const file = png(dir, 'shot.png', 64, 64);
-    const said = img.imageLines(file).join(' | ');
-    assert.match(said, /NOT SEEN/, 'the claim is refused in as many words');
-    assert.ok(img.describe(file).ok, 'while the file itself is really measured');
+  await test('IMAGES: a terminal paste of raw bytes never reaches the box as text', () => {
+    const { EventEmitter } = require('events');
+    const { Input, PASTE_START, PASTE_END } = require('../../src/input');
+    const stdin = new EventEmitter();
+    stdin.isTTY = true;
+    stdin.setRawMode = () => {}; stdin.resume = () => {}; stdin.pause = () => {}; stdin.setEncoding = () => {};
+    const r = new Input({ stdin, stdout: { write() {} } });
+    r.echo = false;
+    r.start();
+    const ev = []; r.on('clipboard', (e) => ev.push(e));
+    assert.strictEqual(r.insertText('\u0089PNG\u0000\u0000', { pasted: true }), false);
+    stdin.emit('data', `${PASTE_START}\u0089PNG\u0000\u0000IHDR${PASTE_END}`);
+    stdin.emit('data', `${PASTE_START}${PASTE_END}`);
+    assert.strictEqual(r.line, '');
+    assert.deepStrictEqual(ev.map((e) => [e.action, Boolean(e.binary)]), [['paste', true], ['paste', true], ['paste', false]]);
+    r.stop && r.stop();
   });
 };

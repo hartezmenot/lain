@@ -38,6 +38,30 @@ tools.locate = {
   },
 };
 
+/** THE MATCHING FUNCTION ONLY (peek.js). In the fixed set for a local model; found with tool_search by the others. */
+tools.peek = {
+  mutates: false,
+  schema: {
+    name: 'peek',
+    description:
+      'Find code and see only the part that matters: the function or block that matches, plus one line for every other place that uses it. '
+      + 'Use it before read_file. `find` is a name ("saveSettings"), a few words ("audio settled"), or a file path for its outline. '
+      + 'If the words are not in the code, the closest ones that are get searched instead.',
+    parameters: {
+      type: 'object',
+      properties: {
+        find: { type: 'string', description: 'a name, a few words, or a file path' },
+        path: { type: 'string', description: 'only this file or folder' },
+      },
+      required: ['find'],
+    },
+  },
+  async run(input, ctx) {
+    const r = require('../peek').peek(path.resolve(ctx.cwd || process.cwd()), input.find, { path: input.path || null, include: input.include || null });
+    return { output: r.text, isError: !r.ok, meta: r.meta };
+  },
+};
+
 /** WHAT IS THIS PROJECT? */
 tools.understand = {
   mutates: false,
@@ -77,21 +101,8 @@ tools.understand = {
     // WHAT THE PROJECT ITSELF HAS RECORDED
     const lain = [];
     try {
-      const lainstore = require('../lainstore');
-      const architecture = require('../architecture');
-      const dictionary = require('../dictionary');
-      const wiring = require('../wiring');
-      const scratch = require('../scratch');
-      if (lainstore.has(root, 'architecture') || lainstore.has(root, 'concepts')) {
-        const t = architecture.tally(architecture.load(root));
-        const terms = Object.keys(dictionary.load(root).terms).length;
-        const edges = wiring.load(root).edges.length;
-        const facts = scratch.facts(root).length;
-        lain.push(`${NL}Project records (.lain): ${t.nodes} architecture node(s)`
-          + `${t.missing || t.damaged || t.drifted ? `, ${t.missing + t.damaged + t.drifted} MISSING/DAMAGED/DRIFTED — architecture show lists them` : ''}`
-          + `, ${terms} concept(s), ${edges} wiring edge(s), ${facts} verified fact(s).`
-          + (facts ? ' The facts are load-bearing: do not re-derive what they state.' : ''));
-      }
+      const facts = require('../scratch').facts(root).length;
+      if (facts) lain.push(`${NL}Project records (.lain): ${facts} verified fact(s). They are load-bearing: do not re-derive what they state.`);
     } catch { /* orientation never fails for want of the durable layer */ }
     // FRESHNESS, derived from the disk now — what is written in .lain/ against
     // what the files say. See freshness.js.

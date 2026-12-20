@@ -146,26 +146,6 @@ function runtimeRows(app, cur, reports) {
   return rows;
 }
 
-async function chatRows(app, cur) {
-  const roles = require('../modelroles');
-  const out = [];
-  let src = [];
-  try { src = await require('./accounts').sources(app); } catch { src = []; }
-  for (const s of src) {
-    if (s.kind !== 'WEB') continue;
-    const isGpt = s.id === roles.CHATGPT_CHAT.source;
-    out.push({
-      key: `chat:${s.id}`, kind: 'chat', source: s.id, modelId: isGpt ? roles.CHATGPT_CHAT.alias : null,
-      label: isGpt ? roles.CHATGPT_CHAT.label : s.label, provider: isGpt ? 'openai' : 'google', icon: isGpt ? 'openai' : 'google',
-      via: isGpt ? roles.CHATGPT_CHAT.origin : 'gemini.google.com', account: isGpt ? `LAIN alias: ${roles.CHATGPT_CHAT.alias}` : 'website session',
-      roles: ['CHAT'], capabilityLabel: 'CHAT ONLY', usage: { kind: 'text', text: 'observed by LAIN · no billed figures' },
-      status: { word: /^(CONNECTED|READY|SIGNED_IN|AVAILABLE)$/i.test(String(s.state || '')) ? 'Connected' : 'Disconnected', cls: /^(CONNECTED|READY|SIGNED_IN|AVAILABLE)$/i.test(String(s.state || '')) ? 'ok' : '' },
-      current: { chat: cur.chat.source === s.id }, detail: { state: s.state, why: s.why, siteModel: s.model || null },
-    });
-  }
-  return out;
-}
-
 function cloudRows(app, cur) {
   const out = [];
   for (const g of require('./accounts').providers(app)) {

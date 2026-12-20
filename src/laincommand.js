@@ -6,23 +6,23 @@ function register({ define, C }) {
   // `/lain`, and `/noema` — its name in the Noema era — as the same command.
   const spec = {
     surface: true,
-    args: '',
-    desc: 'What .lain remembers: architecture, wiring, vocabulary, facts, unfinished turns',
-    run(app) {
+    args: '[usage]',
+    desc: 'What .lain remembers: verified facts, unfinished turns, and which features get used',
+    run(app, { args = [] } = {}) {
+      const ledger = require('./featureledger');
+      const full = args[0] === 'usage';
+      const usage = () => app.render.write(C.dim(`\n${indent(ledger.say(ledger.report(app), { full }).join(full ? '\n\n' : '\n'), '  ')}\n`));
+      if (full) { usage(); return; }
       const root = app.session ? app.session.cwd : process.cwd();
       const folder = `${require('./projectmeta').name(root)}/`;
       const lainstore = require('./lainstore');
-      const dictionary = require('./dictionary');
-      const architecture = require('./architecture');
-      const reconcile = require('./reconcile');
-      const wiring = require('./wiring');
       const scratch = require('./scratch');
 
       const survey = lainstore.survey(root);
       if (!survey.exists) {
         app.render.write(C.dim(`\n  No ${folder} in this project yet — nothing has been recorded.\n`
-          + '  The concept, architecture, wiring and scratch tools write here as the model '
-          + 'establishes things worth keeping.\n'));
+          + '  Facts the model proves and unfinished turns are kept here.\n'));
+        usage();
         return;
       }
 
@@ -32,20 +32,6 @@ function register({ define, C }) {
         .map(([name, s]) => `${name} (${Math.max(1, Math.round(s.bytes / 1024))}k, `
           + `${new Date(s.updatedAt).toISOString().slice(0, 10)})`);
       app.render.write(C.green(`\n  ${folder} — ${slots.length ? slots.join(' · ') : 'empty slots'}`));
-
-      // THE VOCABULARY, one line each.
-      app.render.write(C.dim('\n  -- vocabulary --'));
-      app.render.write(indent(dictionary.list(dictionary.load(root)), '  '));
-
-      // INTENT vs DISK, reconciled now: alarms first, counts after.
-      app.render.write(C.dim('\n  -- architecture (reconciled against the disk just now) --'));
-      const { model, report } = reconcile.run(root);
-      app.render.write(indent(architecture.render(model), '  '));
-      app.render.write(indent(reconcile.say(model, report), '  '));
-
-      // THE WIRING, grouped by relationship.
-      app.render.write(C.dim('\n  -- wiring --'));
-      app.render.write(indent(wiring.summary(wiring.load(root), { model }), '  '));
 
       // WHAT IS DURABLY TRUE — promoted findings, with their evidence.
       const facts = scratch.facts(root);
@@ -64,6 +50,7 @@ function register({ define, C }) {
       } else {
         app.render.write(C.dim('\n  No unfinished turns.\n'));
       }
+      usage();
     },
   };
   define('/lain', spec);

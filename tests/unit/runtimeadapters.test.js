@@ -102,6 +102,49 @@ module.exports = async function () {
     assert.ok(!argv.includes('--append-system-prompt'));
   });
 
+  await test('CLAUDE CODE: its usage limit is a limit with a reset, not "the provider is not answering"; another failure still is one', async () => {
+    const rd = require('../../src/runtimedispatch'); let agent = null;
+    const kept = app.session.messages.slice();
+    const turn = async (message) => {
+      agent = async function* () { yield { type: 'text', chunk: 'half done' }; throw Object.assign(new Error(message), { status: 502 }); };
+      const evs = []; for await (const ev of rd.run(app, 'go on', {}, {})) evs.push(ev);
+      return { evs, record: evs.find((e) => e.type === 'done').record };
+    };
+    const driver = require('../../src/drivers/claudecode'); const real = driver.agent;
+    try {
+      driver.agent = () => agent();
+      const at = new Date(Date.now() + 2 * 3600000).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Singapore' }).replace(/\s/g, '').toLowerCase();
+      const lim = await turn(`Claude Code: You've hit your 5-hour limit · resets ${at} (Asia/Singapore)`);
+      assert.strictEqual(lim.record.stopReason, 'rate-limited');
+      assert.strictEqual(lim.record.providerFailure.kind, 'RATE_LIMITED');
+      assert.ok(Math.abs(lim.record.providerFailure.resumeAt - Date.now() - 2 * 3600000) < 61000);
+      assert.ok(!lim.evs.some((e) => e.type === 'provider_failure'));
+      assert.strictEqual(app.session.messages[app.session.messages.length - 1].content, 'half done', 'the resumed turn knows what was said');
+      const other = await turn('Claude Code: something broke');
+      assert.deepStrictEqual([other.record.stopReason, other.record.providerFailure.kind], ['provider', 'RUNTIME']);
+    } finally { driver.agent = real; app.session.messages = kept; }
+  });
+
+  await test('CLAUDE CODE: a pasted picture goes as an image block, and bytes once pasted as text never reach an argument', async () => {
+    const pic = path.join(tmpdir('cpic-'), 'shot.png');
+    fs.writeFileSync(pic, Buffer.from('89504e470d0a1a0a', 'hex'));
+    const stdinLog = path.join(tmpdir('cstdin-'), 'stdin.txt');
+    process.env.FAKE_CLAUDE_STDIN = stdinLog;
+    app.session.messages.push({ role: 'user', content: 'earlier \ufffdPNG\u0000\u0000IHDR\u0000 paste' }, { role: 'assistant', content: 'ok' });
+    try {
+      const evs = [];
+      for await (const ev of require('../../src/runtimedispatch').run(app, `what is in this? [Image #1: ${pic}]`, {}, {})) evs.push(ev);
+      assert.strictEqual(evs.find((e) => e.type === 'done').record.stopReason, 'end');
+    } finally { delete process.env.FAKE_CLAUDE_STDIN; }
+    const argv = fs.readFileSync(claudeArgs, 'utf8').trim().split('\n').map((l) => JSON.parse(l)).filter((a) => a[0] === '-p').pop();
+    assert.ok(argv.every((a) => !String(a).includes('\u0000')), 'no NUL in any argument');
+    assert.strictEqual(argv[argv.indexOf('--input-format') + 1], 'stream-json');
+    const sent = JSON.parse(fs.readFileSync(stdinLog, 'utf8').trim());
+    assert.strictEqual(sent.message.content[0].type, 'image');
+    assert.strictEqual(sent.message.content[0].source.data, Buffer.from('89504e470d0a1a0a', 'hex').toString('base64'));
+    assert.match(sent.message.content[1].text, /what is in this\?/);
+  });
+
   await test('LAIN MCP: the bridge lists LAIN tools and runs one through LAIN’s registry', async () => {
     const wd = tmpdir('lainmcp-');
     fs.writeFileSync(path.join(wd, 'a.txt'), 'hello from file');

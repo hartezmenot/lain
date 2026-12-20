@@ -56,7 +56,7 @@ const driver = Object.freeze({
     const cfg = instance.config || {};
     const home = cfg.home;
     const lainOwned = (cfg.ownership || 'lain') === 'lain';
-    const env = { CLAUDE_CONFIG_DIR: home };
+    const env = { ...require('../privacy').CLAUDE_ENV, CLAUDE_CONFIG_DIR: home };   // its status probes phone home no more than its runs
     const storeKey = `${ID}:home:${norm(home)}`;
     const telemetryId = `${ID}--${instance.id}`;
     const s = { runtime_state: binary ? 'INSTALLED' : 'NOT_INSTALLED', authentication_state: 'UNKNOWN', identity: null, version: null, refreshedAt: null, error: null };

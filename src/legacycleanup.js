@@ -31,8 +31,6 @@ function plan({ registry = true } = {}) {
   };
 }
 
-function safeRead(p) { try { return fs.readFileSync(p, 'utf8'); } catch { return ''; } }
-
 /** CARRY OVER AND REMOVE. */
 function cleanup({ launcherExe = null, cfg = null, save = null, registry = true, openWith = true } = {}) {
   const p = plan({ registry });

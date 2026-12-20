@@ -32,7 +32,7 @@ class CodexRpc extends EventEmitter {
     if (this.ready) return this.ready;
     if (!this.binary) return (this.ready = Promise.reject(new Error('Codex is not installed (no codex on PATH)')));
     const env = { ...process.env, ...this.extraEnv, CODEX_HOME: this.home };
-    this.child = spawn(this.binary.command, [...(this.binary.args || []), 'app-server'], { env, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
+    this.child = spawn(this.binary.command, [...(this.binary.args || []), ...require('../privacy').CODEX_ARGS, 'app-server'], { env, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
     this.pid = this.child.pid;
     this.child.stdout.setEncoding('utf8');
     this.child.stdout.on('data', (d) => this.onData(d));

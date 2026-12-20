@@ -51,6 +51,14 @@ const ROUTES = {
     return ok({ cowork: require('../cowork/runtime').project(app) });
   },
 
+  /** A PICTURE PASTED IN THE COMPOSER — the same file and `[Image #N]` as the terminal's paste (images.js). */
+  'POST /api/image/paste': async (app, body = {}) => {
+    const data = String(body.data || '');
+    if (!/^[A-Za-z0-9+/]*={0,2}$/.test(data)) return bad('the picture is not base64');
+    const r = require('../images').keep(app, Buffer.from(data, 'base64'), String(body.mime || ''));
+    return r.ok ? ok({ n: r.n, token: r.token }) : bad(r.why);
+  },
+
   'POST /api/cowork/attachment': async (app, body = {}) => {
     const result = require('../cowork/attachments').stage(app, body);
     return result.ok ? ok(result) : bad(result.why, result.class === 'PERMISSION_REQUIRED' ? 403 : 400);

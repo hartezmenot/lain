@@ -27,7 +27,7 @@ module.exports = async function () {
     assert.strictEqual(app.session._bgResults[0].label, 'print three lines');
   });
 
-  await test('NO SUPERVISED JOBS: nothing offers to outlive LAIN, and /jobs says jobs end when it exits', async () => {
+  await test('NO SUPERVISED JOBS: the model is not offered a job that outlives LAIN, and /jobs says the person is asked on quitting', async () => {
     const schema = require('../../src/tools/jobs').tools.run_background.schema;
     assert.ok(!('survive_restart' in schema.parameters.properties) && !('for_seconds' in schema.parameters.properties));
     assert.doesNotMatch(fs.readFileSync(require.resolve('../../src/tools/jobs'), 'utf8'), /require\('\.\.\/supervisor'\)/);
@@ -35,6 +35,6 @@ module.exports = async function () {
     let printed = '';
     const app = new App({ out: { write(s) { printed += s; }, on() {}, columns: 100, rows: 30, isTTY: false }, interactive: false, cwd: tmpdir('s7b-') });
     await require('../../src/commands').run(app, '/jobs');
-    assert.match(printed, /Background jobs end when LAIN exits\./);
+    assert.match(printed, /Quitting LAIN asks whether background shells keep running\./);
   });
 };

@@ -179,8 +179,6 @@ function assign(app, text, { mode = null } = {}) {
     const l = session.dispatchLedger = Array.isArray(session.dispatchLedger) ? session.dispatchLedger : [];
     l.push(d);
     if (l.length > LEDGER_MAX) l.splice(0, l.length - LEDGER_MAX);
-    // THE ROLES THIS ASSIGNMENT NAMES may prepare context IN THE BACKGROUND (layacontext.js): enqueued, never awaited — optional worker delay never becomes…
-    try { require('./layacontext').enqueue(app, session, { type: 'input', text }); } catch { /* background only */ }
   }
   return d;
 }
@@ -190,11 +188,6 @@ function owners(cls, migration, geometry, referent = null) {
   switch (cls) {
     case 'MIGRATION': return ['deterministic', 'migration_planner', 'flagship'];
     case 'UI_GEOMETRY': return ['deterministic', 'flagship'];
-    case 'UI_EVIDENCE': return ['deterministic', 'laya:ui_evidence_narrower', 'flagship'];
-    // AN EXPLICIT SELECTION IS CORE'S (AST / GUG); Laya correlates only across surfaces or when the words are ambiguous.
-    case 'SELECTION': return referent && referent.explicit
-      ? ['deterministic', 'laya:cross_surface_correlator', 'flagship']
-      : ['deterministic', 'laya:selection_resolver', 'laya:cross_surface_correlator', 'flagship'];
     default: return ['deterministic', 'flagship'];
   }
 }
@@ -203,12 +196,6 @@ function owners(cls, migration, geometry, referent = null) {
 function allows(session, owner) {
   const d = session && session.dispatch;
   return Boolean(d && d.owners.includes(owner));
-}
-
-/** Are the migration tools part of this input's vocabulary? */
-function offersMigration(session) {
-  const d = session && session.dispatch;
-  return Boolean(d && d.migration && d.migration.offered);
 }
 
 /** A specialist job Core dispatched, on the current assignment. */
@@ -255,4 +242,4 @@ function summary(session) {
   return out;
 }
 
-module.exports = { migrationTransition, kindOf, assign, owners, allows, offersMigration, job, settle, summary, classOf, DEICTIC };
+module.exports = { migrationTransition, kindOf, assign, owners, allows, job, settle, summary, classOf, DEICTIC };

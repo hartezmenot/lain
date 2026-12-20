@@ -18,6 +18,7 @@ function liveLines(screen, width) {
     openDiff: screen.openDiff || null,
     closedDiffs: screen.closedDiffs || null,
     shownDiffs: screen.shownDiffs || null,
+    openPrompts: screen.openPrompts || null,
     // The clock the newest edit's diff arrives against — ui/turnsections.js.
     now: Date.now(),
     historyTurns: Number(s.historyTurns) || 0,

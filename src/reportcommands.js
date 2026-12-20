@@ -137,16 +137,6 @@ function register({ define, C, config }) {
       for (const c of require('./diagnose').checks(app)) {
         app.render.write((c.ok ? C.green('  ✓ ') : C.yellow('  ⚠ ')) + c.text + '\n');
       }
-      // ARCHITECTURE vs DISK, re-measured now — one of the four places reconciliation is allowed to run (session start, here, explicit inspection, handover)…
-      const root = app.session ? app.session.cwd : process.cwd();
-      const lainstore = require('./lainstore');
-      if (lainstore.has(root, 'architecture')) {
-        const reconcile = require('./reconcile');
-        const { model, report } = reconcile.run(root);
-        for (const l of reconcile.say(model, report).split('\n')) {
-          if (l.trim()) app.render.write((/discrepanc|MISSING|DAMAGED|DRIFTED/i.test(l) ? C.yellow('  ⚠ ') : C.dim('  · ')) + l + '\n');
-        }
-      }
     },
   });
 }

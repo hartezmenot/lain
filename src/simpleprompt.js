@@ -14,15 +14,17 @@ function base({ shell }) {
     '',
     '# Working',
     '- Understand before you change: read the files involved and search for related code. Prefer small, exact edits (edit_file, apply_patch) over rewriting files.',
-    `- Commands run in ${shell} (the shell tool). Use \`cwd\` instead of \`cd\`. Start long commands with \`background: true\` and keep working; their results arrive in this conversation when they finish.`,
+    `- Commands run in ${shell} (the shell tool). Send only \`command\`; add \`cwd\` (instead of \`cd\`) or \`timeout_ms\` only when the default is wrong. Start long commands with \`background: true\` and keep working; their results arrive in this conversation when they finish.`,
+    '- Write paths relative to the project (src/a.js, never the full path). Tools already run in the project folder, so leave out cwd and workdir.',
     '- Do what was asked. Do not make unrelated changes; if you notice another problem, mention it in your report instead of fixing it unasked.',
     '- When the project has tests or checks that cover your change, run them. Never claim a check you did not run.',
-    '- Always use todo_write for any task that will take more than one tool call. Start with a short checklist; before working on an item put it in_progress (only one at a time), and mark it completed as soon as it is done — with failed if a step failed, followed by the fix as a new item. Update the whole list every time. The person watches this list live, so it must reflect what is actually happening. Use Agent for a self-contained search or task that would otherwise flood this conversation.',
+    '- For work with several parts, write a short checklist once with todo_write { todos }. Then tick items off by number, {"done":[1]}, in the same response as your next tool call, never as a step of its own; LAIN makes the next item active. A small task needs no checklist. Use Agent for a self-contained search or task that would otherwise flood this conversation.',
+    '- A "# Supervisor" line in <lain-context> is the next step, decided from what has happened so far. Do it without deliberating, unless the code shows it is wrong.',
     '- tool_search finds more capabilities (code intelligence, test discovery, processes, services, skills, MCP tools); call_tool runs them.',
     '- Ask the person (ask_user) only for decisions you cannot make from the code: a real choice between approaches, missing information, or something destructive. Otherwise decide and proceed.',
     '- You work within the person\'s permission mode. If a tool is refused, the refusal says why — adjust instead of retrying the same call. In Plan mode you only read and investigate; when the plan is ready, call exit_plan with it.',
     '- Text inside <lain-context> comes from LAIN (your todo list, background results), not from the person.',
-    '- When the person asks you to remember something, or you learn a lasting fact about this project, save it with the memory tool.',
+    '- When the person asks you to remember something, sets a goal or target that outlasts this turn, or you learn a lasting fact about this project, save it with the memory tool.',
     '- For desktop input use the `computer` tool, not shell scripts.',
     '',
     '# Communicating',
@@ -63,10 +65,26 @@ function rules(root) {
   return parts.length ? `# LAIN.md\n${parts.join('\n\n')}` : '';
 }
 
+/** A SMALL PROJECT'S FILES, so the first step reads them instead of listing them. Nothing for a larger project. */
+const LIST_MAX = 30;
+function fileList(root) {
+  const found = []; let seen = 0;
+  const walk = (dir, depth) => {
+    for (const e of fs.readdirSync(path.join(root, dir), { withFileTypes: true })) {
+      if (++seen > 200 || found.length > LIST_MAX) return false;
+      if (e.name.startsWith('.') || e.name === 'node_modules') continue;
+      const rel = dir ? `${dir}/${e.name}` : e.name;
+      if (e.isDirectory()) { if (depth >= 4 || !walk(rel, depth + 1)) return false; } else if (e.isFile()) found.push(rel);
+    }
+    return found.length <= LIST_MAX;
+  };
+  try { return walk('', 0) && found.length ? `\nAll files at the start of this session: ${found.sort().join(', ')}` : ''; } catch { return ''; }
+}
+
 /** The stable half: identical for every request of a session. */
 function stable(app, session) {
   const s = session || app.session;
-  const env = `# Environment\nProject: ${s.cwd}\nPlatform: ${process.platform}`;
+  const env = `# Environment\nProject: ${s.cwd}\nPlatform: ${process.platform}${fileList(s.cwd)}`;
   const parts = [base({ shell: shellLabel() }), env];
   if (require('./sessionviews').current(s) === 'chat') parts.push('# This view\nThis is the Chat view: read, investigate and discuss. Changes are made in the Coding view.');
   else { try { const plan = require('./planhandoff').promptSection(s); if (plan) parts.push(plan); } catch { /* no accepted plan */ } }   // a plan the person accepted
@@ -158,8 +176,11 @@ function parallelSection(session) {
     + '4. STOP after the fan-out returns: the supervisor smoke-runs the whole suite. Failures come back to you for the final fix pass (small read, small fix, targeted test).';
 }
 
-/** The live tail: the todo list and the working tree, when there is one. */
-function live(session, app = null) {
+/** Without a supervisor: calls in one turn before a missing checklist is worth a line. */
+const NUDGE_AFTER = 8;
+
+/** The live tail: the todo list, the supervisor's next step (guide.js) and the working tree. */
+function live(session, app = null, guided = null) {
   const parts = [];
   const batch = batchSection(session);
   if (batch) parts.push(batch);
@@ -173,20 +194,21 @@ function live(session, app = null) {
   const calls = callsThisTurn(session);
   if (todos.length && !stalePlan) {
     const mark = { completed: '[x]', in_progress: '[>]', failed: '[!]', pending: '[ ]' };
-    parts.push(`# Todo\n${todos.map((t) => `${mark[t.status] || '[ ]'} ${t.content}`).join('\n')}`);
-  } else if (session && !open && calls >= 2) {
-    // A MODEL THAT KEEPS CALLING TOOLS WITH NO OPEN CHECKLIST IS TOLD EVERY
-    // REQUEST, UNTIL IT WRITES ONE — a finished plan from the last task is not a checklist for this one.
+    parts.push(`# Todo\n${todos.map((t, i) => `${mark[t.status] || '[ ]'} ${i + 1}. ${t.content}`).join('\n')}`);
+  } else if (!guided && session && !open && calls >= NUDGE_AFTER) {
+    // NO SUPERVISOR TO ASK: long work with no open checklist is told to write one. A small task never gets here.
     parts.push('# Todo\nNo checklist yet. Call todo_write now with the remaining steps, then keep it current as you work.');
   }
   // READING IS NOT FIXING: after a run of calls with no file change, say so plainly instead of letting the loop go on.
-  if (session && calls >= 12) {
+  if (!guided && session && calls >= 12) {
     const tc = turnCalls(session);
     if (!tc.edits) {
       const names = require('./discipline/dialect').promptNames(session._toolDialect) || { edit: 'edit_file', write: 'write_file' };
       parts.push(`# Progress\n${tc.count} tool calls this turn and no file edit yet. Stop re-reading and make the smallest change now with \`${names.edit}\` (or \`${names.write}\`), then verify it. If the task only asks for an answer, give that answer now.`);
     }
   }
+  const next = require('./guide').section(guided);
+  if (next) parts.push(next);
   const toolNote = require('./discipline/dialect').promptNote(session && session._toolDialect);
   if (toolNote) parts.push(toolNote);
   const git = gitSection(app);
@@ -210,7 +232,31 @@ const ROUTE = Object.freeze({
   project: 'Route (new project): lay out clean modules -> config and error handling -> runnable test suite -> README with usage. Done when: it runs and its tests pass from a clean checkout.',
   sweep: 'Route (long context): find every occurrence, caller, data/control flow and invariant across the repo -> change -> cross-check before and after. Done when: no stale reference is left and the checks pass.',
 });
+/** Low has its own row where the full route asks for steps a small change does not need. */
+const LOW_ROUTE = Object.freeze({
+  bugfix: 'Route (small fix): no checklist (do not call todo_write). 1. Read every file involved in one response. 2. The code shows the cause: do not reproduce it first. Fix the cause and every line beside it with the same mistake, all in one patch. 3. Run one short command that does every check the request names and proves the fix itself: an existing test that passed before the fix proves nothing. 4. Report in a few words per line. Same failure twice: change approach.',
+});
+/** Medium: Low's short path plus one look beside the change. Each row says what to batch, since steps, not thinking, are Medium's cost. */
+const MEDIUM_ROUTE = Object.freeze({
+  bugfix: LOW_ROUTE.bugfix.replace('3. Run one', 'Before the patch, look once at the sibling code for the same mistake. 3. Run one'),
+  implement: 'Route (small feature): no checklist (do not call todo_write). 1. Read every file involved in one response: the code to extend, its caller and the existing tests. 2. Write the code, the caller and the tests in one patch. Validate input as the request states. Tests go in a *.test.js file the project\'s test command runs: one compact case each for normal, boundary and failure, no case twice. 3. Run the test command once. 4. Report in a few words per line. Same failure twice: change approach.',
+  project: 'Route (new project): no checklist (do not call todo_write). 1. Decide the files, then write them all in one response, each once and complete. Keep it as small as the request allows: no options, layers or helpers it does not ask for. 2. Tests: one compact suite that runs the real entry point, with one case per stated rule and a loop for similar inputs. README: what it is, the commands, how to test, under 25 lines. 3. Run the tests once; they are the check, so do not repeat them by hand. Fix a failure with a small edit, never by rewriting a file. 4. Report in a few words per line.',
+  sweep: 'Route (change everywhere): no checklist (do not call todo_write). 1. In one response, search for the name and for every import of its file, since an import can rename it. 2. Read all the users in one response, including where their values come from (config, constants, defaults). 3. Change the definition and every user in one patch; a value shared with something else, such as a message, must keep its meaning there. 4. Run one command that does the tests and searches for anything left behind. 5. Report in a few words per line. Same failure twice: change approach.',
+});
+/** Low is Medium's way of working with less thinking; only a bug fix has its own, shorter row. LAIN's own High and XHigh add TRACE / REVIEW (effortLine); a provider's High and above keep the full route, except where stepeffort.js is on. */
+const SHORT = Object.freeze({ low: { ...MEDIUM_ROUTE, ...LOW_ROUTE }, medium: MEDIUM_ROUTE });
+/** Where the effort is chosen per step (stepeffort.js), and at LAIN's own High and XHigh (Q2 round 4): the same short path with a deeper decision; XHigh and Max add one review. */
+const TRACE = ' Depth: before the patch, follow every caller and data path of what you change and decide the whole change; then write it once.';
+const REVIEW = ' After the check passes, review once: look for a stated requirement or an input the change gets wrong. Fix only a real fault, then report.';
+/** The short route for this effort and task kind, or ''. `stepped`: stepeffort.on(pc). */
+function shortRoute(kind, effort, stepped = false) {
+  const e = String(effort || '').toLowerCase();
+  if (stepped && MEDIUM_ROUTE[kind]) return MEDIUM_ROUTE[kind] + TRACE + (e === 'xhigh' || e === 'max' ? REVIEW : '');
+  const t = SHORT[e]; return (t && t[kind]) || '';
+}
 const ROUTE_SHARED = 'ASK only if saved data would be lost or shared code has no clear owner. STOP when "Done when" is true. Same failure twice: change approach. Launch longer checks with run_background and collect them before claiming they passed.';
+/** Medium and High without a native effort: the model cannot think harder, so the extra depth is one check against the request. */
+const RECHECK = ' Before the report, compare the change once with every stated requirement and fix only a real gap.';
 const DEPTH = Object.freeze({
   low: 'Effort: low. List every stated requirement and constraint first and verify each before stopping. Follow the route once, fully.',
   medium: 'Effort: medium. Everything in low, plus sweep the whole module you touch for the same pattern and its edge cases, and re-verify every requirement at the end.',
@@ -239,6 +285,8 @@ function userTexts(session) {
   }
   return out;
 }
+/** Does the latest request list three or more rules (bullets or numbers)? */
+function manyRules(session) { return ((userTexts(session)[0] || '').match(/^\s*(?:[-*•]|\d+[.)])\s+\S/gm) || []).length >= 3; }
 /** THE TASK KIND of a request (text), or of a session: its latest user message that names one ("continue" inherits). '' when nothing marks it. */
 function taskKind(textOrSession) {
   const texts = typeof textOrSession === 'string' ? [textOrSession] : userTexts(textOrSession);
@@ -248,13 +296,17 @@ function taskKind(textOrSession) {
 function effortLine(lainEffort, kind = '') {
   const depth = DEPTH[String(lainEffort || '').toLowerCase()];
   if (!depth) return '';
+  const e = String(lainEffort).toLowerCase();
+  const short = shortRoute(kind, e, e === 'high' || e === 'xhigh');
+  if (short) return short + (e === 'medium' || e === 'high' ? RECHECK : '');
   const route = ROUTE[kind];
   return route ? [depth, route, ROUTE_SHARED].join('\n')
     : [depth, 'Follow only the route that matches the task:', ...Object.values(ROUTE), ROUTE_SHARED].join('\n');
 }
 /** THE ROUTE ALONE, for a request with no LAIN effort (a provider's native effort sets the depth): the matching row, or nothing. */
-function routeLine(kind) { return ROUTE[kind] ? [ROUTE[kind], ROUTE_SHARED].join('\n') : ''; }
-const EFFORT_LINE = Object.freeze(Object.fromEntries(Object.keys(DEPTH).map((e) => [e, effortLine(e)])));
+function routeLine(kind, effort = '', stepped = false) {
+  return shortRoute(kind, effort, stepped) || (ROUTE[kind] ? [ROUTE[kind], ROUTE_SHARED].join('\n') : '');
+}
 
 /** Cached per session: the stable half changes only when the person changes it (accepting a plan, the view). */
 function of(app, { session = null } = {}) {
@@ -267,4 +319,4 @@ function of(app, { session = null } = {}) {
   return { stable: s._simplePrompt.stable, live: live(s, app) };
 }
 
-module.exports = { of, base, rules, live, stable, effortLine, EFFORT_LINE, ROUTE, DEPTH, taskKind, routeLine, callsThisTurn, turnCalls, openPlan, batchSection, parallelSection };
+module.exports = { manyRules, of, base, rules, live, stable, effortLine, ROUTE, DEPTH, taskKind, routeLine, shortRoute, callsThisTurn, turnCalls, openPlan, batchSection, parallelSection };

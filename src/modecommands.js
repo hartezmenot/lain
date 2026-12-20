@@ -201,13 +201,6 @@ function register({ define, C }) {
       for (const j of all.slice(-12)) app.render.write(C.dim(`  ${j.id} ${j.word.padEnd(9)} ${j.agentType || ''} · ${j.agentLabel || j.request}${j.childSession ? `  · transcript: /resume ${j.childSession}` : ''}\n`));
     },
   });
-  // DIAGNOSTIC ONLY (workers.js): the narrow workers, whether any model is
-  // recruited, and what they measurably saved. Never shown during normal work.
-  define('/workers', {
-    surface: true, args: '[status|auto|off|locate on|off|laya [auto|on|off]]',
-    desc: 'Diagnostics: specialist workers (Laya roles, Jev excluded, Violetto retired) — installed, loaded, per-role mode, invoked',
-    run(app, { args }) { return require('./workerscommand').run(app, args || [], { C }); },
-  });
   define('/workspaces', {
     surface: true, args: '[clean <id>|reconcile]',
     desc: 'Diagnostics: temporary subagent/A-B workspaces — state, what cleanup waits for, retained failures',

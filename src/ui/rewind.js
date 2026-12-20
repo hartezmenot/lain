@@ -42,7 +42,10 @@ function settle(ui, result) {
   ui.refresh();
   let msg = null;
   if (result && result.ok) {
-    if (result.kind === 'restore') msg = 'Rewound to before this prompt · /rewind undo';
+    if (result.kind === 'restore') {
+      const n = (result.files || []).length;
+      msg = `Rewound to before this prompt${n ? ` · ${n} file${n === 1 ? '' : 's'} put back` : ''} · /rewind undo`;
+    }
     else if (result.kind === 'summarize-from') msg = 'Summarized from here · /rewind undo';
     else if (result.kind === 'summarize-up') msg = 'Summarized up to here · /rewind undo';
     else if (result.undone) msg = 'Rewind undone';
@@ -51,14 +54,16 @@ function settle(ui, result) {
 }
 
 function actionsAdapter(ui, prompt) {
+  const n = require('../rewindfiles').filesFrom(ui.app, prompt.index).length;
   const items = [
+    ...(n ? [{ label: `Restore code and conversation — ${n} file${n === 1 ? '' : 's'} LAIN edited since go back too`, value: 'both' }] : []),
     { label: 'Restore conversation — prompt goes back on the input', value: 'restore' },
     { label: 'Summarize from here — compact this prompt and later', value: 'from' },
     { label: 'Summarize up to here — compact all prompts before this one', value: 'up' },
     { label: 'Never mind — keep the conversation', value: 'never' },
   ];
   return {
-    title: `Rewind to prompt ${prompt.index + 1} — code stays unchanged`,
+    title: `Rewind to prompt ${prompt.index + 1}${n ? '' : ' — no file edits to undo'}`,
     kind: KIND.FILE_PICKER,
     mode: MODE.EXPANDED,
     items,
@@ -67,7 +72,8 @@ function actionsAdapter(ui, prompt) {
     onSelect(item) {
       if (!item || item.value === 'never') return { back: true };
       let r;
-      if (item.value === 'restore') r = core.restoreConversation(ui.app, prompt.index);
+      if (item.value === 'both') r = core.restoreConversation(ui.app, prompt.index, { code: true });
+      else if (item.value === 'restore') r = core.restoreConversation(ui.app, prompt.index);
       else if (item.value === 'from') r = core.summarizeFrom(ui.app, prompt.index);
       else r = core.summarizeUpTo(ui.app, prompt.index);
       if (!r || !r.ok) {

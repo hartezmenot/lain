@@ -137,7 +137,7 @@ function read(id, { after = 0, limit = 500 } = {}) {
 
 /** The newest state of a session, from its journal: running?, the last phase, the current tool. */
 function state(id) {
-  const rows = read(id, { limit: 200 });
+  const rows = read(id, { limit: Infinity });   // the whole file is parsed either way, and a long turn begins far more than 200 events back
   let running = false; let phase = null; let tool = null; let turn = null; let endedAt = null; let stopReason = null;
   for (const e of rows) {
     if (e.type === 'turn.begin') { running = true; turn = e.turn; phase = null; tool = null; endedAt = null; stopReason = null; }

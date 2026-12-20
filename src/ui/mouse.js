@@ -21,12 +21,37 @@ function caretAt(screen, x, y = null) {
   return hit.begins + within;
 }
 
-/** The user message drawn on screen row `y`, or null. */
-function recallAt(screen, y) {
+/** The user message drawn on screen row `y` ({ text, expands }), or null. */
+function messageAt(screen, y) {
   const lines = screen.lastFeedLines;
-  if (!lines || !lines.userAt) return null;
+  if (!lines || !lines.userRowAt) return null;
   const at = require('./textselect').lineForRow(screen.rowMap, screen.rowMap.feedScroll || 0, y);
-  return at == null ? null : (lines.userAt[at] || null);
+  return at == null ? null : (lines.userRowAt[at] || null);
+}
+
+/** RIGHT CLICK ON A MESSAGE: on the clipboard, and on the input at the caret — a draft already there is kept. */
+function reuse(ui, text) {
+  const input = ui.app && ui.app.input;
+  if (input && typeof input.insertText === 'function') input.insertText(text, { pasted: require('./pasted').isPaste(text) });
+  else if (input && typeof input.setLine === 'function') input.setLine(text);
+  const ok = copies(text);
+  require('./operation').note(ui, ok ? 'Message copied and put on the input' : 'Message put on the input', { level: 'info' });
+  ui.refresh();
+}
+
+/** Did the copy land? `toClipboard` answers { ok }, and an object is always truthy. */
+function copies(text) {
+  try { const r = require('../copy').toClipboard(text); return r === true || Boolean(r && r.ok); } catch { return false; }
+}
+
+/** RIGHT CLICK ON A CODE BLOCK: the whole block as it was written, on the clipboard and nowhere else. */
+function copyBlock(ui, text) {
+  const ok = copies(text);
+  const n = text.split('\n').length;
+  require('./operation').note(ui, ok
+    ? `Copied the whole block · ${n} line${n === 1 ? '' : 's'}`
+    : 'Could not reach the clipboard — drag to select, or turn /mouse off', { level: ok ? 'info' : 'warn' });
+  ui.refresh();
 }
 
 /** THE FILE A FEED ROW NAMES, or null. */
@@ -135,20 +160,18 @@ function handleMouse(ui, ev) {
       // RELEASE COPIES. One gesture — highlight, let go, it is on the clipboard — because the alternative is a selection that looks copied and is not, and…
       ui._selectingFeed = false;
       const text = screen.selectedText();
-      // A CLICK, NOT A DRAG: nothing was selected, and the press landed on a
-      // message. Put it back on the input line. See `recallAt`.
-      if (!text && ui._recallSaid && ui.app && ui.app.input
-        && typeof ui.app.input.setLine === 'function') {
-        ui.app.input.setLine(ui._recallSaid);
-        ui._recallSaid = null;
+      // A CLICK, NOT A DRAG: nothing was selected, and the press landed on a message. Open it in full, or close it.
+      if (!text && ui._clickedSaid) {
         if (screen.clearSelection) screen.clearSelection();
+        require('./feeduser').toggle(screen, ui._clickedSaid);
+        ui._clickedSaid = null;
         ui.refresh();
         return true;
       }
       // A ROW THAT NAMES A FILE OPENS IT
       if (!text && ui._toggleDiff) {
         require('./difftoggle').toggle(screen, ui._toggleDiff);
-        ui._toggleDiff = null; ui._openFile = null; ui._recallSaid = null;
+        ui._toggleDiff = null; ui._openFile = null; ui._clickedSaid = null;
         if (screen.clearSelection) screen.clearSelection();
         ui.refresh();
         return true;
@@ -157,7 +180,7 @@ function handleMouse(ui, ev) {
       if (!text && ui._openFile) {
         const opened = openFile(ui, ui._openFile);
         ui._openFile = null;
-        ui._recallSaid = null;
+        ui._clickedSaid = null;
         if (opened) {
           if (screen.clearSelection) screen.clearSelection();
           ui.refresh();
@@ -165,10 +188,9 @@ function handleMouse(ui, ev) {
         }
       }
       ui._openFile = null;
-      ui._recallSaid = null;
+      ui._clickedSaid = null;
       if (text) {
-        let ok = false;
-        try { ok = require('../copy').toClipboard(text); } catch { ok = false; }
+        const ok = copies(text);
         const lines = text.split('\n').length;
         // AN OPERATION, NOT A MESSAGE
         require('./operation').note(ui, ok
@@ -201,6 +223,13 @@ function handleMouse(ui, ev) {
 
   // THE SCROLL HINT ON THE HEADER'S RULE — click it to return to the newest output.
   if (m.hintRow && y === m.hintRow && x >= (m.hintCol || 0)) {
+    screen.stickToBottom = true;
+    screen.draw();
+    return true;
+  }
+
+  // "JUMP TO LATEST", on the feed's last row while it is scrolled up.
+  if (m.jumpRow && y === m.jumpRow) {
     screen.stickToBottom = true;
     screen.draw();
     return true;
@@ -253,8 +282,14 @@ function handleMouse(ui, ev) {
     return true;
   }
 
-  // CLICKING WHAT YOU SAID PUTS IT BACK ON THE INPUT LINE
-  ui._recallSaid = recallAt(screen, y);
+  // WHAT YOU SAID: a click opens it in full, a right click puts it back on the input line.
+  const said = messageAt(screen, y);
+  if (said && ev.button === 2) { reuse(ui, said.text); return true; }
+  if (ev.button === 2) {
+    const code = require('./codecopy').textAt(screen, y);
+    if (code) { copyBlock(ui, code); return true; }
+  }
+  ui._clickedSaid = said;
   // ARMED THE SAME WAY, for the same reason: a press that turns into a drag
   // is a selection, not a click, and must not open anything.
   ui._openFile = fileAt(screen, y);

@@ -33,7 +33,7 @@ const MODEL_RE = /\b(?:model|deployment)[^.\n]{0,40}\b(?:not found|does not exis
 const TRANSPORT_RE = /(ECONNREFUSED|ECONNRESET|ECONNABORTED|ENOTFOUND|ETIMEDOUT|EAI_AGAIN|EPIPE|EHOSTUNREACH|ENETUNREACH|socket hang up|fetch failed|network|terminated)/i;
 
 /** A LIMIT THAT STATES WHEN IT ENDS, even when a gateway re-wraps it. */
-const LIMIT_WORDS_RE = /\[429\]|\b429\b|rate[_ -]?limit|usage limit|request limit|too many requests|limit (?:has been |was )?(?:reached|exceeded)/i;
+const LIMIT_WORDS_RE = /\[429\]|\b429\b|rate[_ -]?limit|usage limit|request limit|too many requests|limit (?:has been |was )?(?:reached|exceeded)|hit your (?:[\w-]+ ){0,3}limit/i;
 /** THE REQUEST IS TOO BIG — "context length limit exceeded" is a size, not a rate: waiting cannot clear it, compacting can. */
 const SIZE_RE = /context (?:length|window|limit|size)|too many tokens|maximum context/i;
 /** A GATEWAY SAYING THE MODEL HAS NO CAPACITY RIGHT NOW — a short limit, not an outage. */
@@ -52,6 +52,43 @@ const UNIT_MS = (u) => {
   return 1000;
 };
 const DAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+/** A reset this recently past is a limit that just ended, not tomorrow's. */
+const JUST_PASSED_MS = 3600000;
+const CLOCK_RE = /\bresets?\s+(?:at\s+|on\s+)?(?:([a-z]{3})[a-z]*\.?\s+(\d{1,2})(?:\s*,\s*|\s+)(?:at\s+)?)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b(?:\s*\(([A-Za-z0-9_+\/-]+)\))?/i;
+
+/** The time on the wall in `zone` at `t`, as if it were UTC. */
+function wallClock(t, zone) {
+  const p = {};
+  for (const x of new Intl.DateTimeFormat('en-US', { timeZone: zone, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric' }).formatToParts(t)) p[x.type] = Number(x.value);
+  return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second);
+}
+
+/** "resets 8:40pm (Asia/Singapore)", "resets Dec 26 at 9am" — Claude Code's form — in ms from `now`, or 0. */
+function clockHintMs(s, now) {
+  const m = CLOCK_RE.exec(s);
+  if (!m) return 0;
+  const month = m[1] ? MONTHS.indexOf(m[1].toLowerCase()) : -1;
+  const hour = Number(m[3]); const minute = Number(m[4] || 0);
+  if ((m[1] && month < 0) || hour < 1 || hour > 12 || minute > 59) return 0;
+  let zone = m[6];
+  try { if (zone) wallClock(now, zone); } catch { zone = undefined; }   // a zone this computer does not know: its own
+  const here = new Date(wallClock(now, zone));
+  const at = (year, mon, day) => {
+    const wall = Date.UTC(year, mon, day, (hour % 12) + (/pm/i.test(m[5]) ? 12 : 0), minute);
+    let t = wall;
+    for (let i = 0; i < 2; i++) t = wall - (wallClock(t, zone) - t);
+    return t;
+  };
+  const [y, mo, d] = [here.getUTCFullYear(), here.getUTCMonth(), here.getUTCDate()];
+  let t = m[1] ? at(y, month, Number(m[2])) : at(y, mo, d);
+  if (t <= now) {
+    if (now - t < JUST_PASSED_MS) return CAPACITY_RETRY_MS;
+    t = m[1] ? at(y + 1, month, Number(m[2])) : at(y, mo, d + 1);
+  }
+  return t - now <= MAX_RESET_MS ? t - now : 0;
+}
 
 /** WHEN THE LIMIT ENDS, in ms from `now`, or 0 when the provider did not say. */
 function resetHintMs(msg, now = Date.now()) {
@@ -77,7 +114,7 @@ function resetHintMs(msg, now = Date.now()) {
     add = t.getTime() - now;
     return add > 0 && add <= MAX_RESET_MS ? add : 0;
   }
-  return 0;
+  return clockHintMs(s, now);
 }
 
 /** Which kind of window a stated limit is, for the person reading it. */

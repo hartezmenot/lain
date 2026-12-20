@@ -252,6 +252,4 @@ function search(app, query, { limit = 12, session = null } = {}) {
   return scored.slice(0, limit).map((x) => x.e);
 }
 
-function clearCache() { cache.clear(); }
-
-module.exports = { index, forApp, invocable, prompt, body, find, expand, rows, search, frontMatter, clearCache, LISTED, BODY_LIMIT };
+module.exports = { index, forApp, invocable, prompt, body, find, expand, rows, search, frontMatter, LISTED, BODY_LIMIT };

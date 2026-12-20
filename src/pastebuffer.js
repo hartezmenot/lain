@@ -32,6 +32,8 @@ function absorb(r) {
   // A PASTE IS TEXT ARRIVING IN THE INPUT BOX — never a submission.
   const text = lf(r.pasteBuf).replace(/\n$/, '');
   r.pasteBuf = '';
+  // A PICTURE IS NEVER TEXT: raw bytes, or the empty paste a terminal sends for an image, ask the clipboard for the picture (repl.js).
+  if (!text || text.includes('\u0000')) { r.emit('clipboard', { action: 'paste', binary: Boolean(text) , image: true }); return true; }
 
   // ONE UNDO STEP for the whole paste, and A SELECTION UNDER IT IS REPLACED exactly as typing over one is — this writes `line`/`cursor` directly rather…
   r._pushUndo('paste');

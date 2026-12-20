@@ -214,6 +214,40 @@ module.exports = async function () {
     assert.deepStrictEqual(datafacts.discover(dir).findings, []);
   });
 
+  await test('DATA: a same-named literal holding DIFFERENT data is not a twin', () => {
+    // distribution/release.js builds an update-feed `manifest` at release time;
+    // workers/manifest.json is the specialist catalogue. Same name, no shared
+    // key: that is two things, not one thing in two places.
+    const dir = project({
+      'src/release.js': "'use strict';\nconst manifest = { schema: 1, product: 'lain', channel: 'x', "
+        + 'version: f(1, 2), assets: [] };\nmodule.exports = { manifest };\n',
+      'workers/manifest.json': '{ "note": "catalogue", "workers": { "laya": {} } }',
+      // A browser extension's manifest shares only the format field `version`.
+      'extension/manifest.json': '{ "manifest_version": 3, "version": "0.1.0", "permissions": ["tabs"] }',
+    });
+    assert.deepStrictEqual(datafacts.discover(dir).findings, []);
+  });
+
+  await test('DATA: a twin is still reported when it drifted, was wrapped, or cannot be compared', () => {
+    // The key comparison may only silence a pair it can PROVE is unrelated.
+    const literal = '{ slime: { hp: 10 }, wolf: { hp: 30 }, bat: { hp: 6 }, drake: { hp: 90 } }';
+    const cases = {
+      drifted: [literal, '{ "slime": { "hp": 11 }, "golem": { "hp": 200 } }'],
+      wrapped: [literal, '{ "enemies": { "slime": { "hp": 10 } } }'],
+      list: [literal, '[{ "id": "slime" }]'],
+      'wrapped list': [literal, '{ "enemies": [{ "id": "slime" }] }'],
+      'wrapped names': [literal, '{ "enemies": ["slime", "wolf"] }'],
+      spread: ['{ ...base, a: 1, b: 2, c: 3 }', '{ "slime": 1 }'],
+    };
+    for (const [name, [js, json]] of Object.entries(cases)) {
+      const dir = project({
+        'src/enemies.js': `'use strict';\nconst ENEMIES = ${js};\nmodule.exports = { ENEMIES };\n`,
+        'src/enemies.json': json,
+      });
+      assert.strictEqual(datafacts.discover(dir).findings.length, 1, `${name}: must still be reported`);
+    }
+  });
+
   await test('DATA: members are counted from tokens, so formatting does not matter', () => {
     // A line-based count scored a compact one-line table as ONE entry, and the
     // exact shape this exists to catch was missed entirely.
@@ -221,6 +255,8 @@ module.exports = async function () {
     assert.strictEqual(datafacts.topLevelMembers('{\n a: 1,\n b: 2,\n c: 3\n}'), 3);
     assert.strictEqual(datafacts.topLevelMembers('{ a: "x,y,z" }'), 1, 'a comma in a string is not a member');
     assert.strictEqual(datafacts.topLevelMembers('{}'), 0);
+    assert.strictEqual(datafacts.topLevelMembers('{ a: f(1, 2), b: g(3, 4, 5) }'), 2,
+      'a comma between call arguments is not a member');
   });
 
   await test('DATA: this repository has no duplicate source of truth', () => {

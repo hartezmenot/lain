@@ -62,29 +62,6 @@ function usableTokens(pc) {
   return Math.max(4000, ctx - out - 4000);
 }
 
-/** Run the summariser over `head` messages; resolves to the summary text or null. Never throws. */
-async function summarise(cfg, head, { signal = null } = {}) {
-  const provider = require('./provider');
-  const cheap = { ...cfg, model: (cfg && cfg.compactModel) || cfg.model, effort: cfg && cfg.compactModel ? cfg.effort : 'low' };
-  const cpc = provider.resolve(cheap);
-  if (!cpc.protocol) return null;
-  // The summariser's own window bounds the transcript: render()'s fixed 240k-char cap can
-  // exceed a local model's context outright, so cap by the compacting route's usable window
-  // (keeping the newest chars, as render's own tail-slice does) in addition to that ceiling.
-  const perToken = Number(require('./session').CHARS_PER_TOKEN) || 3.6;
-  const capChars = Math.max(8000, Math.floor(((Number(cpc.ctx) || 128000) - 6000) * perToken));
-  const transcript = render(head);
-  const capped = transcript.length > capChars ? transcript.slice(-capChars) : transcript;
-  let summary = '';
-  try {
-    for await (const ev of provider.chat(cpc, [{ role: 'system', content: PROMPT }, { role: 'user', content: capped }], { tools: [], signal, trace: { turn: null, step: null, reason: 'compaction' } })) {
-      if (ev && ev.type === 'text') summary += ev.chunk || '';
-    }
-  } catch { return null; }
-  summary = summary.trim();
-  return summary || null;
-}
-
 /** EVIDENCE SYNC for the dropped head — the summarise path's missing half.
  *  Deterministic elision (session.compact) preserves each stubbed original
  *  (rememberToolResult) and retracts its claim (_forgetElided → evidence.elide +

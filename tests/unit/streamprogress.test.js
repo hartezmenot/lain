@@ -161,6 +161,6 @@ module.exports = async function () {
     const fs = require('fs');
     const src = fs.readFileSync(require.resolve('../../src/turn'), 'utf8');
     assert.match(src, /const live = progress\.begin\(\);[^\n]*\n\s*status\(opts, PHASE\.WAITING_MODEL, \{ step: step \+ 1, live \}\)/);
-    assert.match(src, /provider\.chat\(pc, wire, \{[^}]*\blive\b/);
+    assert.match(src, /provider\.chat\(stepPc, wire, \{[^}]*\blive\b/);
   });
 };

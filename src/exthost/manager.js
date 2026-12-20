@@ -4,7 +4,6 @@
 
 const fs = require('fs');
 const path = require('path');
-const crypto = require('crypto');
 const { fork } = require('child_process');
 
 const COMMAND_TIMEOUT_MS = 15_000;

@@ -167,7 +167,7 @@ const CATEGORIES = [
     id: 'usage-history', tier: 'advanced', label: 'Usage history',
     note: 'LAIN\'s usage receipts and window readings — the Usage charts start again from now.',
     roots: () => [path.join(home(), 'usage')],
-    targets: () => { const d = path.join(home(), 'usage'); return ls(d).filter((f) => /^receipts-.*\.jsonl$|^index-v\d+\.json$|^window-snapshots\.json$/.test(f)).map((f) => path.join(d, f)); },
+    targets: () => { const d = path.join(home(), 'usage'); return ls(d).filter((f) => /^receipts-.*\.jsonl$|^features-.*\.jsonl$|^index-v\d+\.json$|^window-snapshots\.json$/.test(f)).map((f) => path.join(d, f)); },
   },
 ];
 const BY_ID = new Map(CATEGORIES.map((c) => [c.id, c]));

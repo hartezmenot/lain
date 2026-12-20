@@ -106,19 +106,6 @@ function argsFor(kind, profileDir, { headless }) {
   return args;
 }
 
-/** THE APPLICATION-WINDOW FLAGS. */
-function appWindowArgs(url, profileDir, { width = 1440, height = 900 } = {}) {
-  return [
-    `--app=${url}`,
-    `--user-data-dir=${profileDir}`,
-    `--window-size=${Math.round(width)},${Math.round(height)}`,
-    '--no-first-run',
-    '--no-default-browser-check',
-    '--disable-background-networking',
-    '--disable-extensions',
-  ];
-}
-
 /** ONE RUNNING BROWSER THIS RUNTIME STARTED. */
 class Instance {
   constructor(fields) { Object.assign(this, fields); this.startedAt = Date.now(); }
@@ -421,15 +408,4 @@ function forApp(app) {
   return rt;
 }
 
-/** THE SIGN-IN WINDOW'S FLAGS — an ORDINARY browser window on a website source's own LAIN profile, for a person to sign in by hand… */
-function signInWindowArgs(url, profileDir) {
-  return [
-    `--user-data-dir=${profileDir}`,
-    '--no-first-run',
-    '--no-default-browser-check',
-    '--new-window',
-    url,
-  ];
-}
-
-module.exports = { ChromiumRuntime, forApp, resolve, argsFor, appWindowArgs, signInWindowArgs, PURPOSE, LAUNCH_TIMEOUT_MS, STOP_TIMEOUT_MS };
+module.exports = { ChromiumRuntime, forApp, resolve, argsFor, PURPOSE, LAUNCH_TIMEOUT_MS, STOP_TIMEOUT_MS };

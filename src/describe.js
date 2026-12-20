@@ -29,6 +29,7 @@ function describeTarget(name, input) {
     const scope = i.path && String(i.path) !== '.' ? ` in ${String(i.path).replace(/\\/g, '/')}` : '';
     return pat + scope;
   }
+  if (name === 'peek' && i.find) return `${String(i.find).replace(/\s+/g, ' ').slice(0, 40)}${i.path ? ` in ${String(i.path).replace(/\\/g, '/')}` : ''}`;
   if (i.path) {
     const p = String(i.path).replace(/\\/g, '/');
     const from = i.start_line || i.offset;

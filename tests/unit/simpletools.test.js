@@ -58,6 +58,24 @@ module.exports = async function () {
     assert.strictEqual(app.session.plan.steps.length, 1, 'replaced, not merged');
   });
 
+  await test('TODO_WRITE BY NUMBER: done advances to the next item, add appends, a wrong number changes nothing', async () => {
+    const app = mk();
+    const ctx = { app, session: app.session };
+    const st = () => app.session.todos.map((t) => t.status);
+    assert.ok((await tools.execute('todo_write', { done: [1] }, ctx)).isError, 'no list yet');
+    await tools.execute('todo_write', { todos: [{ content: 'read' }, 'edit', { content: 'test' }] }, ctx);
+    assert.deepStrictEqual(st(), ['in_progress', 'pending', 'pending']);
+    const r = await tools.execute('todo_write', { done: [1] }, ctx);
+    assert.match(r.output, /1 completed · now 2\. edit/);
+    assert.deepStrictEqual(st(), ['completed', 'in_progress', 'pending']);
+    const bad = await tools.execute('todo_write', { done: [9] }, ctx);
+    assert.ok(bad.isError && /items 1 to 3/.test(bad.output), bad.output);
+    assert.deepStrictEqual(st(), ['completed', 'in_progress', 'pending'], 'unchanged');
+    await tools.execute('todo_write', { failed: [2], add: ['fix edit'] }, ctx);
+    assert.deepStrictEqual(st(), ['completed', 'failed', 'in_progress', 'pending']);
+    assert.ok((await tools.execute('todo_write', {}, ctx)).isError, 'an empty call says what to send');
+  });
+
   await test('SHELL: one tool, this host\'s shell; background starts a job and returns at once', async () => {
     const app = mk();
     const ctx = { app, cwd: app.session.cwd, session: app.session };

@@ -2,7 +2,6 @@
 
 /** CHECK STATE — what LAIN has actually observed, as named, comparable checks (Execution Discipline §22–§25). */
 
-const REALISM = Object.freeze(['CLAIMED', 'INFERRED', 'STATIC', 'FIXTURE', 'INTEGRATION', 'RUNTIME', 'USER_CONFIRMED']);
 const DISCRIMINATION = Object.freeze(['NIL', 'LOW', 'MODERATE', 'HIGH']);
 const MAX_CHECKS = 60;
 const MAX_HISTORY = 6;
@@ -136,4 +135,4 @@ function touches(command, changed) {
   });
 }
 
-module.exports = { CheckLedger, REALISM, DISCRIMINATION, rankOf, realismOfCommand, classifyFailure, explained, keyOf, stateOf };
+module.exports = { CheckLedger, DISCRIMINATION, rankOf, realismOfCommand, classifyFailure, explained, keyOf, stateOf };

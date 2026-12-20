@@ -30,12 +30,6 @@ async function start(app) {
   // WHAT SURVIVED SINCE LAST TIME — one line each, only when there is something to say.
   try {
     const root = app.session ? app.session.cwd : process.cwd();
-    const lainstore = require('./lainstore');
-    if (lainstore.has(root, 'architecture')) {
-      const { report } = require('./reconcile').run(root);
-      const bad = report.missing + report.damaged + report.drifted;
-      if (bad) app.render.write(C.yellow(`  architecture: ${bad} recorded component(s) missing/damaged/drifted — /doctor\n`));
-    }
     const orphans = require('./scratch').orphans(root, { exclude: app.session ? app.session.id : '' });
     // MARKED AS AN OPERATION, not as prose.
     if (orphans.length) require('./ui/operation').say(app, `${orphans.length} unfinished turn(s) left findings behind · /lain`);
@@ -94,6 +88,16 @@ async function start(app) {
       return;
     }
     if (ev.action === 'paste') {
+      // A PICTURE FIRST: kept as a file, and the box shows `[Image #N]` (images.js). Never its bytes as text.
+      const images = require('./images');
+      const pic = images.fromClipboard();
+      if (pic) {
+        let r; try { r = images.keep(app, pic.buf, pic.mime); } catch (e) { r = { ok: false, why: e.message }; }
+        if (r.ok) input.insertText(r.token, { pasted: true }); else app.transient('warn', `could not keep the picture: ${r.why}`);
+        return;
+      }
+      if (ev.image && !ev.binary) return;   // an empty paste with no picture on the clipboard: nothing to do
+      if (ev.binary) { app.transient('warn', 'that paste was a picture LAIN could not read from the clipboard — save it and give its path'); return; }
       const text = clip.fromClipboard();
       if (!text.ok) { app.transient('warn', `could not paste: ${text.error}`); return; }
       // THROUGH THE READER, so it is one edit on the one line, with the paste
@@ -161,13 +165,30 @@ async function start(app) {
     if (app.pendingAsk) { const r = app.pendingAsk; app.pendingAsk = null; r(null); }
     wake();
   });
+  const inFlight = () => Boolean(app._cmdAbort && !app._cmdAbort.signal.aborted)
+    || Boolean(app.abort && !app.abort.signal.aborted);
+  /** STOP WHAT IS RUNNING — Ctrl+C here, or Stop on the phone. */
+  const cancelWork = () => {
+    // SHOWN BEFORE THE UNWIND, not after it.
+    if (app.ui.enabled) {
+      // A panel open over the work must not survive the cancellation — it
+      // would keep reporting NEEDS USER for a turn that is being torn down.
+      if (app.ui.panel.visible) app.ui.panel.close(null);
+      if (app.pendingAsk) { const r = app.pendingAsk; app.pendingAsk = null; r(null); }
+      app.ui.setInterrupting(true);
+    }
+    if (app._cmdAbort) app._cmdAbort.abort();
+    if (app.abort) app.abort.abort();
+    // THE LIVE ROW ALREADY SAYS THIS, AND KEEPS SAYING IT
+    require('./ui/operation').say(app, 'Interrupted', 'warn');
+    app.disarmExit();
+  };
   input.on('interrupt', () => {
     // WORKING means a request or tool is genuinely in flight — an already aborted controller that is still unwinding does not count, so a second Ctrl+C…
     // A COMMAND IN FLIGHT counts too (the exitabort fix): during /model refresh there
     // is no turn abort to cancel, and the first Ctrl+C must cancel the COMMAND —
     // arming exit instead read as "Ctrl+C does nothing" for the whole sweep.
-    const working = Boolean(app._cmdAbort && !app._cmdAbort.signal.aborted)
-      || Boolean(app.abort && !app.abort.signal.aborted);
+    const working = inFlight();
     // CTRL+C CLOSES AN OPEN PANEL — rewind, a picker, a question — and still counts as the
     // first of the two presses: two leave from anywhere, whatever is open.
     if (!working && app.ui.enabled && app.ui.panel.visible) {
@@ -175,22 +196,7 @@ async function start(app) {
       app.ui.refresh();
     }
     const d = onInterrupt({ working, armedAt: app._exitArmedAt }, Date.now());
-    if (d.action === 'cancel') {
-      // SHOWN BEFORE THE UNWIND, not after it.
-      if (app.ui.enabled) {
-        // A panel open over the work must not survive the cancellation — it
-        // would keep reporting NEEDS USER for a turn that is being torn down.
-        if (app.ui.panel.visible) app.ui.panel.close(null);
-        if (app.pendingAsk) { const r = app.pendingAsk; app.pendingAsk = null; r(null); }
-        app.ui.setInterrupting(true);
-      }
-      if (app._cmdAbort) app._cmdAbort.abort();
-      if (app.abort) app.abort.abort();
-      // THE LIVE ROW ALREADY SAYS THIS, AND KEEPS SAYING IT
-      require('./ui/operation').say(app, 'Interrupted', 'warn');
-      app.disarmExit();
-      return;
-    }
+    if (d.action === 'cancel') { cancelWork(); return; }
     if (d.action === 'exit') {
       app.disarmExit();
       // AN OPEN PANEL IS AWAITING AN ANSWER, and `wantExit` is only read by the REPL loop — which is currently parked inside `await ui.ask(...)`.
@@ -213,6 +219,11 @@ async function start(app) {
   if (tui) {
     try { await require('./trustask').ensureTrusted(app); } catch { /* an unreadable config still runs */ }
   }
+  // THE SESSION PICKER of a bare `lain --resume` — never awaited: the loop below must be running whatever it does.
+  if (app.openAtStart) { const open = app.openAtStart; app.openAtStart = null; Promise.resolve().then(open).catch(() => { /* best-effort at boot */ }); }
+
+  // THE LOCAL MODEL LOADS AFTER LAIN IS OPEN (localservice.js), so the two never read the disk at once.
+  try { require('./localservice').startAfter(app); } catch { /* the model stays the person's to start */ }
 
   // A REJECTION MUST NOT END THE SESSION
   const onRejection = (reason) => {
@@ -226,8 +237,43 @@ async function start(app) {
 
   input.prompt(promptStr);
 
+  // A MESSAGE FROM THE PHONE (phoneinbox.js) is the person's own: it starts a turn, or waits behind the one running, as
+  // a typed line does — but it is never a command, and it waits while a menu or a question has this screen.
+  const working = () => Boolean(app.abort && !app.abort.signal.aborted) || app.dispatching > 0;
+  const stopPhone = !tui ? () => {} : require('./phoneinbox').listen(app, {
+    busy: inFlight,
+    stop: cancelWork,
+    until: () => app.ui.waitingUntil,
+    ready: () => {
+      if (closed || app.wantExit || app.pendingAsk || app.composing) return false;
+      const panel = app.ui.panel;
+      // "WAIT OR CHANGE MODEL?" WITH NOBODY AT THE COMPUTER: waiting is the answer, and the message goes in at the next look.
+      if (panel.visible && panel.frame.limitWait) { panel.close(panel.frame.limitWait); app.ui.refresh(); return false; }
+      // A NOTICE IS NOT A QUESTION: "the provider is not answering" stayed open and held every message from the phone.
+      return working() || !panel.visible || panel.isPassive;
+    },
+    take: (text) => {
+      app._lastInputAt = Date.now();
+      if (app.ui.panel.visible && app.ui.panel.isPassive) { app.ui.panel.close(null); app.ui.refresh(); }
+      if (working() && app.queueSteer(text)) { require('./sessionjournal').note(app, { type: 'queued', text }); return; }
+      queue.push({ text, asText: true });
+      wake();
+    },
+  });
+
+  // SHELLS LEFT RUNNING WHEN LAIN LAST QUIT come back under their own ids.
+  if (app.interactive) { try { require('./jobreattach').attachAndSay(app, app.session); } catch { /* /jobs shows what there is */ } }
+
+  let bgJobs = 'stop';
   for (;;) {
-    if (app.wantExit) break;
+    if (app.wantExit) {
+      // WORK IN THE BACKGROUND IS ASKED ABOUT (leave.js): keep it, kill it, or stay.
+      const said = await require('./leave').ask(app);
+      if (said) { bgJobs = said; break; }
+      app.wantExit = false; closed = Boolean(app.inputClosed);
+      input.prompt();
+      continue;
+    }
     if (!queue.length) {
       if (closed) {
         // EOF DOES NOT MEAN THE WORK IS OVER
@@ -253,7 +299,7 @@ async function start(app) {
     try {
       if (tui) app.ui.setInput('');
       // THE LINE THAT USED TO BLOCK THE WHOLE INTERFACE
-      await app.handle(ev.text, { isPaste: ev.isPaste, from: ev.from, background: true });
+      await app.handle(ev.text, { isPaste: ev.isPaste, asText: Boolean(ev.asText), from: ev.from, background: true });
     } catch (e) {
       // A bug in LAIN must not end the session.
       app.render.notice('error', `internal error: ${e && e.message}`);
@@ -265,10 +311,12 @@ async function start(app) {
   }
 
   input.stop();
+  stopPhone();
   // NOTHING KEEPS WORKING AFTER THE SESSION ENDS
   let continueIn = null;
   try { if (require('./desktopwindow').alive() && app.session && require('./surfacehandoff').unfinished(app.session)) continueIn = app.session.id; } catch { continueIn = null; }
-  await require('./teardown').shutdown(app, { why: 'the session ended' });
+  const kept = bgJobs === 'keep' ? require('./leave').work(app).keep : [];
+  await require('./teardown').shutdown(app, { why: 'the session ended', jobs: bgJobs });
   process.removeListener('unhandledRejection', onRejection);
   app.ui.disable();                       // restore the user's terminal
   // CLOSING THE CLI PAUSES THE TASK, never ends it: the Harness shows Paused · CLI closed and ▶ Continue.
@@ -285,6 +333,7 @@ async function start(app) {
       app.render.write(C.dim('  The Harness continues this session.') + '\n');
     } catch { /* ▶ Continue in the Harness picks it up */ }
   }
+  if (kept.length) app.render.write(C.dim(`  Still running in the background: ${kept.map((j) => j.label || j.command).join(' · ')}`) + '\n');
   app.render.write(C.dim('  Session saved.') + '\n\n');
   app.render.write(C.dim('  Resume with:') + '\n');
   app.render.write(`    lain --resume ${Session.shortId(app.session.id)}` + '\n');

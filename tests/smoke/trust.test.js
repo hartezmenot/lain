@@ -72,6 +72,20 @@ module.exports = async function () {
       'the answer must be written down, or it will be asked again forever');
   });
 
+  await test('TRUST LIVE: bare --resume asks about trust first — the picker does not replace the question and eat Enter', async () => {
+    // TWO PANELS AT ONCE: the picker opened on a timer over the trust question. The trust answer awaited a panel that
+    // had been replaced, so the REPL loop never started: selecting a session left text appearing but Enter doing nothing.
+    const { cwd, configDir } = project();
+    const r = await runCli(['--resume'], {
+      cwd, configDir, env: TUI, trust: false, script: [{ text: 'HEARD' }],
+      stdinSteps: ['\r', 'hello\r', '/exit\n'], stepDelayMs: 1500, timeoutMs: 40000,
+    });
+    const out = plain(r.out);
+    assert.match(out, /TRUST THIS DIRECTORY\?/i, 'the trust question must be asked first');
+    assert.match(out, /No saved sessions yet\./, 'then the picker reports there is nothing to restore');
+    assert.match(out, /USER · hello/, 'typing and Enter reach the model after both');
+  });
+
   await test('TRUST LIVE: it is asked ONCE — a second launch goes straight to work', async () => {
     // Being asked on every launch is how an answer stops being read.
     const { cwd, configDir } = project();

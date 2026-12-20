@@ -3,6 +3,7 @@
 /** SELECTING TEXT IN THE FEED — drag to highlight, release to copy. */
 
 const T = require('./text');
+const codecopy = require('./codecopy');
 
 /** Bound on what one drag may copy, so a selection cannot exhaust memory. */
 const MAX_COPY_CHARS = 2_000_000;
@@ -45,17 +46,26 @@ function spanOnLine({ plain, starts }, range, lineIndex) {
 }
 
 /** The selected text, ready for the clipboard. Never carries colour. */
-function textOf({ plain, starts, total }, range) {
+function textOf({ plain, starts, total }, range, codeAt = null) {
   if (!range) return '';
   const from = Math.max(0, Math.min(total, range.start));
   const to = Math.max(from, Math.min(total, range.end));
   const out = [];
+  let prev = -1;                             // the last row taken, so a folded command is joined back into one line
   for (let i = 0; i < plain.length; i++) {
     const s = starts[i];
     const e = s + plain[i].length;
     if (e < from) continue;
     if (s > to) break;
-    out.push(plain[i].slice(Math.max(0, from - s), Math.max(0, Math.min(plain[i].length, to - s))));
+    const a = Math.max(0, from - s);
+    const b = Math.max(0, Math.min(plain[i].length, to - s));
+    const code = codeAt && codeAt[i];
+    if (!code) { out.push(plain[i].slice(a, b)); continue; }
+    if (code.label && (from < s || to > e)) continue;
+    const joined = Boolean(code.cont && prev === i - 1 && out.length);
+    const piece = codecopy.piece(plain[i], a, b, code, joined);
+    if (joined) out[out.length - 1] += code.glue + piece; else out.push(piece);
+    prev = i;
   }
   // TRAILING BLANKS GO. The feed pads with empty rows above short content and clips every row to the terminal width, so a selection routinely ends in a…
   return out.join('\n').replace(/[ \t]+$/gm, '').replace(/\n+$/, '').slice(0, MAX_COPY_CHARS);
@@ -154,10 +164,20 @@ function extendTo(screen, x, y) {
 function paintRows(window, { lines, sel, feedPad = 0, scroll = 0, cols = 0 }) {
   if (!sel || !lines || !lines.length) return window;
   const m = measure(lines);
+  const codeAt = lines.codeAt || null;
   return window.map((text, i) => {
     if (i < feedPad) return text;                    // a blank pad row holds no text
     const span = spanOnLine(m, sel, scroll + (i - feedPad));
     if (!span) return text;
+    // THE HIGHLIGHT SHOWS WHAT WILL BE COPIED: the gutter, the frame and the label are not.
+    const code = codeAt && codeAt[scroll + (i - feedPad)];
+    if (code) {
+      const s = m.starts[scroll + (i - feedPad)];
+      if (code.label) { if (sel.start < s || span.toEnd) return text; } else {
+        const [from, to] = codecopy.bounds(m.plain[scroll + (i - feedPad)], span.from, span.to, code);
+        return highlight(text || '', from, to, { toEnd: span.toEnd && !code.tail, width: cols });
+      }
+    }
     return highlight(text || '', span.from, span.to, { toEnd: span.toEnd, width: cols });
   });
 }
@@ -167,7 +187,7 @@ function selectedText(screen) {
   const lines = screen.selectionLines || screen.lastFeedLines;
   const range = screen.textSelection && screen.textSelection.range();
   if (!lines || !range) return '';
-  return textOf(measure(lines), range);
+  return textOf(measure(lines), range, lines.codeAt);
 }
 
 module.exports = {

@@ -14,8 +14,6 @@ const { EVENT } = require('../events');
 
 /** A preview that has not loaded by now has a problem worth naming. */
 const NAV_TIMEOUT_MS = 30_000;
-/** How long a freshly launched preview browser gets to open its debug port. */
-const LAUNCH_TIMEOUT_MS = 25_000;
 
 /** ONE WORKSHOP PER APP. */
 class Workshop {

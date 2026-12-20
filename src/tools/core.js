@@ -2,8 +2,6 @@
 
 /** THE FIXED TOOL SET (Simplify S2) — what a simple-mode session is described, unchanged for its whole life */
 
-const path = require('path');
-
 const FILE_TOOLS = ['read_file', 'grep', 'glob', 'list_dir', 'edit_file', 'write_file', 'apply_patch'];
 const CORE = [...FILE_TOOLS, 'shell', 'job_status', 'job_stop', 'web_fetch', 'ask_user', 'todo_write', 'exit_plan', 'memory', 'Agent', 'Skill', 'tool_search', 'call_tool'];
 /** Never reachable in simple mode, not even through call_tool: ceremony, judges, and what Agent replaces. */
@@ -11,7 +9,7 @@ const RETIRED = new Set(['request_completion', 'task_contract', 'verify_task', '
   'delegate', 'integrate_candidate', 'ab_compare', 'request_computer', 'request_browser', 'migration_plan', 'migration_verify', 'migration_activate',
   'run_bash', 'run_powershell', 'run_cmd', 'run_background', 'job_wait', 'hand_to_coding_agent', 'search_capabilities', 'use_skill', 'mcp_call']);
 /** What an `explore` agent may use: reading and searching. */
-const READ_ONLY = new Set(['read_file', 'grep', 'glob', 'list_dir', 'web_fetch', 'Skill', 'tool_search', 'call_tool', 'job_status']);
+const READ_ONLY = new Set(['read_file', 'peek', 'grep', 'glob', 'list_dir', 'web_fetch', 'Skill', 'tool_search', 'call_tool', 'job_status']);
 
 let shellLabel = null;
 function hostShell() {
@@ -24,11 +22,28 @@ function shellDescription() {
   try { if (require('../execution').powerShellIsLegacy()) ps = 'Windows PowerShell 5.1 (no `&&`/`||` — use `;` or `if ($?)`)'; } catch { /* plain label */ }
   const here = process.platform === 'win32' ? ps : 'bash';
   shellLabel = `Run a command in ${here}${process.platform === 'win32' ? ' (or set `shell` to "bash" or "cmd")' : ''}. Returns output and exit code; a failure says what kind of failure it was. `
-    + 'Use `cwd` instead of `cd`. `background: true` starts it as a job and returns at once — its result arrives in this session by itself when it ends.';
+    + 'Send only `command` when the defaults will do; use `cwd` instead of `cd`. `background: true` starts it as a job and returns at once — its result arrives in this session by itself when it ends.';
   return shellLabel;
 }
 
 function legacy() { return require('./index'); }
+
+/** TICK BY NUMBER: the list in hand with the named items changed, or why that cannot be done. */
+function tick(session, input) {
+  const { STATUS } = require('../plan');
+  const word = { [STATUS.DONE]: 'completed', [STATUS.ACTIVE]: 'in_progress', [STATUS.FAILED]: 'failed' };
+  const steps = session.plan && Array.isArray(session.plan.steps) ? session.plan.steps : [];
+  const todos = steps.map((s) => ({ content: s.text, status: word[s.status] || 'pending' }));
+  const nums = (v) => (v == null ? [] : Array.isArray(v) ? v : [v]).map(Number);
+  const done = nums(input.done); const failed = nums(input.failed);
+  const add = (Array.isArray(input.add) ? input.add : []).map((x) => String(x || '').trim()).filter(Boolean);
+  if (!done.length && !failed.length && !add.length) return { why: 'send `todos` to write the list, or `done`, `failed` or `add` to change it' };
+  const bad = [...done, ...failed].find((n) => !Number.isInteger(n) || n < 1 || n > todos.length);
+  if (bad !== undefined) return { why: todos.length ? `no item ${bad}: the list has items 1 to ${todos.length}` : 'there is no list yet: write it with `todos`' };
+  for (const n of done) todos[n - 1].status = 'completed';
+  for (const n of failed) todos[n - 1].status = 'failed';
+  return { todos: todos.concat(add.map((content) => ({ content, status: 'pending' }))) };
+}
 
 const tools = {
   shell: {
@@ -37,7 +52,7 @@ const tools = {
       return {
         name: 'shell', description: shellDescription(),
         parameters: { type: 'object', properties: {
-          command: { type: 'string' }, description: { type: 'string', description: 'a few words for the person on what this does' }, cwd: { type: 'string', description: 'directory to run in (default: the project)' },
+          command: { type: 'string' }, description: { type: 'string', description: 'a few words for the person; only for a background job' }, cwd: { type: 'string', description: 'directory to run in (default: the project)' },
           timeout_ms: { type: 'number' }, background: { type: 'boolean' },
           shell: { type: 'string', enum: ['powershell', 'bash', 'cmd'], description: 'optional; default is this host\'s' },
         }, required: ['command'] },
@@ -54,21 +69,27 @@ const tools = {
     mutates: false,
     schema: {
       name: 'todo_write',
-      description: 'Your live checklist for the work. Use it for every task that takes more than one step: send the WHOLE list at the start, then again whenever an item changes. Keep exactly one item in_progress; mark an item completed as soon as it is done, and failed if it failed (then add the fix as the next item). The person watches this list, with elapsed time, the current tool or shell and the file changes under the active item.',
+      description: 'The checklist the person watches, for work with several parts (skip it for a small task). Write it once with `todos`; the first item becomes active. After that send only what changed, by item number, alongside your next tool call: {"done":[1]} finishes item 1 and makes the next one active. `todos` again replaces the whole list.',
       parameters: { type: 'object', properties: { todos: { type: 'array', items: { type: 'object', properties: {
         content: { type: 'string' }, status: { type: 'string', enum: ['pending', 'in_progress', 'completed', 'failed'] },
-      }, required: ['content', 'status'] } } }, required: ['todos'] },
+      }, required: ['content'] } },
+        done: { type: 'array', items: { type: 'number' }, description: 'item numbers now completed' },
+        failed: { type: 'array', items: { type: 'number' }, description: 'item numbers that failed' },
+        add: { type: 'array', items: { type: 'string' }, description: 'new items, put at the end' },
+      } },
     },
     async run(input = {}, ctx) {
       const session = (ctx && ctx.session) || (ctx && ctx.app && ctx.app.session);
       if (!session) return { output: 'no session to keep a list in', isError: true };
       const { Plan, STATUS } = require('../plan');
+      const ticked = Array.isArray(input.todos) ? null : tick(session, input);
+      if (ticked && ticked.why) return { output: ticked.why, isError: true };
       const now = Date.now();
       const iso = (ms) => new Date(ms).toISOString();
       const norm = (t) => String(t || '').toLowerCase().replace(/\s+/g, ' ').trim();
       const old = session.plan && Array.isArray(session.plan.steps) ? session.plan.steps.slice() : [];
       const used = new Set();
-      const todos = (Array.isArray(input.todos) ? input.todos : []).map((t) => ({ content: String((t && t.content) || '').trim().slice(0, 300), status: String((t && t.status) || 'pending') })).filter((t) => t.content).slice(0, 50);
+      const todos = (ticked ? ticked.todos : input.todos).map((t) => ({ content: String((typeof t === 'string' ? t : t && t.content) || '').trim().slice(0, 300), status: String((t && t.status) || 'pending') })).filter((t) => t.content).slice(0, 50);
       const plan = new Plan('');
       const statusOf = (raw) => {
         const v = String(raw || 'pending').toLowerCase();
@@ -120,8 +141,11 @@ const tools = {
       // THE PROMPT TAIL SPEAKS THE TOOL'S OWN WORDS, whatever aliases arrived.
       const word = { [STATUS.DONE]: 'completed', [STATUS.ACTIVE]: 'in_progress', [STATUS.FAILED]: 'failed', [STATUS.TODO]: 'pending' };
       session.todos = plan.steps.map((s) => ({ content: s.text, status: word[s.status], startedAt: s.startedAt, completedAt: s.completedAt, failedAt: s.failedAt }));
+      // EVERY CHANGE, for a reader in another process (phone.js): the session file is only written at checkpoints.
+      if (ctx && ctx.app && ctx.app.session === session) { try { require('../sessionjournal').note(ctx.app, { type: 'plan', steps: plan.steps.map((s) => ({ text: s.text, status: s.status })) }); } catch { /* a record */ } }
       const done = todos.filter((t) => statusOf(t.status) === STATUS.DONE).length;
-      return { output: `${todos.length} item(s), ${done} completed`, meta: { todos: todos.length, completed: done } };
+      const at = plan.steps.find((s) => s.status === STATUS.ACTIVE);
+      return { output: `${todos.length} item(s), ${done} completed${ticked && at ? ` · now ${at.n}. ${at.text}` : ''}`, meta: { todos: todos.length, completed: done } };
     },
   },
 

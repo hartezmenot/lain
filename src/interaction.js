@@ -13,7 +13,8 @@ function ask(app, question, signal) {
 }
 function run(app, interaction, fn) { return scope.run({ app, port: interaction }, fn); }
 async function prepareInput(app, text) {
-  let prepared = text;
+  // A PICTURE PASTED AS `[Image #N]` is named by its file here (images.js); raw bytes typed as text are not kept.
+  let prepared = require('./images').clean(require('./images').expand(text, app && app._pastedImages));
   if (app?.session?.cowork) prepared += require('./cowork/attachments').promote(app);
   return port(app)?.prepareInput ? port(app).prepareInput(prepared) : prepared;
 }

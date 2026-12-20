@@ -14,8 +14,6 @@ const EXIT_MS = 160;
 const MAX_SPEED = 3.5;
 /** How often the unsettled glyphs change while a subject materialises. */
 const { SCRAMBLE_MS } = require('./reveal');
-/** Backlog at which MAX_SPEED is reached. Kept for callers that measure with it. */
-const FULL_SPEED_AT = 12;
 
 /** HOW FAR BEHIND THE PRESENTATION IS ALLOWED TO GET, in milliseconds. */
 const TARGET_LAG_MS = 1800;
@@ -43,6 +41,7 @@ const VERB = {
   read_symbol: 'reading',
   grep: 'searching',
   glob: 'searching',
+  peek: 'searching',
   symbols: 'searching',
   dependents: 'searching',
   check_symbols: 'checking',
@@ -337,6 +336,6 @@ function compactOf(e) {
 
 module.exports = {
   Playback, PHASE, VERB, EDITS, RUNS, verbOf, doneVerb, compactOf,
-  ENTER_MS, HOLD_MS, SETTLE_MS, EXIT_MS, MAX_SPEED, FULL_SPEED_AT, MAX_EVENTS,
+  ENTER_MS, HOLD_MS, SETTLE_MS, EXIT_MS, MAX_SPEED, MAX_EVENTS,
   TARGET_LAG_MS, FULL_LAG_MS,
 };

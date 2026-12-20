@@ -27,7 +27,6 @@ function parse(spec) {
 }
 
 function isHost(spec) { const p = parse(spec); return p.ok && p.kind === 'host'; }
-function isVm(spec) { const p = parse(spec); return p.ok && p.kind === 'vm'; }
 
 /** THE REGISTERED ENVIRONMENTS, from the ONE configuration authority. */
 /** Where a person actually writes an environment entry. Named, never guessed. */
@@ -136,5 +135,5 @@ function recommend(kind, { requested = null } = {}) {
 
 module.exports = {
   HOST, VM_PREFIX, ID_RE, VM_WORTHY,
-  parse, isHost, isVm, registry, describe, list, providerFor, recommend, configPath,
+  parse, isHost, registry, describe, list, providerFor, recommend, configPath,
 };

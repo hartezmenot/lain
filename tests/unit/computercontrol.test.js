@@ -130,7 +130,7 @@ module.exports = async function () {
     assert.match(cc.label(app), /· raw/);
   });
 
-  await test('PRIMARY AGENT ONLY: a subagent is refused the desktop — even a tool the funnel did not show', async () => {
+  await test('PRIMARY AGENT ONLY: a subagent is refused the desktop — whatever tools it was shown', async () => {
     const { app, grant } = rig();
     grant();
     await cc.enable(app, { tier: 'INTERACT', by: 'cli', ask: false });
@@ -138,11 +138,6 @@ module.exports = async function () {
     const child = { id: 'c1', _agentRole: 'IMPLEMENTER', turns: [] };
     const r = await require('../../src/tools').execute('computer', { action: 'click', x: 300, y: 300 }, { app, session: child });
     assert.ok(r.denied && /subagents never do/.test(r.output), r.output);
-    const tf = require('../../src/toolfunnel');
-    const s = {}; tf.openForRole(s, 'IMPLEMENTER');
-    assert.ok(!tf.shows(s, 'computer_click'));
-    const s2 = {}; tf.openForRole(s2, 'IMPLEMENTER', { extra: ['computer'] });
-    assert.ok(tf.shows(s2, 'computer_click'), 'unless the person allowed agents (cfg.computer.agents)');
   });
 
   await test('WEB CANNOT GRANT FULL; the CLI and the Harness change one state; Preview grants nothing here', async () => {

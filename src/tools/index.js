@@ -17,8 +17,8 @@ const semanticTools = require('./semantic');
 const observeTools = require('./observe');
 // TESTS ARE ALWAYS OFFERED, for the sharpest version of the reason semantic edits are.
 const testTools = require('./tests');
-// THE DURABLE LAYER — `concept`, `architecture`, `wiring`, `scratch` — is always offered, for the same reason and for the one the compaction design…
-const conceptTools = require('./concept');
+// SCRATCH — a turn's notes, and the facts promoted from them.
+const scratchTools = require('./scratch');
 // THE HARNESS TOOLS — `verify_task`, `service_start`, `service_check`, `observe` — are always offered, for the sharpest version of the reason the test…
 const harnessTools = require('./harness');
 
@@ -26,7 +26,7 @@ const TOOLS = {
   ...fsTools.tools, ...editTools.tools, ...search.tools, ...intel.tools, ...shell.tools,
   ...ask.tools, ...jobTools.tools,
   ...execTools.tools, ...observeTools.tools, ...semanticTools.tools,
-  ...testTools.tools, ...conceptTools.tools,
+  ...testTools.tools, ...scratchTools.tools,
   ...harnessTools.tools,
   // DOWNLOAD_FILE is its own permission class; see tools/download.js.
   ...require('./download').tools,
@@ -40,7 +40,7 @@ const TOOLS = {
 };
 
 /** THE ACTIVE VOCABULARY — still ONE list, computed in one place. */
-/** THE TOOLS A SESSION HAS: the fixed set (tools/core.js), plus Computer Control, the Preview and Laya when present. */
+/** THE TOOLS A SESSION HAS: the fixed set (tools/core.js), plus Computer Control and the Preview when present. */
 function active(ctxApp, session = null) {
   const app = typeof ctxApp === 'function' ? ctxApp() : ctxApp;
   return simpleActive(app, session);
@@ -53,6 +53,8 @@ function simpleActive(app, session = null) {
   const out = {};
   for (const n of core.CORE) out[n] = core.tools[n] || full[n];
   for (const [n, t] of Object.entries(full)) if (n === 'preview') out[n] = t;
+  // PEEK (peek.js) joins the fixed set for a local model, next to the reads it replaces.
+  if (session && session._peek) out.peek = full.peek;
   // ONE `computer` TOOL (S5.1, tools/computerone.js) while Computer Control is on, or from the start when Auto is chosen;
   // kept once present. The first call in Auto turns Computer Control on (execmode.autoComputer) — the desktop still asks.
   const s = app && app.session;
@@ -60,9 +62,6 @@ function simpleActive(app, session = null) {
     s._computerTools = true;
     out.computer = require('./computerone').tools.computer;
   }
-  // Laya (S9): one optional tool, decided once per session so the cached tool list never flickers.
-  if (s && s._semanticSearch === undefined) s._semanticSearch = require('./semanticsearch').installed(app);
-  if (s && s._semanticSearch) out.semantic_search = require('./semanticsearch').tools.semantic_search;
   // LAIN DESIGN (src/design.js): a Design session — and only one — has the five design_* tools, fixed from its first
   // request. An ordinary session never reaches this line's require, so a LAIN without Design loads none of it.
   const ds = (s && s.kind === 'design') ? s : (session && session.kind === 'design' ? session : null);
@@ -131,8 +130,7 @@ const CHAT_KEPT_MUTATING = new Set(['shell', 'call_tool']);
  *  (`active`/`execute`) is untouched, so a hidden tool remains callable via tool_search + call_tool.
  *  Rolled down rung by rung only where it measurably improves: XHigh first (12,696B → 9,394B wire, suites green),
  *  now High; lower rungs follow only on the same evidence. */
-const LEAN_LOADOUT = new Set(['read_file', 'grep', 'glob', 'list_dir', 'edit_file', 'write_file', 'apply_patch', 'shell', 'todo_write', 'ask_user', 'exit_plan', 'tool_search', 'call_tool']);
-const XHIGH_LEAN = LEAN_LOADOUT;
+const LEAN_LOADOUT = new Set(['read_file', 'grep', 'glob', 'list_dir', 'edit_file', 'write_file', 'apply_patch', 'shell', 'todo_write', 'ask_user', 'exit_plan', 'tool_search', 'call_tool', 'peek']);
 
 /** Schemas sent to the model. Selection is a pure function of the lane (and the agent type, below) — never of the turn
  * number or the profile (turn.js: one schema shape for every profile) — and filtering preserves registry order, so the
@@ -156,7 +154,15 @@ function effect(name, app) { const t = active(() => app)[name]; return t && t.ef
 function names(app) { return Object.keys(active(() => app)); }
 
 /** Execute one call. An unknown name is a normal, recoverable result — the model gets told what does exist and picks again. */
-async function execute(name, input, ctx, { canonical = false, deferred = false } = {}) {
+async function execute(name, input, ctx, opts = {}) {
+  // A LIVE CREDENTIAL NEVER REACHES THE MODEL in a tool result (vault.js).
+  const r = require('../vault').scrub(await dispatch(name, input, ctx, opts));
+  // COUNTED ONCE, BY ITS REAL NAME (featureledger.js): a dialect or alias call was counted by the call it became.
+  if (r && !r.dialect && !r.adaptedFrom && !r.unknownTool) require('../featureledger').note({ name, ok: !r.isError, via: (opts.deferred && 'call_tool') || (ctx && ctx.via) || null, cwd: ctx && ctx.cwd });
+  return r;
+}
+
+async function dispatch(name, input, ctx, { canonical = false, deferred = false } = {}) {
   const app = (ctx && ctx.app) || null;
   // A MODEL'S OWN TOOL DIALECT (discipline/dialect.js) Claude's Read/Edit/Grep, Codex's shell/apply_patch, GLM's bash/str_replace: translated here and…
   if (!canonical) {
@@ -164,7 +170,7 @@ async function execute(name, input, ctx, { canonical = false, deferred = false }
     const family = s0 && s0._toolDialect;
     const dl = family ? require('../discipline/dialect').resolve(name, input, family) : null;
     if (dl) {
-      if (!dl.calls.length) return { output: `${name}: nothing to apply — no file operation was recognised`, isError: true };
+      if (!dl.calls.length) return { output: `${name}: nothing to apply — no file operation was recognised`, isError: true, unknownTool: true };
       const outs = []; const mutated = []; let last = null;
       for (const c of dl.calls) {
         // eslint-disable-next-line no-await-in-loop -- one patch's file operations apply in order.
@@ -195,13 +201,16 @@ async function execute(name, input, ctx, { canonical = false, deferred = false }
     const again = Boolean(seen && seen.names.has(name));
     if (seen) seen.names.add(name);
     if (again || (seen && seen.listed)) {
-      return { output: `unknown tool "${name}"${again ? ' — already reported this turn; do not call it again' : ''}. It does not exist; the available tools were listed earlier in this turn.`, isError: true };
+      return { output: `unknown tool "${name}"${again ? ' — already reported this turn; do not call it again' : ''}. It does not exist; the available tools were listed earlier in this turn.`, isError: true, unknownTool: true };
     }
     if (seen) seen.listed = true;
     const gated = notOffered(name);
-    if (gated) return { output: `"${name}" is not offered for this task: ${gated}`, isError: true };
-    return { output: `unknown tool "${name}". Available: ${offered.join(', ')}`, isError: true };
+    if (gated) return { output: `"${name}" is not offered for this task: ${gated}`, isError: true, unknownTool: true };
+    return { output: `unknown tool "${name}". Available: ${offered.join(', ')}`, isError: true, unknownTool: true };
   }
+  // THE VAULT (vault.js): keys, accounts, sessions and credential stores are never read, changed or sent by a tool — before
+  // every other gate, so no mode, hook "allow" or missing UI opens it.
+  { const v = require('../vault').refuse(name, input, (ctx && ctx.cwd) || process.cwd(), { session: ((ctx && ctx.session) || (app && app.session) || {}).id || null }); if (v) { try { if (app) require('../rejected').note(app, { tool: name, target: 'private data', why: v, write: Boolean(tool.mutates) }); } catch { /* the refusal still stands */ } return { output: v, isError: true, denied: true }; } }
   // THE DESKTOP IS THE PRIMARY AGENT'S (Phase CU): a subagent never drives it unless the person set cfg.computer.agents — a permission, not exposure, so…
   { const s = (ctx && ctx.session) || null; const spec = s && s._agentType ? (s._agentSpec || require('../agenttypes').BUILT_IN[s._agentType]) : null; if (spec && (name === 'Agent' || (spec.readOnly && tool.mutates && name !== 'call_tool'))) return { output: `DENIED: ${name === 'Agent' ? 'an agent cannot start agents' : `the ${spec.name} agent only reads — ${name} changes things`}.`, isError: true, denied: true }; }
   { const s = (ctx && ctx.session) || null; if (s && (s._agentRole || s._agentType) && (name === 'computer' || /^computer_/.test(name)) && !(app && app.cfg && app.cfg.computer && app.cfg.computer.agents)) return { output: `DENIED: ${name} drives the person's desktop, and subagents never do (only the primary agent).`, isError: true, denied: true }; }
@@ -219,6 +228,9 @@ async function execute(name, input, ctx, { canonical = false, deferred = false }
   // A PLUGIN COMMAND'S TURN CARRIES ITS GRANT (plugins.js): a tool outside the permissions the person granted that plugin is refused here, whatever the…
   const pluginDenied = require('../plugins').denies(ctx && ctx.app && ctx.app.session, name, tool);
   if (pluginDenied) return { output: pluginDenied, isError: true, denied: true };
+  // THE MODEL'S OWN PLAN (planlock.js): the first edit waits until the model has written where the change goes; the plan unlocks every file.
+  const noPlan = require('../planlock').refuse((ctx && ctx.session) || null, name);
+  if (noPlan) return { output: noPlan, isError: true };
   // THE SESSION'S PERMISSION MODE (execmode.js).
   const modeVerdict = await require('../execmode').gate(ctx, name, tool, input);
   if (!modeVerdict.ok) return { output: modeVerdict.output, isError: true, denied: true };
@@ -274,4 +286,4 @@ async function execute(name, input, ctx, { canonical = false, deferred = false }
   return post(r);
 }
 
-module.exports = { TOOLS, active, legacyActive, schemas, execute, has, isMutating, effect, names, inChatLane, CHAT_KEPT_MUTATING, LEAN_LOADOUT, XHIGH_LEAN };
+module.exports = { TOOLS, active, legacyActive, schemas, execute, has, isMutating, effect, names, inChatLane, CHAT_KEPT_MUTATING, LEAN_LOADOUT };

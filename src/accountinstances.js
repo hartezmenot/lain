@@ -309,16 +309,6 @@ function markVerified(app, id, how = 'request') {
   return { ok: true, first };
 }
 
-/** The person's choice of which account is in front, per driver. Not a rotation. */
-function setForeground(app, id) {
-  const d = read();
-  const rec = d.instances[id];
-  if (!rec) return { ok: false, why: 'no such runtime account' };
-  d.foreground = d.foreground || {};
-  d.foreground[rec.driver_id] = id;
-  write(d);
-  return { ok: true };
-}
 function foreground(driverId) { const d = read(); return (d.foreground || {})[driverId] || null; }
 
 async function stopAll() {
@@ -330,4 +320,4 @@ async function stopAll() {
 /** Every registered runtime instance record (non-secret), without starting anything. */
 function records() { return Object.values(read().instances); }
 
-module.exports = { list, get, add, rename, refresh, refreshQuota, login, disconnect, markVerified, setForeground, foreground, handle, record, records, stopAll, stampWindows, file };
+module.exports = { list, get, add, rename, refresh, refreshQuota, login, disconnect, markVerified, foreground, handle, record, records, stopAll, stampWindows, file };

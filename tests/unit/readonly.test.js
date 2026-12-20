@@ -68,11 +68,9 @@ module.exports = async () => {
   await test('READ-ONLY: the gate refuses writes and intelligence RECORDS, keeps reads; the offer hides writers; off without a mask', () => {
     const s = { capabilityMask: { kind: 'READ_ONLY' } };
     assert.match(readonly.denies('write_file', { path: 'a' }, s, true), /^DENIED READ_ONLY_TASK: write_file changes things.*refuses the WRITE, not the task/s);
-    assert.match(readonly.denies('architecture', { op: 'declare' }, s, false), /architecture declare records project intelligence/);
-    assert.match(readonly.denies('wiring', { op: 'connect' }, s, false), /wiring connect/);
-    assert.match(readonly.denies('concept', { op: 'define' }, s, false), /concept define/);
+    assert.match(readonly.denies('scratch', { op: 'promote' }, s, false), /scratch promote records project intelligence/);
     assert.match(readonly.denies('delegate', {}, s, false), /would not inherit/);
-    assert.strictEqual(readonly.denies('architecture', { op: 'show' }, s, false), null, 'reading architecture is allowed');
+    assert.strictEqual(readonly.denies('scratch', { op: 'facts' }, s, false), null, 'reading the facts is allowed');
     assert.strictEqual(readonly.denies('read_file', { path: 'a' }, s, false), null);
     assert.strictEqual(readonly.denies('run_bash', { command: 'git log -3' }, s, true), null);
     assert.strictEqual(readonly.denies('write_file', { path: 'a' }, {}, true), null, 'no mask, no gate');

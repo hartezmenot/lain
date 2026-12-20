@@ -81,9 +81,6 @@ function available(app) {
     : { available: false, why: 'No preview target detected for this project.', detail: d.why };
 }
 
-// (deadline.js: the timer goes with the answer — this runs for every frame and hover while the preview streams)
-const within = (p, ms) => require('../deadline').race(p, ms, () => ({ ok: false, why: 'the preview did not answer in time' }));
-
 const ROUTES = {
   // ---- the live, interactive preview (Phase 8.2) --------------------------------------
   'POST /api/preview/available': async (app) => ok(available(app)),
