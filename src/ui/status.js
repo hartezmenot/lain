@@ -17,7 +17,7 @@ const ACTOR_FULL_WIDTH = 56;
 const VERB = {
   write_file: 'WRITING', edit_file: 'WRITING',
   read_file: 'READING', list_dir: 'READING',
-  grep: 'SEARCHING', glob: 'SEARCHING',
+  grep: 'SEARCHING', glob: 'SEARCHING', peek: 'SEARCHING',
   run_bash: 'RUNNING', run_powershell: 'RUNNING', run_cmd: 'RUNNING',
   plan_write: 'PLANNING', plan_step_done: 'PLANNING',
   // ASKING, not WAITING.
@@ -38,9 +38,6 @@ const VERB = {
   observe_start: 'STARTING MONITOR', observe_stop: 'STOPPING MONITOR', delegate: 'STARTING AGENT',
   run_tests: 'TESTING', verify_task: 'VERIFYING',
 };
-
-/** How much of a provider's own error text a single row will carry. */
-const MAX_DETAIL = 160;
 
 const SPIN = ['◐', '◓', '◑', '◒'];
 

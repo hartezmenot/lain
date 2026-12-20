@@ -110,6 +110,13 @@ module.exports = async function () {
       assert.strictEqual(pcOf(app).lainEffort, 'high');
     });
 
+    await test('LAIN DEFAULT: Low for every model, Q2 included, in every profile; an explicit choice wins', () => {
+      const ec = require('../../src/fabric/effortcaps');
+      const plan = (cfg) => ec.planFor({ conn: { runtime: 'strata', models: [{ id: 'strata/qwen4-q2', efforts: [] }] }, route: { model: 'strata/qwen4-q2', upstreamId: 'strata/qwen4-q2' }, cfg });
+      for (const executionProfile of ['NORMAL', 'FAST', 'ECO']) assert.deepStrictEqual([plan({ executionProfile }).lainEffort, plan({ executionProfile }).explicit], ['low', false], executionProfile);
+      assert.deepStrictEqual([plan({ effort: 'medium' }).lainEffort, plan({ effort: 'medium' }).explicit], ['medium', true]);
+    });
+
     await test('S12a RESUME: the chosen LAIN effort survives a session save and resume', async () => {
       const app = appWith('http://127.0.0.1:9/v1');
       await si.choose(app, app.session, { lane: 'coding', family: 'api:lain:fx', model: 'model-c' });
@@ -150,9 +157,17 @@ module.exports = async function () {
         assert.match(line(e), /collect/, `${e}: collected before claimed`);
         assert.match(line(e), /STOP when "Done when" is true/, `${e}: stop rule`);
       }
-      // NEW LOW: bugfix ships a regression test, implementation ships a dedicated test file.
-      assert.match(line('low', 'bugfix'), /regression test fails before the fix and passes after/);
-      assert.match(line('low', 'implement'), /dedicated test file \(\*\.test\.js\)/);
+      // SHORT ROUTES up to XHigh (Q2 rounds 3 and 4: same checks, fewer tokens); Max keeps depth + the full route.
+      for (const k of ['bugfix', 'implement', 'project', 'sweep']) {
+        assert.strictEqual(line('low', k), sp.shortRoute(k, 'low'), `${k}: Low is the short route alone`);
+        assert.ok(line('medium', k).startsWith(sp.shortRoute(k, 'medium')) && /compare the change once with every stated requirement/.test(line('medium', k)), `${k}: Medium adds one check against the request`);
+        for (const e of ['high', 'xhigh']) assert.ok(line(e, k).startsWith(sp.shortRoute(k, 'medium')) && /follow every caller and data path/.test(line(e, k)), `${e} ${k}: the short route with a deeper decision`);
+        assert.match(line('high', k), /compare the change once/, `${k}: High checks against the request`);
+        assert.match(line('xhigh', k), /review once/, `${k}: XHigh reviews once`);
+        assert.ok(line('max', k).startsWith('Effort: max.') && line('max', k).includes(sp.ROUTE[k]), `max ${k}: full route`);
+      }
+      assert.match(line('low', 'bugfix'), /proves the fix itself/);
+      assert.match(line('low', 'implement'), /\*\.test\.js file/);
     });
 
     await test('RULES TABLE: only the matching route row is sent; the kind is read from the request, and "continue" inherits it', () => {
@@ -170,15 +185,18 @@ module.exports = async function () {
         'hello there': '',
       };
       for (const [t, k] of Object.entries(cases)) assert.strictEqual(sp.taskKind(t), k, t);
-      const one = sp.effortLine('low', 'bugfix');
+      const one = sp.effortLine('max', 'bugfix');
       assert.ok(one.includes(sp.ROUTE.bugfix));
       for (const k of Object.keys(sp.ROUTE).filter((x) => x !== 'bugfix')) assert.ok(!one.includes(sp.ROUTE[k]), `no ${k} row`);
-      assert.ok(one.length < sp.effortLine('low').length / 2, 'one row is much shorter than the table');
+      assert.ok(one.length < sp.effortLine('max').length * 0.6, 'one row is much shorter than the table');
       const session = { messages: [{ role: 'user', content: 'strip the rewind feature' }, { role: 'assistant', content: 'ok' }, { role: 'user', content: [{ type: 'tool_result', content: 'x' }] }, { role: 'user', content: 'continue' }] };
       assert.strictEqual(sp.taskKind(session), 'strip', 'continue inherits the last named kind; tool results are skipped');
       assert.strictEqual(sp.effortLine('turbo', 'bugfix'), '', 'unknown effort: nothing');
       assert.ok(sp.routeLine('strip').startsWith(sp.ROUTE.strip) && !/Effort:/.test(sp.routeLine('strip')), 'no LAIN effort: the route alone, no effort prose');
       assert.strictEqual(sp.routeLine(''), '', 'no kind and no effort: nothing added');
+      for (const k of ['implement', 'project', 'sweep']) assert.strictEqual(sp.routeLine(k, 'low'), sp.routeLine(k, 'medium'), `${k}: a provider's Low works the way its Medium does`);
+      assert.ok(sp.routeLine('bugfix', 'low').length < sp.routeLine('bugfix', 'medium').length, 'a bug fix at Low has its own shorter route');
+      assert.ok(sp.routeLine('implement', 'high').startsWith(sp.ROUTE.implement), 'High keeps the full route');
     });
 
     await test('S12a MAXTOKENS: a discovered local window earns ctx/4 completion budget, not flat 4096; no window keeps 4096', () => {

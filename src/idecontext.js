@@ -9,8 +9,6 @@ const MAX_TERMINAL = 4000;
 /** A report older than this describes a screen the person has left. */
 const FRESH_MS = 30 * 60 * 1000;
 
-function clip(s, n) { const t = String(s == null ? '' : s); return t.length > n ? `${t.slice(0, n)}\n[… ${t.length - n} more characters]` : t; }
-
 /** Record the editor's report, bounded and shaped. Never trusted as a path. */
 function record(session, body = {}) {
   if (!session) return null;

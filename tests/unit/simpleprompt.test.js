@@ -44,26 +44,26 @@ module.exports = async function () {
     await require('../../src/tools').execute('todo_write', { todos: [{ content: 'one', status: 'in_progress' }] }, { app, session: app.session });
     const b = sp.of(app, {});
     assert.strictEqual(b.stable, a.stable, 'the stable half is byte-identical');
-    assert.strictEqual(b.live, '# Todo\n[>] one');
+    assert.strictEqual(b.live, '# Todo\n[>] 1. one');
   });
 
-  await test('LIVE: a turn that keeps calling tools with no checklist is told to write one — every model, mid-turn', () => {
+  await test('LIVE: with no supervisor, only a long turn without a checklist is told to write one', () => {
     const turn = (n) => ({ role: 'assistant', tool_calls: Array.from({ length: n }, () => ({ function: { name: 'read_file' } })) });
     const says = (messages, extra = {}) => sp.live({ messages, ...extra });
 
-    assert.strictEqual(says([{ role: 'user', content: 'go' }, turn(1)]), '', 'one call is not yet a pattern');
-    assert.match(says([{ role: 'user', content: 'go' }, turn(2)]), /No checklist yet\. Call todo_write now/, 'the live half, not a hope');
-    assert.match(says([{ role: 'user', content: 'go' }, turn(1), turn(1)]), /todo_write/, 'the count spans the turn, not one message');
+    assert.strictEqual(says([{ role: 'user', content: 'go' }, turn(7)]), '', 'a small task needs no checklist');
+    assert.match(says([{ role: 'user', content: 'go' }, turn(8)]), /No checklist yet\. Call todo_write now/, 'the live half, not a hope');
+    assert.match(says([{ role: 'user', content: 'go' }, turn(4), turn(4)]), /todo_write/, 'the count spans the turn, not one message');
 
     // A new request starts a new count.
-    assert.strictEqual(says([turn(3), { role: 'user', content: 'next' }, turn(1)]), '');
+    assert.strictEqual(says([turn(9), { role: 'user', content: 'next' }, turn(1)]), '');
 
     // A plan, or a real todo list, satisfies it — the nudge is not repeated over a checklist.
-    assert.strictEqual(says([{ role: 'user' }, turn(2)], { plan: { steps: [{ text: 'one', status: 'active' }] } }), '');
-    assert.strictEqual(says([{ role: 'user' }, turn(2)], { todos: [{ content: 'one', status: 'in_progress' }] }), '# Todo\n[>] one');
+    assert.strictEqual(says([{ role: 'user' }, turn(8)], { plan: { steps: [{ text: 'one', status: 'active' }] } }), '');
+    assert.strictEqual(says([{ role: 'user' }, turn(8)], { todos: [{ content: 'one', status: 'in_progress' }] }), '# Todo\n[>] 1. one');
 
     // A FINISHED plan from the last task is history, not a checklist for this one.
-    assert.match(says([{ role: 'user' }, turn(2)], {
+    assert.match(says([{ role: 'user' }, turn(8)], {
       plan: { steps: [{ text: 'old', status: 'done' }] },
       todos: [{ content: 'old', status: 'completed' }],
     }), /No checklist yet\. Call todo_write now/, 'a done-only plan does not suppress the nudge');

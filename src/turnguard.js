@@ -52,9 +52,6 @@ function held(app) {
   return '';
 }
 
-/** A recovered crash (inflight.recover) that autocontinue already resumed owes no second briefing. */
-function settleLost(app) { const s = app && app.session; if (s && guard(s).state === STATE.RUNNING && !running(app)) guard(s).state = STATE.IDLE; }
-
 function view(s) { const g = guard(s); return { ...g }; }
 
-module.exports = { STATE, begin, end, held, settleLost, view };
+module.exports = { STATE, begin, end, held, view };

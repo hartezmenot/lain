@@ -8,9 +8,6 @@ const connectionsMod = require('./connections');
 /** The subcommands `/api` has always had. Anything else is a credential. */
 const SUBCOMMANDS = new Set(['refresh', 'status', 'list', 'help']);
 
-/** The row that means "LAIN does not know this one — I will say where it goes". */
-const OTHER = '__other__';
-
 /** Said whenever the flow stops without storing anything. */
 const CANCELLED = '  Cancelled. Nothing was stored.' + String.fromCharCode(10);
 

@@ -6,7 +6,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
-const READ_ONLY = ['read_file', 'grep', 'glob', 'list_dir', 'web_fetch', 'Skill', 'tool_search', 'call_tool', 'job_status', 'todo_write'];
+const READ_ONLY = ['read_file', 'peek', 'grep', 'glob', 'list_dir', 'web_fetch', 'Skill', 'tool_search', 'call_tool', 'job_status', 'todo_write'];
 
 const BUILT_IN = Object.freeze({
   explore: { name: 'explore', description: 'reads and searches the project and answers; never edits or runs commands', tools: READ_ONLY, readOnly: true, effort: 'low', body: 'You are an explore agent: find what was asked, quickly. Read and search; never edit files or run commands. Your final message is the answer — the files, lines and facts found.' },

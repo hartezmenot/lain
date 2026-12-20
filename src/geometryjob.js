@@ -63,19 +63,6 @@ function solveValue(value, delta) {
   return Math.round(v * 100) / 100;
 }
 
-/** THE RECT SOLVER (bench/specialist-workers/geometry/gug.js, promoted): resize one node and re-solve its relations to its parent. */
-function solveRect(node, parent, { scale = 1 } = {}) {
-  const rel = node.rel || {};
-  const n = { x: node.x, y: node.y, w: +(node.w * scale).toFixed(4), h: 0 };
-  n.h = rel.square ? n.w : +(node.h * scale).toFixed(4);
-  if (parent && rel.centerY) n.y = +(parent.y + parent.h / 2 - n.h / 2).toFixed(4);
-  if (parent && rel.centerX) n.x = +(parent.x + parent.w / 2 - n.w / 2).toFixed(4);
-  if (parent && rel.rightInset != null) n.x = +(parent.x + parent.w - rel.rightInset - n.w).toFixed(4);
-  if (parent && rel.leftInset != null) n.x = +(parent.x + rel.leftInset).toFixed(4);
-  const preserved = Object.keys(rel).filter((k) => rel[k] != null && rel[k] !== false);
-  return { type: 'GEOMETRY_RESULT', x: n.x, y: n.y, width: n.w, height: n.h, preserved, conflicts: [] };
-}
-
 // ---- THE IMPLEMENTATION BINDING ------------------------------------------------
 
 const STYLE_EXT = new Set(['.css', '.scss', '.sass', '.less', '.styl', '.vue', '.svelte']);
@@ -286,4 +273,4 @@ function evidence(session) {
   return lines.join('\n');
 }
 
-module.exports = { parse, solveValue, solveRect, bindings, bind, routes, run, evidence, styleFiles, mayWrite };
+module.exports = { parse, solveValue, bindings, bind, routes, run, evidence, styleFiles, mayWrite };

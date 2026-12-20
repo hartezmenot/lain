@@ -248,9 +248,6 @@ function noteWrite(cwd, p, by) {
   while (writes.size > MAX_WRITE_NOTES) writes.delete(writes.keys().next().value);
 }
 
-/** Forget everything. For tests, and for a process starting a fresh run. */
-function forgetWrites() { writes.clear(); }
-
 /** HAS ANOTHER SESSION WRITTEN THIS FILE, WITH NOTHING IN OURS TO SAY SO? */
 function foreignWrite(ledger, cwd, p, mine) {
   if (!p || !mine) return null;
@@ -285,6 +282,6 @@ function sessionIdOf(ctx) {
 
 module.exports = {
   EvidenceLedger, LARGE_FILE_LINES, stampFor, isTargeted, BODY_READS, MUTATORS,
-  staleness, ledgerOf, noteWrite, forgetWrites, foreignWrite, noInspection, sessionIdOf,
+  staleness, ledgerOf, noteWrite, foreignWrite, noInspection, sessionIdOf,
   MAX_WRITE_NOTES,
 };

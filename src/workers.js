@@ -40,17 +40,6 @@ const CONTRACTS = Object.freeze({
     // would only re-rank when the deterministic score abstains.
     deterministic: 'evidenceslice.js',
   }),
-  // THE HARNESS CONTEXT ROLES (layacontext.js).
-  context_correlator: Object.freeze({
-    id: 'context_correlator', worker: 'LAYA', kind: 'context',
-    question: 'What is the person looking at, touching or referring to, and what small context should Core have ready?',
-    owns: ['referent correlation', 'cross-surface correlation', 'Harness context compression'],
-    forbidden: ['project truth', 'AST', 'FGM', 'GUG', 'wiring', 'permissions', 'task completion', 'choosing the flagship', 'dispatching', 'calling another worker'],
-    input: 'Core-supplied candidate referents (ids + short texts) and a query',
-    output: 'hypothesis { refs[] } — validated by Core at the current generation before any use',
-    escalate_when: ['no candidates', 'validation fails', 'the context moved on (late)'],
-    deterministic: 'harnesscontext.referent',
-  }),
 });
 
 /** A recorded recruitment with a passing gate, or null. */

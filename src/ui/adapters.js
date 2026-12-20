@@ -332,15 +332,10 @@ function fileCompletionAdapter({ entries = [], filter = '' }) {
 
 // `changedFilesAdapter` AND `planStepsAdapter` STOOD HERE, and both are gone.
 
-function helpAdapter({ commands = [] }) {
-  return {
-    title: 'COMMANDS',
-    mode: MODE.EXPANDED,
-    items: commands.map((c) => ({ label: twoCol(c.name + (c.args ? ' ' + c.args : ''), c.desc, 24), value: c.name })),
-    footer: '↑↓ select · Enter insert · Esc close',
-  };
-}
 
+/** A ROW OF A QR CODE (src/qr.js): its spaces are part of the picture, and it needs white on black to scan on any theme. */
+const QR_ROW = /^\s*████[█▀▄ ]{20,}$/;
+const QR_PAINT = (s) => `\x1b[38;2;255;255;255;48;2;0;0;0m${s}\x1b[0m`;
 
 /** WHAT A COMMAND SAID — `/status`, `/dash`, `/effort`, a compaction notice. */
 function outputAdapter({ title = '', lines = [] }) {
@@ -354,12 +349,12 @@ function outputAdapter({ title = '', lines = [] }) {
     items: lines
       .map((l) => String(l == null ? '' : l).replace(/\s+$/, ''))
       .filter((l) => l.trim())
-      .map((label) => ({ label, selectable: false })),
+      .map((label) => (QR_ROW.test(label) ? { label, selectable: false, picture: true, paint: QR_PAINT } : { label, selectable: false })),
     footer: 'Esc close',
   };
 }
 
-module.exports = { routeHealth, effortAdapter, modelsAdapter, modelRoutesAdapter, routeDetailAdapter, providerAdapter, configAdapter, fmt, LETTERS, splitOption, confirmAdapter, commandPaletteAdapter, fileCompletionAdapter, helpAdapter, outputAdapter };
+module.exports = { routeHealth, effortAdapter, modelsAdapter, modelRoutesAdapter, routeDetailAdapter, providerAdapter, configAdapter, fmt, LETTERS, splitOption, confirmAdapter, commandPaletteAdapter, fileCompletionAdapter, outputAdapter };
 
 
 // THE QUESTION FRAMES LIVE IN ui/askframes.js — see its header for why.

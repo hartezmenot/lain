@@ -3,7 +3,6 @@
 /** Configuration. Owned by the App instance — `load()` returns a fresh object every call and this module holds no cached state. */
 
 const fs = require('fs');
-const os = require('os');
 const path = require('path');
 
 function configDir() {
@@ -46,7 +45,11 @@ function load() {
   markKnown(saved);
   if (!saved || typeof saved !== 'object' || Array.isArray(saved)) saved = {};
   const retired = require('./retired');
-  if (!purgedCaches) { purgedCaches = true; retired.purgeCaches(path.join(configDir(), 'catalog')); }
+  if (!purgedCaches) {
+    purgedCaches = true; retired.purgeCaches(path.join(configDir(), 'catalog'));
+    // OTHER USERS OF THIS COMPUTER never enter LAIN's home (vault.js).
+    require('./vault').lockHome(configDir());
+  }
   return retired.prune({ ...DEFAULTS, ...retireLegacyStepLimit(saved) });
 }
 let purgedCaches = false;

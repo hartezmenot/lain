@@ -153,12 +153,6 @@ module.exports = async function () {
     assert.ok(/noteSourceEdit[\s\S]*projectgen\.advance\(/.test(code('harnesscontext.js')));
   });
 
-  await test('ONE AUTHORITY · LAYA: relevance from the canonical Selection and its evidence, never the raw selection fields', () => {
-    const l = code('layacontext.js');
-    assert.ok(!/textSelection|visualSelection/.test(l), 'Laya does not read the fields the Selection is resolved from');
-    assert.ok(/\.selection\(app, session\)/.test(l) && /evidencerefs/.test(l));
-  });
-
   await test('ONE AUTHORITY · LANGUAGE: the Selection is asked of the language server in one place; rename has one semantic path', () => {
     const askers = grepSrc(/lsp\/manager'\)\.(references|definition)\(/).sort();
     assert.deepStrictEqual(askers, ['harnessapp/devtoolroutes.js'], `only langfacts and the IDE's own route (Find References) ask: ${askers.join(', ')}`);

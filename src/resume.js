@@ -18,6 +18,11 @@ function adopt(app, id, { C }) {
   if (!hand.ok) { app.render.notice('warn', hand.why); return null; }
   try { app.session.save(); } catch { /* keep the outgoing session's state */ }
   app.adopt(s, { resumedFrom: id });
+  // OPEN IN ANOTHER LAIN: asked to hand it over, exactly as `lain --resume <id>` does (repl.js) — or no message here could be sent.
+  try {
+    const held = require('./surfacehandoff').askOnResume(app);
+    if (held) app.transient('info', `this session is open in another LAIN (pid ${held.pid}) — asked it to hand over; it does when idle`);
+  } catch { /* the first message says who holds it */ }
   // WHAT CAME BACK, checked rather than claimed — on the TRANSIENT SURFACE in the
   // TUI, not glued into the transcript: it floats up and is gone at the next submit
   // (app.js closes the surface), instead of sitting at the top of the screen forever.
@@ -31,6 +36,7 @@ function adopt(app, id, { C }) {
     app.render.write('\n' + C.green('  RESUMING SESSION') + C.dim(`  ${require('path').basename(s.cwd || '')}\n`));
     continuity.writeRows(app, rows, { C });
   }
+  if (app.interactive) { try { require('./jobreattach').attachAndSay(app, s); } catch { /* /jobs shows what there is */ } }
   // THE OTHER VOICES CAME BACK TOO, and the screen is told so — they are part of the task's story and are now saved with it (see session.js).
   if (app.ui && app.ui.enabled) app.ui.refresh();
   return s;

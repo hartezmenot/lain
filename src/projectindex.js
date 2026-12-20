@@ -187,7 +187,7 @@ function refresh(root, { budgetMs = BUDGET_MS, index = null, persist = true } = 
     refreshedAt: Date.now(),
     files,
   };
-  // `persist: false` — an IN-MEMORY refresh for machine-local consumers (the Laya project index, layaindex.js) that must never write the project's…
+  // `persist: false` — an IN-MEMORY refresh for callers that must never write the project's…
   const persisted = persist ? save(root, next) : false;
   return {
     index: next,

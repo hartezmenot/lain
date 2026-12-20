@@ -145,8 +145,6 @@ function onRecovered(session) {
 
 /** A crash younger than this resumes by itself; an older one waits for ▶ Continue. */
 const FRESH_MS = 30 * 60 * 1000;
-/** Let the host finish settling (the REPL, the window's first poll) before the resumed turn starts. */
-const RECOVERY_DELAY_MS = 1500;
 
 /** A SESSION ADOPTED WITH A TURN ITS PROCESS NEVER FINISHED (App.adopt; the session loaded through inflight.recover). */
 function scheduleRecovery(app) {

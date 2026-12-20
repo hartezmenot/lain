@@ -140,21 +140,6 @@ function appBrief(dim) {
   } catch { return dim('desktop unknown'); }
 }
 
-function appRow(dim) {
-  try {
-    const win = require('./desktopwindow').status();
-    const chan = require('./harnessapp/ipc').status();
-    if (win.open) return `LAIN Desktop · pid ${win.pid}${chan.running ? ' · private channel' : dim(' · channel down')}`;
-    // AND WHETHER THIS PROCESS IS THE ONE A LAUNCH WOULD FIND.
-    const lock = require('./corelock').status();
-    return dim(lock.holding
-      ? 'closed — launching LAIN Desktop opens this session'
-      : 'closed — another LAIN would answer a Desktop launch');
-  } catch (e) {
-    return dim(`unavailable (${(e && e.message) || e})`);
-  }
-}
-
 function projectRow(cwd, dim) {
   try {
     const c = require('./projectindex').coverage(cwd);

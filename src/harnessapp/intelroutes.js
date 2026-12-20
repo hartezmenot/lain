@@ -36,13 +36,6 @@ function lanes(app) {
   return { chat: si.lane(app, app.session, 'chat'), coding: si.lane(app, app.session, 'coding') };
 }
 
-/** One stored { account, model } pair, named the way the window names it. */
-function pair(app, account, model) {
-  const A = require('../accountcatalog');
-  const a = account ? A.accountFor(app, account) : null;
-  return { account: a ? a.id : (account || null), accountLabel: a ? A.label(a) : (account || ''), model: model || null, modelLabel: model ? A.modelLabel(app, a ? a.id : null, model) : '' };
-}
-
 const ROUTES = {
   'POST /api/intel/accounts': async (app) => {
     try { await app.ensureCatalog({ announce: false }); } catch { /* cached catalog */ }

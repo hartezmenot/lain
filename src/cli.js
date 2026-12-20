@@ -22,6 +22,9 @@ Usage
                             [--port N] [--host H] [--connect-opencode] [--opencode-config PATH]
                             --connect-opencode writes the LAIN provider into OpenCode's config
                             clients use your LAIN access token, never a provider key
+  lain phone                Follow your sessions on your phone and send them messages: prints a link, a QR code and
+                            an 8-digit code (/phone in a session shows them too). ZeroTier only [--port N] [--host H]
+                            It keeps running in the background: "lain phone stop" ends it
   lain --bot                Run the configured messaging gateway in the foreground
   lain --bot-check <name>   Observe telegram, discord or whatsapp configuration
 
@@ -156,6 +159,8 @@ async function main(argv) {
     }
     // REFRESH MODELS WITHOUT A WINDOW (2026-10-02): the same Core catalog refresh as MODEL › Refresh models.
     if ((w0 === 'model' || w0 === 'models') && w1 === 'refresh') return require('./modelcommand').refreshCli({ cwd: opts.cwd });
+    // THE PHONE PAGE (phone.js): what every session is doing, over ZeroTier. Terminal-only, so lain-cli has it too.
+    if (w0 === 'phone' && (!w1 || w1 === 'stop')) return require('./phone').cli({ port: opts.port, host: opts.host, action: w1 });
     // CALIBRATE THE LOCAL ENGINE (local/calibrate.js): `lain calibrate` — one-time tuning.
     if (w0 === 'calibrate' && !w1) {
       const calibrate = require('./local/calibrate');
@@ -222,10 +227,8 @@ async function main(argv) {
   try { require('./update/updater').markHealthy(); } catch { /* not started by the launcher */ }
   if (opts.resume === '' && opts.print === undefined) {
     // `--resume` with no id: open LAIN with the session picker already up.
-    setImmediate(async () => {
-      for (let i = 0; i < 100 && !(app.ui && app.ui.enabled); i++) await new Promise((r) => setImmediate(r));
-      try { await require('./resume').runCommand(app, { rest: '' }, {}); } catch { /* the picker is best-effort at boot */ }
-    });
+    // repl.js opens it once the trust question is answered: two panels at once means one of them is never answered.
+    app.openAtStart = () => require('./resume').runCommand(app, { rest: '' }, {});
   }
   if (opts.lane === 'chat') { try { app.session.thread = 'chat'; } catch { /* default lane */ } }
 

@@ -2,8 +2,6 @@
 
 /** PROVIDER QUOTA, READ — never inferred, never paid for (2026-09-29). */
 
-const fs = require('fs');
-const path = require('path');
 
 const TIMEOUT_MS = 10000;
 

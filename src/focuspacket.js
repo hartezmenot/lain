@@ -70,9 +70,6 @@ function pointsAt(task, sel, session = null) {
   return null;
 }
 
-/** The funnel shape for a kind; null keeps the whole registry. */
-function shapeOf(kind) { return ({ rename: 'rename', geometry: 'geometry', explain: 'explain', 'symbol-edit': 'symbol-edit' })[kind] || null; }
-
 // ---- the research: independent deterministic lookups, in parallel ---------------------
 
 /** The picked element's neighbourhood: owner, parent, rule values, GUG slice. */
@@ -287,7 +284,6 @@ async function build(app, session, { task = '', useSelection = true, role = 'age
     chars: text.length, approxTokens: Math.round(text.length / 4),
     fullReadsAvoided: Math.max(0, (data.projectFiles || 0) - data.relevant.length),
     projectGeneration: generation, fromCanonicalSelection: Boolean(sel0),
-    funnel: shapeOf(kind0),
   };
   return { text, metrics, relevant: data.relevant, kind: kind0, intent: { symbol: r && r.sym ? r.sym.name : null, to: op0 && op0.op === 'rename' ? op0.to : null, rename: kind0 === 'rename', geometry: kind0 === 'geometry' } };
 }
@@ -304,8 +300,8 @@ function logMetrics(m) {
   } catch { /* metrics never cost a turn */ }
 }
 
-/** FOR A TURN IN THE IDE: build once, keep it on the session for the turn's prompt, open the turn's tool funnel, record the counts. */
-async function prepare(app, task, { useSelection = true, role = 'agent', funnel = true } = {}) {
+/** FOR A TURN IN THE IDE: build once, keep it on the session for the turn's prompt, record the counts. */
+async function prepare(app, task, { useSelection = true, role = 'agent' } = {}) {
   const s = app.session;
   s._focusPacket = null;
   let attached = false;
@@ -317,7 +313,6 @@ async function prepare(app, task, { useSelection = true, role = 'agent', funnel 
   // THE BOT gets it only for a question about the Selection (explain): the
   // language server's answer instead of a search.
   if (role !== 'bot' || pk.kind === 'explain') s._focusPacket = { text: pk.text, at: Date.now(), role };
-  if (funnel) require('./toolfunnel').open(s, shapeOf(pk.kind), { why: `focus ${pk.kind}` });
   pk.metrics.role = role;
   if (role === 'agent') { try { pk.metrics.plan = seedPlan(s, pk); } catch { /* the plan is a projection; the turn runs without it */ } }
   s._focusTurn = { metrics: pk.metrics, t0: Date.now(), msgsBefore: (s.messages || []).length };
@@ -353,7 +348,7 @@ function seedPlan(session, pk) {
 function afterTurn(app) {
   const s = app && app.session;
   const ft = s && s._focusTurn;
-  if (!ft) { try { require('./toolfunnel').close(s); } catch { /* none */ } return null; }
+  if (!ft) return null;
   s._focusTurn = null;
   const m = ft.metrics;
   try {
@@ -379,8 +374,6 @@ function afterTurn(app) {
   m.toolCalls = byName;
   m.fullFileReads = fullReads;
   m.searches = searches;
-  try { const all = require('./tools').names(app); m.funnel = require('./toolfunnel').view(s, all); } catch { /* measurement only */ }
-  try { require('./toolfunnel').close(s); } catch { /* none */ }
   logMetrics(m);
   return m;
 }
@@ -391,4 +384,4 @@ function section(session) {
   return p && session._role && (session._role === 'agent' || p.role === session._role) ? p.text : '';
 }
 
-module.exports = { build, research, renderNeighbourhood, prepare, afterTurn, section, ruleValues, kindOf, shapeOf, pointsAt, MAX_RELEVANT };
+module.exports = { build, research, renderNeighbourhood, prepare, afterTurn, section, ruleValues, kindOf, pointsAt, MAX_RELEVANT };

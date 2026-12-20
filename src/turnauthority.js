@@ -5,8 +5,8 @@
 const guard = require('./turnguard');
 const journal = require('./sessionjournal');
 
-/** A turn is starting, and THIS process is answerable for it. */
-function begin(app) {
+/** A turn is starting, and THIS process is answerable for it. `asked` is the prompt: the session file only gets it when the turn ends. */
+function begin(app, asked = '') {
   const session = app && app.session;
   if (!session || !session.id) return;
   // THE ONE START STAMP a session with no terminal clock reads (sessionstatus.js).
@@ -16,7 +16,7 @@ function begin(app) {
   let pc = {};
   try { pc = require('./provider').resolve({ ...app.cfg, _evidence: app.connectionEvidence }); } catch { pc = {}; }
   guard.begin(app, { model: pc.model || '' });
-  journal.note(app, { type: 'turn.begin', model: pc.model || '', provider: pc.provider || '', connectionId: pc.connectionId || '' });
+  journal.note(app, { type: 'turn.begin', model: pc.model || '', provider: pc.provider || '', connectionId: pc.connectionId || '', ...(asked ? { asked: String(asked).slice(0, 4000) } : {}) });
 }
 
 /** The turn record's ending, in turnrecord.js's words. `record` null is a loop that THREW: a failure, never a completion. */

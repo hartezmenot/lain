@@ -365,14 +365,6 @@ function context(app) {
   return { ok: true, paused: true, session: rec.id, text: out.join('\n') };
 }
 
-/** Where the program is paused, or null — cheap (no adapter probing), for the per-turn packet. */
-function pausedAt(app) {
-  const rec = current(app);
-  if (!rec || rec.state !== STATE.PAUSED || !rec.stack.length) return null;
-  const top = rec.stack.find((f) => f.id === rec.frameId) || rec.stack[0];
-  return { session: rec.id, program: rec.program, reason: rec.stopped ? rec.stopped.reason : 'paused', path: rel(rec, top.path), line: top.line, frame: top.name };
-}
-
 function _reset() { sessions.clear(); breakpoints.clear(); pyCache.clear(); }
 
-module.exports = { STATE, adapters, start, control, setBreakpoints, listBreakpoints, evaluate: evaluateIn, expand, selectFrame, setWatches, stop, stopAll, status, sessionState, context, pausedAt, _reset };
+module.exports = { STATE, adapters, start, control, setBreakpoints, listBreakpoints, evaluate: evaluateIn, expand, selectFrame, setWatches, stop, stopAll, status, sessionState, context, _reset };

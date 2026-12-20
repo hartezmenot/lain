@@ -29,30 +29,49 @@ function routes(app, verdict) {
   return { yes: true, why: '', target: t, verdict: verdict || null };
 }
 
-/** LAIN'S COMPACTED HISTORY, for a runtime that does not share LAIN's session store.
- *  Read from session.messages, so a compaction summary written by LAIN stays at the top. */
-function historyBlock(session, currentText) {
+const HISTORY_CHARS = 60000;
+const SUMMARY = /^<summary of the earlier conversation>\n([\s\S]*?)\n<\/summary>\s*/;
+
+/** Keep the start and the end of a long message; say what was cut. */
+function clipMiddle(s, max) {
+  if (s.length <= max) return s;
+  const tail = Math.floor(max / 3);
+  return `${s.slice(0, max - tail)}\n[… ${s.length - max} characters cut …]\n${s.slice(-tail)}`;
+}
+
+/** LAIN'S CONVERSATION, for a runtime that keeps none of it: the compaction summary, then whole messages, newest first to
+ *  get room. Past the budget the person's own messages still go, shortened — what they asked for outlives LAIN's replies. */
+function historyBlock(session, currentText, budget = HISTORY_CHARS) {
   const msgs = (session && Array.isArray(session.messages)) ? session.messages : [];
   const cur = String(currentText || '').trim();
-  const items = [];
+  const summaries = []; const items = [];
   for (let i = 0; i < msgs.length; i++) {
     const m = msgs[i];
     if (!m || (m.role !== 'user' && m.role !== 'assistant') || m.tool_call_id) continue;
-    const txt = String(m.content || '').trim();
-    if (!txt) continue;
-    if (i === msgs.length - 1 && m.role === 'user' && txt === cur) continue;
-    items.push(`${m.role === 'user' ? 'User' : 'Assistant'}: ${txt}`);
+    let txt = require('./images').clean(String(m.content || '')).trim();
+    const sum = m.role === 'user' ? SUMMARY.exec(txt) : null;
+    if (sum) { summaries.push(sum[1]); txt = txt.slice(sum[0].length).trim(); }
+    if (!txt || (i === msgs.length - 1 && m.role === 'user' && txt === cur)) continue;
+    items.push({ user: m.role === 'user', job: m.role === 'user' && txt.startsWith('# Background results'), txt });
   }
-  const isSummary = (s) => s.startsWith('User: <summary of the earlier conversation>');
-  const head = items.filter(isSummary).join('\n').slice(0, 6000);
-  const rest = items.filter((s) => !isSummary(s));
-  let body = rest.join('\n');
-  const budget = head ? 4000 : 8000;
-  if (body.length > budget) body = body.slice(-budget);
-  return [head, body].filter(Boolean).join('\n');
+  const out = []; let used = 0; let left = 0;
+  for (let k = items.length - 1; k >= 0; k--) {
+    const it = items[k];
+    const recent = items.length - k <= 6;
+    let t = clipMiddle(it.txt, it.job ? 1500 : recent ? 12000 : it.user ? 3000 : 2000);
+    if (used + t.length > budget) {
+      t = it.user && !it.job ? clipMiddle(it.txt, 300) : '';
+      if (!t || used + t.length > budget * 1.2) { left++; continue; }
+    }
+    used += t.length;
+    out.unshift(`${it.user ? 'User' : 'Assistant'}: ${t}`);
+  }
+  if (left) out.unshift(`[${left} earlier message(s) left out for length]`);
+  if (summaries.length) out.unshift(`Summary of the earlier conversation:\n${clipMiddle(summaries.join('\n'), 8000)}`);
+  return out.join('\n\n');
 }
 
-async function* run(app, text, verdict, { from = null, typed = false, signal = null } = {}) {
+async function* run(app, text, verdict, { from = null, typed = false, signal = null, onStatus = null } = {}) {
   const session = app.session;
   const t = target(app);
   const record = newRecord(session.id, text, t ? t.modelId : '');
@@ -88,6 +107,20 @@ async function* run(app, text, verdict, { from = null, typed = false, signal = n
   yield { type: 'notice', level: 'info', message: `${adapter.label} is working on this in ${session.cwd}.` };
   let out = ''; let receipt = null; let tools = 0;
   const pending = new Map();
+  // CALLS SENT TOGETHER: the runtime asks the model again only when every one is back (bgdetach.releaseHeld).
+  let together = 0;
+  const bg = require('./bgdetach');
+  const holdMs = Number(process.env.LAIN_HOLD_MS) || bg.HOLD_MS;
+  const unhold = setInterval(() => { if (together > 1 && pending.size) bg.releaseHeld(app, session, record.turnId, holdMs); }, Math.min(5000, holdMs));
+  if (unhold.unref) unhold.unref();
+  // WHAT IT IS DOING, for the live row: the runtime runs its own loop, so nothing else announces it — the row said
+  // `starting…` for the whole turn. The newest tool still running, else the model.
+  const progress = require('./streamprogress');
+  let live = null;
+  const announce = (p) => { if (onStatus) { try { onStatus(p); } catch { /* a redraw is not the turn */ } } };
+  const onModel = () => { live = progress.begin(); live.model = t.modelId; announce({ phase: 'WAITING_MODEL', step: 1, live }); };
+  const onTool = (p) => { live = null; announce({ phase: 'RUNNING_TOOL', tool: p.name, target: p.target, label: require('./describe').liveLabel(p.name, p.input, app) }); };
+  onModel();
   // THE RUNTIME'S TOOL NAMES → LAIN'S. A LAIN MCP call is named mcp__lain__<tool>;
   // a runtime built-in that slipped through keeps its human meaning.
   const ALIAS = { Read: 'read_file', Write: 'write_file', Edit: 'edit_file', MultiEdit: 'edit_file', Bash: 'shell', Glob: 'glob', Grep: 'grep', LS: 'list_dir', WebFetch: 'web_fetch', TodoWrite: 'todo_write' };
@@ -110,7 +143,7 @@ async function* run(app, text, verdict, { from = null, typed = false, signal = n
   const history = historyBlock(session, text);
   // LAIN'S OWN RULES — the same prompt an API route gets (identity, discipline, AGENTS.md), not a summary of them.
   let own = '';
-  try { const p = require('./simpleprompt').of(app, { session }); own = [p.stable, p.live].filter(Boolean).join('\n\n'); } catch { own = ''; }
+  try { const p = require('./simpleprompt').of(app, { session }); const g = await require('./guide').next(session, { effort: t.lainEffort || t.effort, signal }); own = [p.stable, p.live, require('./guide').section(g)].filter(Boolean).join('\n\n'); } catch { own = ''; }
   const system = [
     own,
     bridge ? 'The tools named above are offered here with the prefix mcp__lain__ (read_file is mcp__lain__read_file). They are LAIN\'s own tools.' : '',
@@ -124,6 +157,8 @@ async function* run(app, text, verdict, { from = null, typed = false, signal = n
     const promptText = effortLine ? `${String(text)}\n\n${effortLine}` : String(text);
     for await (const ev of adapter.agent(app, { prompt: promptText, system, model: t.modelId, effort: t.effort, cwd: session.cwd, signal, instanceId: t.instanceId, mcp: bridge ? { url: bridge.url, token: bridge.token } : null })) {
       if (!ev) continue;
+      if (live && ev.type === 'reasoning') { progress.reasoning(live, String(ev.chunk || '').length); continue; }
+      if (live && ev.type === 'text') progress.text(live, ev.chunk);
       if (ev.type === 'text') { out += ev.chunk; yield { type: 'text', chunk: ev.chunk }; continue; }
       // THE RUNTIME'S TOOLS ARE LAIN ACTIONS: journalled, shown as the same
       // Read / Write / shell rows every harness shows, and kept on the turn.
@@ -132,9 +167,12 @@ async function* run(app, text, verdict, { from = null, typed = false, signal = n
         const input = lainInput(name, ev.input);
         const target = String(input.query || input.url || input.file_path || input.path || input.pattern || input.command || '').split('\n')[0].slice(0, 160);
         tools++;
-        if (ev.id != null) pending.set(ev.id, { name, input, at: Date.now() });
+        if (!/^(?:mcp__lain__|lain_)/.test(String(ev.name || ''))) require('./featureledger').note({ kind: 'outside', name: ev.name || 'tool', via: t.runtime, cwd: session.cwd });   // its own tool, not LAIN's
+        together = pending.size ? together + 1 : 1;
+        if (ev.id != null) pending.set(ev.id, { name, input, target: require('./describe').describeTarget(name, input) || target, at: Date.now() });
         try { require('./sessionjournal').note(app, { type: 'tool.start', id: ev.id || null, name, target, runtime: t.runtime }); } catch { /* a record */ }
         yield { type: 'tool_start', name, input, id: ev.id || null };
+        onTool((ev.id != null && pending.get(ev.id)) || { name, input, target });
         continue;
       }
       if (ev.type === 'runtime_tool_result') {
@@ -148,6 +186,8 @@ async function* run(app, text, verdict, { from = null, typed = false, signal = n
           record.toolNames.push(p.name);
           yield { type: 'tool_result', name: p.name, input: p.input, output: '', isError: Boolean(ev.isError), id: ev.id };
         }
+        const still = [...pending.values()].pop();
+        if (still) onTool(still); else onModel();
         continue;
       }
       if (ev.type === 'usage') receipt = ev;
@@ -167,16 +207,32 @@ async function* run(app, text, verdict, { from = null, typed = false, signal = n
       record.stopReason = 'aborted';
       yield { type: 'notice', level: 'info', message: `${adapter.label} was stopped.` };
     } else {
-      record.stopReason = 'provider';
-      record.errors.push({ kind: 'RUNTIME', message: e.message });
-      record.providerFailure = { provider: t.runtime, connectionId: t.connectionId, kind: 'RUNTIME', message: e.message };
-      yield { type: 'provider_failure', provider: adapter.label, connectionId: t.connectionId, kind: 'RUNTIME', message: e.message, skipped: false, hint: '' };
+      // A LIMIT IS NOT A FAULT: named as one, it waits for its reset or moves account (submitclose.js), as on every other route.
+      const { KIND, classify } = require('./errors');
+      const f = classify(e);
+      const limited = f.kind === KIND.RATE_LIMITED || f.kind === KIND.QUOTA;
+      if (limited && out.trim()) {   // what it had said is what the resumed turn continues from
+        record.text = out;
+        record.narration.push({ step: 1, text: out.trim(), at: Date.now() });
+        session.messages.push({ role: 'assistant', content: out, ts: new Date().toISOString(), provenance: { runtime: t.runtime, model: t.modelId } });
+      }
+      const limit = limited ? { ...f, provider: adapter.label, model: t.modelId, connectionId: t.connectionId, resumeAt: f.retryAfterMs > 0 ? Date.now() + f.retryAfterMs : null } : null;
+      if (limit && require('./ratelimit').worthAsking(f)) {
+        record.stopReason = 'rate-limited';
+        record.providerFailure = limit;
+      } else {
+        record.stopReason = 'provider';
+        record.errors.push({ kind: limit ? limit.kind : 'RUNTIME', message: e.message });
+        record.providerFailure = limit || { provider: t.runtime, connectionId: t.connectionId, kind: 'RUNTIME', message: e.message };
+        yield { type: 'provider_failure', provider: adapter.label, connectionId: t.connectionId, kind: limit ? limit.kind : 'RUNTIME', message: e.message, skipped: false, hint: '' };
+      }
     }
   } finally {
+    clearInterval(unhold);
     if (bridge) bridge.close();
   }
   turnclose.close(session, session.lifecycle || null, record);
   yield { type: 'done', record };
 }
 
-module.exports = { routes, run, target, AGENT_RUNTIMES };
+module.exports = { routes, run, target, historyBlock, AGENT_RUNTIMES };

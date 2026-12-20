@@ -56,7 +56,7 @@ function prefs(session) {
 }
 
 /** Tools that only read (or whose inner calls are gated on their own), whatever their flag says. */
-const ALWAYS_READ = new Set(['plan_write', 'plan_findings', 'plan_step_done', 'report_finding', 'scratch', 'ask_user', 'concept', 'architecture', 'wiring',
+const ALWAYS_READ = new Set(['plan_write', 'plan_findings', 'plan_step_done', 'report_finding', 'scratch', 'ask_user',
   'request_browser', 'request_computer', 'job_status', 'understand', 'engineering_brief', 'review_changes', 'todo_write', 'exit_plan', 'Skill', 'tool_search', 'Agent']);
 const SHELLS = /^(shell|run_(bash|powershell|cmd))$/;
 

@@ -178,17 +178,6 @@ const DOORS = [
     id: 'debug.context', kind: KIND.READ, what: 'the paused debugger state, when the program is paused: why it stopped, where, the call stack, the frame\'s variables and the source lines around it',
     run: (app) => require('./dap/manager').context(app),
   },
-  {
-    id: 'project.reconcile', kind: KIND.READ, what: 'compare the recorded architecture with what is on disk now (missing, damaged, drifted components)',
-    run: (app) => {
-      const root = attachedRoot(app);
-      if (!root) return { ok: false, why: 'no project is open' };
-      const rc = require('./reconcile');
-      const m = require('./architecture').load(root);
-      const report = rc.run(root, { model: m });
-      return { ok: true, text: rc.say(m, report) || `checked ${report.checked} component(s): nothing missing, damaged or drifted`, counts: { checked: report.checked, missing: report.missing, damaged: report.damaged } };
-    },
-  },
   // THE ASSISTANT (assistant/doors.js): the one task store, with its own validation and channel permissions.
   ...require('./assistant/doors').DOORS(KIND, go),
 ];

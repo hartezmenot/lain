@@ -74,6 +74,7 @@ if (argv[0] === 'auth' && argv[1] === 'login') {
   let prompt = '';
   process.stdin.on('data', (d) => { prompt += d; });
   process.stdin.on('end', async () => {
+    if (process.env.FAKE_CLAUDE_STDIN) fs.writeFileSync(process.env.FAKE_CLAUDE_STDIN, prompt);
     // THE SDK CONTROL PROTOCOL (claudecontrol.js): a session that sends ONLY control requests generates nothing. It is
     // answered from this profile's files — fake-models.json (the catalog) and fake-limits.json (0–1 used) — and logged
     // to controls.jsonl so a test can prove no prompt ran.

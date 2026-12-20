@@ -35,12 +35,6 @@ function load() {
   return cached;
 }
 
-/** The files an installed build bundles (distribution/payload.js). */
-function packageFiles(dir = root()) {
-  if (!dir) return [];
-  try { return JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8')).files || []; } catch { return []; }
-}
-
 function _reset() { cached = null; }
 
-module.exports = { CONTRACT, root, load, candidates, packageFiles, _reset };
+module.exports = { CONTRACT, root, load, candidates, _reset };

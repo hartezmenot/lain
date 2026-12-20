@@ -154,7 +154,12 @@ function exec(argv) {
     out({ type: 'turn.completed', usage: { input_tokens: Math.max(1, Math.ceil(prompt.length / 4)), cached_input_tokens: 0, output_tokens: Math.ceil(text.length / 4) } });
   });
 }
-if (process.argv[2] === 'exec') { exec(process.argv.slice(3)); return; }
+// GLOBAL FLAGS come before the subcommand, as in the real codex (`codex -c analytics.enabled=false exec …`); recorded for tests.
+const argv = process.argv.slice(2);
+const globalConfig = [];
+while (argv[0] === '-c' && argv.length > 1) { globalConfig.push(argv[1]); argv.splice(0, 2); }
+if (process.env.FAKE_CODEX_ARGS_FILE) { try { require('fs').appendFileSync(process.env.FAKE_CODEX_ARGS_FILE, `${JSON.stringify({ globalConfig, sub: argv[0] || null })}\n`); } catch { /* record only */ } }
+if (argv[0] === 'exec') { exec(argv.slice(1)); return; }
 
 let buf = '';
 process.stdin.setEncoding('utf8');

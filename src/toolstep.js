@@ -33,9 +33,10 @@ async function run(call, { session, evidence = null, toolCtx }) {
   if (call && call.malformed) return { result: require('./finish').malformedResult(call), substitute: null, checkpoint: null, gate: null };
   // A WHOLE READ THAT CANNOT FIT (or was elided last time) IS NARROWED, not
   // repeated — readcoverage.js. It never enters the whole-file ledger.
-  const narrowed = require('./readcoverage').guard(session, call, toolCtx || {});
+  const narrowed = require('./peek').narrow(session, call, toolCtx || {}) || require('./readcoverage').guard(session, call, toolCtx || {});
   if (narrowed) {
     if (evidence && typeof evidence.noteRange === 'function') evidence.noteRange(call.input.path, narrowed.meta.coverage.returned);
+    require('./featureledger').note({ name: call.name, cwd: toolCtx && toolCtx.cwd });
     return { result: narrowed, substitute: narrowed, checkpoint: null, gate: null };
   }
   const gate = progress.before(session, call.name, call.input);
@@ -46,6 +47,7 @@ async function run(call, { session, evidence = null, toolCtx }) {
     ledger = null;
   }
   const substitute = (gate && gate.substitute) || ledger;
+  if (substitute) require('./featureledger').note({ name: call.name, cwd: toolCtx && toolCtx.cwd });   // answered without running: still a use
   const t0 = Date.now();
   let result = substitute || await toolRegistry.execute(call.name, call.input, toolCtx);
   require('./perfmark').add(`tool:${call.name}`, Date.now() - t0);
@@ -58,8 +60,25 @@ async function run(call, { session, evidence = null, toolCtx }) {
   if (!(result && result.fromEvidence)) {
     result = progress.after(session, call.name, call.input, result, gate, { toolCallId: call.id });
   }
-  if (result && !substitute) finalStep(session, call, result, toolCtx);
+  if (result && !substitute) {
+    finalStep(session, call, result, toolCtx);
+    await emptyPass(session, call, result, toolCtx || {});
+  }
   return { result, substitute, checkpoint: (result && result.checkpoint) || null, gate };
+}
+
+/** A PASS THAT PROVED NOTHING is said so in its own result (emptypass.js). */
+async function emptyPass(session, call, result, toolCtx) {
+  try {
+    const ep = require('./emptypass');
+    const cwd = toolCtx.cwd || (session && session.cwd);
+    if (Array.isArray(result.mutated)) ep.noteEdit(session, result.mutated, cwd);
+    // A hidden tool arrives inside call_tool: { name: 'run_tests', arguments: {…} }.
+    const inner = call.name === 'call_tool' && call.input ? { name: String(call.input.name || ''), input: call.input.arguments || {} } : { name: call.name, input: call.input || {} };
+    if (!/^(?:shell$|run_)/.test(inner.name)) return;
+    const said = await ep.note({ session, name: inner.name, command: inner.input.command, result, cwd, app: toolCtx.app || null, signal: toolCtx.signal || null });
+    if (said) result.output = `${said}\n\n${String(result.output || '')}`;
+  } catch { /* a second look never fails the call */ }
 }
 
 /** THE FINAL-SMOKE SIDE OF A CALL (finalsmoke.js). */
@@ -100,7 +119,7 @@ function tempFacts(session, call, result, toolCtx, fsm, cwd) {
 }
 
 /** INDEPENDENT READS OF ONE STEP, STARTED TOGETHER (profile.js concurrency). */
-const PARALLEL_READS = new Set(['read_file', 'read_symbol', 'grep', 'glob', 'list_dir', 'locate', 'file_info', 'symbols', 'outline', 'dependents']);
+const PARALLEL_READS = new Set(['read_file', 'read_symbol', 'grep', 'glob', 'list_dir', 'locate', 'peek', 'file_info', 'symbols', 'outline', 'dependents']);
 
 function prefetch(calls, opts, limit) {
   const out = new Map();

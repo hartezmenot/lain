@@ -151,11 +151,13 @@ function kindOf(entry) {
 // why (the god-object guard was pointing at exactly this seam).
 const { userAnchor } = require('./feeduser');
 
-function renderFeed(entries, width) {
+function renderFeed(entries, width, { openPrompts = null } = {}) {
   const { P } = require('./paint');
   const out = [];
   // Drawn-line index -> the user message on that line.
   Object.defineProperty(out, 'userAt', { value: Object.create(null), enumerable: false, writable: true });
+  // Every drawn row of a user message -> { text, expands } (ui/feeduser.js).
+  Object.defineProperty(out, 'userRowAt', { value: Object.create(null), enumerable: false, writable: true });
   // Drawn-line index -> the turn index that prompt belongs to. See ui/rewind.js.
   Object.defineProperty(out, 'userTurnAt', { value: Object.create(null), enumerable: false, writable: true });
   // Drawn-line index -> the FILE that line names.
@@ -163,6 +165,8 @@ function renderFeed(entries, width) {
   // WHERE A [Diff] CONTROL AND AN EXPANDED HUNK LANDED — ui/difftoggle.js.
   Object.defineProperty(out, 'diffAt', { value: Object.create(null), enumerable: false, writable: true });
   Object.defineProperty(out, 'hunkAt', { value: Object.create(null), enumerable: false, writable: true });
+  // Every drawn row of a code block -> what it is to a copy (ui/codecopy.js).
+  Object.defineProperty(out, 'codeAt', { value: Object.create(null), enumerable: false, writable: true });
   const labels = width >= LABEL_MIN_WIDTH;
   // WHERE THE CURRENT RUN OF CALLS BEGINS. The last one is the work in hand;
   // everything before it has finished and recedes. See the action branch below.
@@ -250,8 +254,9 @@ function renderFeed(entries, width) {
         run.push(entries[j].text || '');
         j += 1;
       }
-      userAnchor(out, source || run.join(String.fromCharCode(10)), width, P, { steer: Boolean(e.steer) });
-      if (e.turn != null) out.userTurnAt[out.length - 1] = e.turn;
+      const whole = source || run.join(String.fromCharCode(10));
+      if (e.turn != null) out.userTurnAt[out.length] = e.turn;
+      userAnchor(out, whole, width, P, { steer: Boolean(e.steer), open: Boolean(openPrompts && openPrompts.has(whole)) });
       // A QUIET RULE BETWEEN WHAT WAS ASKED AND WHAT CAME BACK — the one other
       // major boundary in an exchange. Only when something follows it.
       if (j < entries.length && entries[j].kind !== 'user') out.push(P.meta('─'.repeat(Math.max(8, Math.min(width, DIVIDER_MAX) >> 1))));
@@ -266,9 +271,12 @@ function renderFeed(entries, width) {
       while (j < entries.length && entries[j].kind === 'model') { run.push(entries[j].text || ''); j += 1; }
       const md = require('./markdown');
       if (md.looksMarked(run.join('\n'))) {
-        for (const row of md.render(run, Math.max(12, width - indent.length))) {
+        const drawn = md.render(run, Math.max(12, width - indent.length));
+        drawn.forEach((row, n) => {
+          const code = drawn.codeAt[n];
+          if (code) out.codeAt[out.length] = code.label ? code : { ...code, col: code.col + indent.length };
           out.push(row ? indent + row : '');
-        }
+        });
         i = j - 1;
         continue;
       }

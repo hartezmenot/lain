@@ -157,13 +157,13 @@ async function assess(app) {
   ]);
 
   const hasModule = (f) => fs.existsSync(path.join(srcDir, f));
-  const dash = commands.REGISTRY.has('/dash');
+  const dash = hasModule('phone.js');
   g('Known gaps', [
     row('Cross-run learning', crossRun ? STATE.IMPLEMENTED : STATE.MISSING,
       crossRun ? 'a learning store is present' : 'no memory of past runs — each session starts cold'),
     // The AREA column is 22 wide; a longer label is truncated, and a row that reads "Remote dashboard
     row('Remote dashboard', dash ? STATE.IMPLEMENTED : STATE.MISSING,
-      dash ? '/dash — localhost by default; LAN only when explicitly asked for' : 'no web dashboard configured'),
+      dash ? 'lain phone — on the ZeroTier address only; sending needs its QR code, 8-digit code or password' : 'no web dashboard configured'),
     hasModule('mcp.js') ? null : row('Desktop seam', STATE.MISSING, 'no bridge seam in the tree'),
   ]);
 

@@ -186,4 +186,4 @@ class Checkpoints {
   }
 }
 
-module.exports = { Checkpoints, MAX_FILE_BYTES, snapshot };
+module.exports = { Checkpoints, MAX_FILE_BYTES, snapshot, digest, digestOf };

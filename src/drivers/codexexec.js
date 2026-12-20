@@ -75,7 +75,7 @@ async function* execCore({ app, id, text, args, cwd, kind, signal }) {
   const root = (app && app._sibling) || app;
   const bin = (h.binary && h.binary()) || require('../providerdrivers').get('codex').binary((root && root.cfg) || {});
   if (!bin) { const e = new Error('Codex is not installed (no codex on PATH)'); e.status = 503; throw e; }
-  const fullArgs = [...(bin.args || []), ...args];
+  const fullArgs = [...(bin.args || []), ...require('../privacy').CODEX_ARGS, ...args];   // no analytics, no /feedback
   const child = spawn(bin.command, fullArgs, { env: { ...process.env, CODEX_HOME: h.layout.home }, cwd, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
   const work = require('../accountwork').begin('codex', id, { kind, pid: child.pid });   // this account is working until the process ends
   const reg = require('../runtimeregistry').register(child, { purpose: `runtime:codex-${kind}`, label: `codex exec (${rec.display_name})`, command: `${bin.command} ${fullArgs.join(' ')}`, policy: { onOwnerExit: 'stop' } });
@@ -129,7 +129,12 @@ async function* chat(pc, messages, opts = {}) {
   const { system, prompt } = require('./runtimechat').flatten(messages);
   // LAIN'S POLICY in Codex's own frame (discipline/constitution.js) — rendered from LAIN, not a second authority.
   const text = system ? `${require('../discipline/constitution').wrap('codex', system)}\n\n${prompt}` : prompt;
-  yield* execCore({ app: opts.app || null, id: instanceOf(pc), text, args: argsFor(pc.model, pc.reasoningEffort || null), cwd: workDir(), kind: 'chat', signal: opts.signal || null });
+  const args = argsFor(pc.model, pc.reasoningEffort || null);
+  // PICTURES the newest user message names (images.js), as Codex's own --image; `=` keeps the `-` (stdin) positional.
+  const last = [...messages].reverse().find((m) => m && m.role === 'user');
+  const pics = last ? require('../images').refs(String(last.content || '')).slice(0, require('../images').MAX_PER_REQUEST) : [];
+  if (pics.length) args.splice(args.length - 1, 0, ...pics.map((p) => `--image=${p.file}`));
+  yield* execCore({ app: opts.app || null, id: instanceOf(pc), text, args, cwd: workDir(), kind: 'chat', signal: opts.signal || null });
 }
 
 /** AGENT (runtimedispatch adapter shape): workspace-write in the project folder. */

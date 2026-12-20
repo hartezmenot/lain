@@ -1,24 +1,22 @@
 'use strict';
 
-/** THE RETRIEVAL GROUP — dictionary terms + addressable evidence + project memory, matched to the
+/** THE RETRIEVAL GROUP — addressable evidence + project memory, matched to the
  *  current question and injected into the live tail by contextfit, so a low-context model can read
  *  long material through pointers instead of carrying it all in the window.
  *
- *  WHY THESE THREE, AND WHY THEY DO NOT CLASH: each pointer store already existed and never
+ *  WHY THESE TWO, AND WHY THEY DO NOT CLASH: each pointer store already existed and never
  *  conflicted only because nothing injected them together. The boundaries kept here:
- *  - DICTIONARY is project vocabulary (term -> location/purpose/invariant, freshness-proved);
- *    EVIDENCE is computed results (key -> content, generation-stamped, stale when its deps move);
+ *  - EVIDENCE is computed results (key -> content, generation-stamped, stale when its deps move);
  *    MEMORY is durable concerns (open items only; the first few already ride the system prompt
  *    via memory.digest, so matched items beyond those are the ones injected here).
- *  - DEDUPE against recent history: a term or content already present in the last messages
+ *  - DEDUPE against recent history: content already present in the last messages
  *    (including a compaction summary that retained it verbatim) is not injected again.
  *  - STALE evidence is never injected (evidencerefs.standing), so a moved-on result cannot
- *    contradict the current tree; dictionary hits carry their LOCATION pointer, so the model
- *    can re-read the exact slice instead of trusting a possibly-aged purpose line.
+ *    contradict the current tree.
  *  - FRAMING + CACHE: recall() returns plain section text; contextfit appends it to the live
  *    tail, which buildWire frames as generated context (<lain-context>, never the user's voice)
  *    AFTER history — the system/tools/history prefix that prompt caching rests on never moves.
- *  - CAPS: at most 4 dictionary terms, 3 evidence entries, 3 memory items, 8000 chars total.
+ *  - CAPS: at most 3 evidence entries, 3 memory items, 8000 chars total.
  *    cachebudget may still reduce the live tail when over budget — retrieval loses to fit, by design.
  */
 
@@ -59,33 +57,6 @@ const STOPWORDS = new Set(('the what is are was were does did do how why where w
 
 function wordsOf(text) {
   return [...new Set(String(text || '').toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length >= 3 && !STOPWORDS.has(w)))];
-}
-
-/** Dictionary terms the question touches (word-level: the store's own search, per word).
- *  Freshness gate (parity with evidenceHits): an entry whose location changed since
- *  its proof stamp was taken is marked stale and rendered pointer-only by recall(),
- *  so an aged purpose line never rides the prompt as current truth. */
-function dictHits(session, query, recent) {
-  const root = (session && session.cwd) || process.cwd();
-  let dict;
-  try { dict = require('./dictionary').load(root); } catch { return []; }
-  const dictionary = require('./dictionary');
-  const seen = new Set();
-  const hits = [];
-  for (const w of wordsOf(query)) {
-    for (const e of dictionary.search(dict, w, { max: 2 })) {
-      if (seen.has(e.term)) continue;
-      seen.add(e.term);
-      if (recent.toLowerCase().includes(String(e.term).toLowerCase())) continue;   // already in context (or in the summary)
-      let stale = false;
-      if (e.proof && e.proof.length) {
-        try { stale = require('./freshness').ofEvidence(root, e.proof).state === 'STALE'; } catch { stale = false; }
-      }
-      hits.push(stale ? { ...e, _stale: true } : e);
-      if (hits.length >= 4) return hits;
-    }
-  }
-  return hits;
 }
 
 /** Addressable-evidence entries the question matches, still true (never stale), not already quoted. */
@@ -151,13 +122,6 @@ function recall(session, pc) {
     if (!query) return '';
     const recent = recentText(session);
     const parts = [];
-    const dict = dictHits(session, query, recent);
-    if (dict.length) {
-      const dictionary = require('./dictionary');
-      parts.push('Project dictionary (what these words mean, and where they live):\n' + dict.map((e) => (e._stale
-        ? `TERM: ${e.term} (${e.kind})\nLOCATION: ${e.location}\nNOTE: changed since this entry was defined — re-read the location instead of trusting a purpose line.`
-        : dictionary.render(e))).join('\n\n'));
-    }
     const ev = evidenceHits(session, query, recent);
     if (ev.length) {
       parts.push('Evidence already computed this session (reused as-is, not re-read):\n'
@@ -172,4 +136,4 @@ function recall(session, pc) {
   } catch { return ''; }
 }
 
-module.exports = { recall, lastUserText, dictHits, evidenceHits, memoryHits, MAX_CHARS };
+module.exports = { recall, lastUserText, evidenceHits, memoryHits, MAX_CHARS };

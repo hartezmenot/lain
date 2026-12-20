@@ -250,6 +250,14 @@ class Screen {
     });
     // THE COLUMN THE FEED STARTS ON, for ui/textselect.js: a click at screen column x is column `x - feedCol` of the line under it, and the frame moved…
     this.rowMap.feedCol = col0;
+    // THE WAY BACK DOWN, where the eye is: the feed's last row while the view is above the newest output. Click, or End.
+    this.rowMap.jumpRow = 0;
+    if (!this.stickToBottom && this.workspaceScroll < maxScroll && feedRows >= 5) {
+      const fresh = Math.max(0, (Number(lines.spoken) || 0) - this._anchorSpoken);
+      const pill = ` ↓ Jump to latest${fresh ? ` · ${fresh} new` : ''} · End `;
+      painted[feedRows - 1] = ' '.repeat(Math.max(0, Math.floor((box.width - T.width(pill)) / 2))) + P.surface(pill);
+      this.rowMap.jumpRow = row + feedRows - 1;
+    }
     for (let i = 0; i < feedRows; i++) {
       buf.push(L(at(row++, col0) + views.clip(painted[i] || '', box.width)));
     }

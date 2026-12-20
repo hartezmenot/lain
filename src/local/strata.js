@@ -2,7 +2,8 @@
 
 /** STRATA (the PolyStrata server) — a local OpenAI-compatible runtime reached through its documented HTTP API.
  *
- * LAIN never starts it (unlike llama.cpp, which LAIN owns): the person runs the Strata server themselves
+ * LAIN never owns it (unlike llama.cpp): the person runs the Strata server themselves, and LAIN only asks for their
+ * service to start when `local.strata.service` names one (localservice.js)
  * (`lain --serve` is LAIN's own server; Strata is a separate local server, by default
  * http://127.0.0.1:8080/v1). Discovery only reads GET /models; chat goes to POST /chat/completions
  * through provider.js's OpenAI dialect, exactly as llama.cpp's owned server is driven. No account and
@@ -59,6 +60,7 @@ function mapModel(m) {
     tools: true,                 // the server answers OpenAI tool calls (verified through its /v1/chat/completions)
     embedding: false,
     efforts: Array.isArray(m.supported_reasoning_efforts) ? m.supported_reasoning_efforts : null,
+    thinking: Array.isArray(meta.reasoning_effort) ? meta.reasoning_effort : null,   // an on/off switch: ["none", "high"]; only stated while loaded
   };
 }
 
@@ -69,7 +71,9 @@ async function refresh(app, { fetchFn = fetch } = {}) {
   const out = { at: Date.now(), endpoint: ep.url, endpointConfigured: ep.configured, binary: null, running: models.ok, version: null, why: models.ok ? null : models.why, models: [], loaded: [] };
   if (!models.ok) { const prev = readCache(); writeCache({ ...out, models: (prev && prev.models) || [] }); return { ...out, models: (prev && prev.models) || [], stale: Boolean(prev && prev.models && prev.models.length) }; }
   const list = models.body && Array.isArray(models.body.data) ? models.body.data : [];
-  out.models = list.slice(0, 200).map(mapModel);
+  // AN UNLOADED MODEL STATES NO SWITCH: keep what it declared when it was last loaded.
+  const before = new Map(((readCache() || {}).models || []).map((m) => [m.name, m.thinking]));
+  out.models = list.slice(0, 200).map(mapModel).map((m) => (m.thinking ? m : { ...m, thinking: before.get(m.name) || null }));
   out.loaded = out.models.map((m) => ({ name: m.name, modelId: m.id }));
   // CALIBRATION STATE (local/calibrate.js): RustingStrata's native API on the same
   // origin reports whether the loaded model is calibrated on this machine. Other
@@ -96,6 +100,16 @@ function cached() { return readCache(); }
 
 // --------------------------------------------------------------- chat ------
 
+/** LAIN EFFORT ON A MODEL THAT CAN ONLY THINK OR NOT: Low and Medium answer directly (and think once they
+ *  repeat themselves), High and above think. Only as the server declares; otherwise null. */
+function thinkingFor(name, lainEffort, stuck = false) {
+  const m = ((readCache() || {}).models || []).find((x) => x.name === name);
+  if (!lainEffort || !m || !Array.isArray(m.thinking) || !m.thinking.includes('none')) return null;
+  return ['low', 'medium'].includes(lainEffort) && !stuck ? 'none' : (m.thinking.includes('high') ? 'high' : null);
+}
+
+const learned = new Set();   // models asked for their switch once after loading, this process
+
 /** ONE REQUEST (provider.js event vocabulary): LAIN's OpenAI dialect against the Strata server.
  *  Reuses provider.openaiChat (streaming, tool-call accumulation, reasoning fields, usage) exactly as
  *  llama.cpp's owned server is driven; the only Strata-specific facts are the base URL, the model id
@@ -104,7 +118,7 @@ async function* chat(pc, messages, opts = {}) {
   const provider = require('../provider');
   const name = String(pc.model || '').replace(/^strata\//, '');
   const ep = endpoint(opts.app || null);
-  const effort = opts.effort || pc.effort || null;
+  const effort = opts.effort || pc.effort || thinkingFor(name, pc.lainEffort, pc.stuck);
   const inner = provider.openaiChat({
     ...pc, protocol: 'chat', baseUrl: ep.url, model: name, apiKey: 'local', headers: {},
     ...(effort ? { effortWire: 'reasoning_effort', effort: String(effort) } : {}),
@@ -116,8 +130,13 @@ async function* chat(pc, messages, opts = {}) {
     }
     yield ev;
   }
+  // The request loaded the model, so a switch nobody has seen yet is readable now; the next step uses it.
+  if (pc.lainEffort && !learned.has(name)) {
+    const known = ((readCache() || {}).models || []).find((x) => x.name === name);
+    if (!known || !known.thinking) { learned.add(name); await refresh(opts.app || null); }
+  }
 }
 
 function adapterKey(info) { return `${ADAPTER_VERSION}|${(info && info.endpoint) || 'default'}`; }
 
-module.exports = { endpoint, binary, refresh, cached, chat, mapModel, adapterKey, ADAPTER_VERSION };
+module.exports = { endpoint, binary, refresh, cached, chat, mapModel, thinkingFor, adapterKey, ADAPTER_VERSION };

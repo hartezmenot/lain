@@ -11,7 +11,7 @@ const ALIAS = {
   shell: ['shell', 'run_bash', 'run_powershell', 'run_cmd', 'bash'],
   edit: ['edit_file', 'write_file', 'apply_patch', 'move_file', 'rename_symbol'],
   write: ['write_file'],
-  read: ['read_file', 'grep', 'glob', 'list_dir'],
+  read: ['read_file', 'peek', 'grep', 'glob', 'list_dir'],
   webfetch: ['web_fetch'],
   computer: ['computer'],
 };

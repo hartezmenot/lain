@@ -196,13 +196,12 @@ module.exports = async function () {
     assert.ok(lines.userAt, 'and it is still reachable by name');
   });
 
-  await test('SAID: clicking a message puts it back on the INPUT line', () => {
+  await test('SAID: a click opens a message in full and closes it; a RIGHT click puts it on the INPUT line', () => {
     const said = 'fix the stalling engine\nand check the book';
     const { screen } = drawn(oneTurn(said));
     const idx = Object.keys(screen.lastFeedLines.userAt || {}).map(Number);
     assert.ok(idx.length, 'the drawn feed must carry the mapping');
-
-    const input = { line: '', cursor: 0, setLine(t) { this.line = t; this.cursor = t.length; return t; }, emit() {}, selectFrom() {} };
+    const input = { line: 'draft ', cursor: 6, insertText(t) { this.line += t; return true; }, emit() {}, selectFrom() {} };
     const ui = {
       enabled: true, screen, panel: { visible: false },
       app: { input, render: { notice() {} } },
@@ -213,11 +212,39 @@ module.exports = async function () {
       + (screen.rowMap.feedPad || 0);
     // A CLICK IS A PRESS AND A RELEASE. The recall fires on the release, so a
     // press that turns into a drag stays a selection — see ui/mouse.js.
-    handleMouse(ui, { kind: 'press', x: 5, y });
-    assert.strictEqual(input.line, '', 'the press alone must not act — a drag may still follow');
-    handleMouse(ui, { kind: 'release', x: 5, y });
-    assert.strictEqual(input.line, said);
-    assert.strictEqual(input.cursor, said.length, 'and the caret lands at the end, ready to edit');
+    const shown = () => T.strip(screen.lastFeedLines.join('\n'));
+    const click = () => { handleMouse(ui, { kind: 'press', button: 0, x: 5, y }); handleMouse(ui, { kind: 'release', button: 0, x: 5, y }); };
+    handleMouse(ui, { kind: 'press', button: 0, x: 5, y });
+    assert.match(shown(), /engine and check/, 'the press alone must not act — a drag may still follow');
+    handleMouse(ui, { kind: 'release', button: 0, x: 5, y });
+    assert.match(shown(), /engine\s*\n\s+and check the book/, 'open: the line breaks are the person\'s own');
+    assert.strictEqual(input.line, 'draft ', 'a plain click leaves the draft alone');
+    click();
+    assert.match(shown(), /engine and check/, 'a second click closes it');
+    const copy = require('../../src/copy'); const real = copy.toClipboard; let copied = null;
+    copy.toClipboard = (t) => { copied = t; return { ok: true }; };
+    try { handleMouse(ui, { kind: 'press', button: 2, x: 5, y }); handleMouse(ui, { kind: 'release', button: 2, x: 5, y }); } finally { copy.toClipboard = real; }
+    assert.strictEqual(input.line, 'draft ' + said, 'the draft is kept');
+    assert.strictEqual(copied, said);
+  });
+
+  await test('SAID: a long request gets three rows, says there is more, and opens to every word', () => {
+    const said = Array.from({ length: 120 }, (_, i) => `word${i}`).join(' ');
+    const { screen } = drawn(oneTurn(said));
+    const rows = () => screen.lastFeedLines.map(T.strip);
+    assert.strictEqual(Object.keys(screen.lastFeedLines.userRowAt).length, 3);
+    assert.match(rows()[2], /▸ show all/);
+    assert.ok(screen.lastFeedLines.every((l) => T.width(l) <= 90));
+    assert.strictEqual(require('../../src/ui/feeduser').toggle(screen, screen.lastFeedLines.userRowAt[2]), true);
+    for (let i = 0; i < 120; i++) assert.ok(rows().some((r) => new RegExp(`\\bword${i}\\b`).test(r)), `word${i} is shown`);
+  });
+
+  await test('SAID: the saved turn keeps a long request whole', () => {
+    const { App } = require('../../src/app');
+    const s = new App({ interactive: false, cwd: require('../helpers').tmpdir('said-') }).session;
+    const record = require('../../src/turnrecord').newRecord(s.id, 'x'.repeat(5000), 'mock');
+    require('../../src/turnclose').remember(s, record);
+    assert.strictEqual(s.turns[0].userInput.length, 5000);
   });
 
   await test('SAID: DRAGGING across a message selects text and does NOT recall it', () => {

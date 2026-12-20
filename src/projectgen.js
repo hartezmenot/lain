@@ -88,12 +88,9 @@ function advance(root, { file, by = 'user' } = {}) {
 /** The changes after generation `n`, oldest first. */
 function since(root, n) { return current(root).changes.filter((c) => c.n > n); }
 
-/** Pin the generation this process's stable prompt prefix describes. */
-function pinBase(root) { const r = current(root); r.base = r.n; return r.base; }
-
 /** Hear about changes another process made (for derived state such as GUG stale marks). */
 function onForeign(fn) { if (typeof fn === 'function' && !listeners.includes(fn)) listeners.push(fn); }
 
 function _reset() { state.clear(); }
 
-module.exports = { current, advance, since, pinBase, onForeign, _reset, MAX_CHANGES };
+module.exports = { current, advance, since, onForeign, _reset, MAX_CHANGES };

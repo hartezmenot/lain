@@ -159,7 +159,8 @@ async function postSSE(url, headers, body, signal, route = null) {
   if (!res.ok) {
     let detail = '';
     try { detail = (await res.text()).slice(0, 600); } catch { /* body already consumed */ }
-    const err = new Error(`${res.status} ${res.statusText}${detail ? ' — ' + detail : ''}`);
+    const why = require('./privacy').explainRefusal(url, res.status, detail);
+    const err = new Error(`${res.status} ${res.statusText}${why ? ' — ' + why : detail ? ' — ' + detail : ''}`);
     err.status = res.status;
     const ra = res.headers.get('retry-after');
     if (ra) err.retryAfter = Number(ra);
@@ -232,6 +233,8 @@ async function* sseLines(res, signal = null, live = null) {
 function toAnthropic(messages) {
   const system = [];
   const out = [];
+  const pics = require('./images').plan(messages);   // PICTURES a user message names (images.js)
+  const imgs = (m) => (pics.get(m) || []).map((p) => ({ type: 'image', source: { type: 'base64', media_type: p.mime, data: p.data } }));
   for (const m of messages) {
     if (!m) continue;
     if (m.role === 'system') { system.push(String(m.content || '')); continue; }
@@ -261,9 +264,10 @@ function toAnthropic(messages) {
     // NEVER TWO USER TURNS IN A ROW
     const prev = out[out.length - 1];
     if (m.role === 'user' && prev && prev.role === 'user' && Array.isArray(prev.content)) {
-      prev.content.push({ type: 'text', text: String(m.content || '') });
+      prev.content.push(...imgs(m), { type: 'text', text: String(m.content || '') });
       continue;
     }
+    if (m.role === 'user' && pics.has(m)) { out.push({ role: 'user', content: [...imgs(m), { type: 'text', text: String(m.content || '') }] }); continue; }
     out.push({ role: m.role, content: String(m.content || '') });
   }
   return { system: system.join('\n\n'), messages: out };
@@ -357,7 +361,9 @@ async function* anthropicChat(pc, messages, opts) {
 
 // ---------------------------------------------------------------- chat ------
 async function* openaiChat(pc, messages, opts) {
+  const pics = require('./images').plan(messages);   // PICTURES a user message names (images.js)
   const wire = messages.map((m) => {
+    if (m.role === 'user' && pics.has(m)) return { role: 'user', content: [{ type: 'text', text: String(m.content || '') }, ...pics.get(m).map((p) => ({ type: 'image_url', image_url: { url: `data:${p.mime};base64,${p.data}` } }))] };
     if (m.role === 'tool') return { role: 'tool', tool_call_id: m.tool_call_id, content: String(m.content || '') };
     if (m.role === 'assistant' && Array.isArray(m.tool_calls) && m.tool_calls.length) {
       return {
@@ -387,6 +393,7 @@ async function* openaiChat(pc, messages, opts) {
   if (opts.tools && opts.tools.length) {
     payload.tools = opts.tools.map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.parameters } }));
   }
+  require('./privacy').chatPayload(pc.baseUrl, payload);   // no storing or training where the provider lets us say so
   const res = await postSSE(`${pc.baseUrl}/chat/completions`, {
     authorization: `Bearer ${pc.apiKey}`, ...routeHeaders(pc, opts), ...pc.headers,
   }, payload, opts.signal, pc);

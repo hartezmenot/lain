@@ -110,12 +110,25 @@ function envFor(app, instanceId) {
   return h.env();
 }
 
+/** A LONG SYSTEM PROMPT GOES BY FILE: Linux refuses one argument over 128 KB, Windows a whole command line over 32 K characters. */
+function systemArgs(system, tempFiles, platform = process.platform) {
+  const text = require('../images').clean(system);
+  if (Buffer.byteLength(text) <= (platform === 'win32' ? 16000 : 100000)) return ['--system-prompt', text];
+  const dir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'lain-prompt-'));
+  tempFiles.push(dir);
+  const file = path.join(dir, 'system.md');
+  fs.writeFileSync(file, text, { mode: 0o600 });
+  return ['--system-prompt-file', file];
+}
+function dropFiles(dirs) { for (const d of dirs) { try { fs.rmSync(d, { recursive: true, force: true }); } catch { /* the temp folder is cleaned by the system */ } } }
+
 /** Run once; yields provider events and returns the result record. */
 async function* runStream(app, { prompt, system = null, model = null, effort = null, mode = 'chat', cwd = process.cwd(), signal = null, onMeta = null, instanceId = null, mcp = null } = {}) {
   const bin = binary(app);
   if (!bin) { const e = new Error('Claude Code is not installed'); e.status = 503; throw e; }
   // LAIN'S COMPACTION OWNS THE CONTEXT: Claude Code's own auto-compaction is off for an agent run.
-  const env = { ...envFor(app, instanceId), ...(mode === 'agent' ? { DISABLE_AUTO_COMPACT: '1' } : {}) };
+  const env = { ...require('../privacy').CLAUDE_ENV, ...envFor(app, instanceId), ...(mode === 'agent' ? { DISABLE_AUTO_COMPACT: '1' } : {}) };
+  const tempFiles = [];
   const args = ['-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--permission-prompts', 'none'];
   if (model) args.push('--model', model);
   // THE LANE'S EFFORT in Claude Code's own form (fabric/effortcaps.js) — only a level the model declares.
@@ -141,11 +154,22 @@ async function* runStream(app, { prompt, system = null, model = null, effort = n
       args.push('--mcp-config', JSON.stringify(cfg), '--strict-mcp-config', '--tools', '', '--allowedTools', 'mcp__lain__*');
       // ONE SET OF RULES: LAIN's prompt REPLACES Claude Code's, and none of its settings, hooks or CLAUDE.md files load.
       args.push('--setting-sources', '');
-      if (system) args.push('--system-prompt', system);
+      if (system) args.push(...systemArgs(system, tempFiles));
     }
     else if (system) args.push('--append-system-prompt', require('../discipline/constitution').wrap('claude-code', system));
   }
-  const run = cliexec.start(bin, args, { cwd, env, stdin: prompt, signal, purpose: `runtime:${ID}`, label: `Claude Code · ${mode}` });
+  // NO NUL IN A PROCESS ARGUMENT: one (raw bytes pasted as text, images.js `clean`) makes spawn throw before Claude runs.
+  for (let i = 0; i < args.length; i++) if (typeof args[i] === 'string' && args[i].includes('\u0000')) args[i] = require('../images').clean(args[i]);
+  let stdin = require('../images').clean(String(prompt == null ? '' : prompt));
+  // PICTURES the prompt names (images.js) go as image blocks — Claude Code's stream-json input; the text is unchanged.
+  const pics = require('../images').plan([{ role: 'user', content: stdin }]);
+  const parts = [...pics.values()][0] || [];
+  if (parts.length) {
+    args.push('--input-format', 'stream-json');
+    stdin = `${JSON.stringify({ type: 'user', message: { role: 'user', content: [...parts.map((p) => ({ type: 'image', source: { type: 'base64', media_type: p.mime, data: p.data } })), { type: 'text', text: stdin }] } })}\n`;
+  }
+  let run;
+  try { run = cliexec.start(bin, args, { cwd, env, stdin, signal, purpose: `runtime:${ID}`, label: `Claude Code · ${mode}` }); } catch (e) { dropFiles(tempFiles); throw e; }
   // THE RUN IS THIS ACCOUNT'S WORK — connecting or switching another account asks accountwork before it touches anything.
   const work = require('../accountwork').begin(ID, instanceId, { kind: mode, pid: run.pid });
   try {
@@ -193,7 +217,7 @@ async function* runStream(app, { prompt, system = null, model = null, effort = n
     costBasis: 'computed by Claude Code (API-equivalent; a subscription is not billed per token)',
     runtime: { id: ID, session: result.session_id || null, turns: result.num_turns || null, ms: result.duration_ms || null, model: resolvedModel },
   };
-  } finally { require('../accountwork').end(work); }
+  } finally { require('../accountwork').end(work); dropFiles(tempFiles); }
 }
 
 /** The BOT path: a conversation → one Claude Code run with no tools. */
@@ -230,5 +254,5 @@ module.exports = {
   id: ID, label: 'Claude Code', provider: 'anthropic', kind: 'runtime', icon: 'anthropic',
   source: 'Claude Code Runtime', authentication: 'Claude app / runtime sign-in (kept by Claude Code)',
   install: { docs: 'https://docs.anthropic.com/en/docs/claude-code/setup' },
-  binary, discover, telemetry, execution, chat, agent, runStream, limitsFrom, mergeLimits, maskEmail, ALIASES, instanceOf,
+  binary, discover, telemetry, execution, chat, agent, runStream, limitsFrom, mergeLimits, maskEmail, ALIASES, instanceOf, systemArgs,
 };

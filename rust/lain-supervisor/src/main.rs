@@ -36,13 +36,17 @@
 //! for the same reason and with the same refusal to guess.
 //!
 //! ------------------------------------------------------------------------
-//! WHAT IT IS NOT. It does not reason, plan, summarise, or talk to a model. It
-//! starts processes, watches them, and reports what it saw. Every question it
+//! THE GUIDE (guide.rs) decides which phase a coding turn is in and what comes
+//! next, by fixed rules over counted facts.
+//!
+//! WHAT IT IS NOT. It does not summarise or talk to a model. It
+//! starts processes, watches them, and reports what it saw. Every other question it
 //! answers is a question about a pid, an exit code, or a status line a provider
 //! sent, and where it does not know the answer it says `unknown` — see jobs.rs,
 //! and see `reset_at: null` in providers.rs, which is the same refusal wearing
 //! different clothes.
 
+mod guide;
 mod http;
 mod jobs;
 mod json;
@@ -68,7 +72,7 @@ static LAST_CLIENT: AtomicU64 = AtomicU64::new(0);
 /// How long a supervisor with nothing to keep may sit idle before it exits (2026-10-07).
 const IDLE_EXIT_SECS: u64 = 600;
 
-const VERSION: &str = "0.4.0";
+const VERSION: &str = "0.5.0";
 
 /// THE RUNTIME'S AUTHORITATIVE STATE, in one place so there is exactly one.
 ///
@@ -336,6 +340,11 @@ fn respond(line: &str, kernel: &Arc<Kernel>) -> Value {
     // as long as it needs it.
     if op.starts_with("remote_") {
         return remote_op(&op, &req, kernel);
+    }
+
+    // A pure function of the request: it must never wait behind a job scan.
+    if op == "guide" {
+        return guide::reply(&req);
     }
 
     let mut reg = match kernel.jobs.lock() {

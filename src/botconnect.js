@@ -53,7 +53,6 @@ async function rpc(msg, { start = false, timeoutMs = 8000 } = {}) {
 
 /** TESTS ONLY: a fake runtime in place of the supervisor. */
 let rpcFn = rpc;
-function useRpc(fn) { rpcFn = fn || rpc; }
 
 /** The gateway this Core owns, or what an external `lain --bot` reports. */
 async function service(app) {
@@ -367,5 +366,5 @@ function dropCandidates(platform) {
 module.exports = {
   STATE, STATUS, PLATFORMS, TOKEN_RE, legacyState,
   connections, telegram, candidates, service, startService, stopService, resume, sendTest,
-  connectTelegram, approveTelegram, revokeTelegram, disconnectTelegram, useRpc,
+  connectTelegram, approveTelegram, revokeTelegram, disconnectTelegram,
 };

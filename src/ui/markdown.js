@@ -8,6 +8,10 @@ const { wrap } = require('./doc');
 
 /** Code is indented under a quiet gutter, so a block is findable at a glance. */
 const CODE_GUTTER = '▏';
+/** Said on the block itself, because a gesture nobody is told about does not exist. */
+const COPY_TIP = 'right click to copy all · drag to copy part';
+/** Columns before the code on a drawn code row: two spaces, the gutter, a space. */
+const CODE_COL = 4;
 
 /** FOLD A PREFORMATTED LINE AT A CHARACTER BOUNDARY — losslessly, and in place. */
 function foldPre(line, room) {
@@ -71,8 +75,8 @@ function howtoLines(command) {
 }
 
 /** `HOW TO RUN` / `HOW TO TEST`, as a LABELLED FRAME THAT NEVER LOSES A CHARACTER. */
-function howtoBox(label, command, cols) {
-  const title = String(label).replace(/\s+/g, ' ').toUpperCase();
+function howtoBox(name, command, cols) {
+  const title = String(name).replace(/\s+/g, ' ').toUpperCase();
   const source = howtoLines(command);
   const longest = source.reduce((n, l) => Math.max(n, T.width(l)), 0);
   // WIDE ENOUGH FOR THE CONTENT, NEVER WIDER THAN THE PANE.
@@ -81,6 +85,7 @@ function howtoBox(label, command, cols) {
   const inner = w - 4;
 
   const body = [];
+  const conts = new Map();                 // wrapped body row -> the indent drawing added to it
   for (const line of source) {
     const lead = (/^[ \t]*/.exec(line) || [''])[0].replace(/\t/g, '  ').slice(0, 8);
     const text = line.slice((/^[ \t]*/.exec(line) || [''])[0].length);
@@ -89,19 +94,30 @@ function howtoBox(label, command, cols) {
     const room = Math.max(8, inner - lead.length - CONT.length);
     const parts = wrap(text, room);
     body.push(lead + parts[0]);
-    for (const p of parts.slice(1)) body.push(lead + CONT + p);
+    for (const p of parts.slice(1)) { conts.set(body.length, lead.length + CONT.length); body.push(lead + CONT + p); }
   }
 
   const rows = T.box(title, body, w);
-  return [
+  const block = { text: source.join(NL) };
+  const label = { block, label: true };
+  const drawn = [
     '',
     P.meta(rows[0]),
     // The command itself keeps full weight inside quiet rules — it is the one
     // thing in a summary somebody is scanning for.
     ...body.map((b) => P.meta('│ ') + P.cmd(T.fit(b, inner)) + P.meta(' │')),
     P.meta(rows[rows.length - 1]),
+    ...(T.width(COPY_TIP) + 2 <= cols ? [P.meta(`  ${COPY_TIP}`)] : []),
     '',
   ];
+  // What each row is to a copy (ui/codecopy.js), in step with `drawn`.
+  const codes = drawn.map((_, i) => {
+    if (i === 0 || i === drawn.length - 1) return null;
+    const k = i - 2;
+    if (k < 0 || k >= body.length) return label;
+    return { block, col: 2, tail: 2, ...(conts.has(k) ? { cont: true, lead: conts.get(k), glue: ' ' } : {}) };
+  });
+  return { rows: drawn, codes };
 }
 
 /** THE LINES A BARE `How to run:` LABEL OWNS, and where the block ends. */
@@ -192,14 +208,18 @@ function render(lines, width) {
   const cols = Math.max(20, Number(width) || 80);
   const measure = require('./views').proseWidth(cols);
   const out = [];
+  // Drawn row -> what it is to a copy. See ui/codecopy.js.
+  Object.defineProperty(out, 'codeAt', { value: Object.create(null), enumerable: false, writable: true });
   let inCode = false;
+  let block = null;
 
-  const push = (row) => {
+  const push = (row, code = null) => {
     // Never two blank rows running: a model that separates every line with a
     // blank one would otherwise double-space the whole answer.
     const blank = !String(row).trim();
     if (blank && !out.length) return;
     if (blank && !String(out[out.length - 1] || '').trim()) return;
+    if (code) out.codeAt[out.length] = code;
     out.push(row);
   };
 
@@ -215,7 +235,10 @@ function render(lines, width) {
       if (!inCode) {
         inCode = true;
         push('');
-        if (fence[1]) push(`  ${P.meta(CODE_GUTTER)} ${P.meta(fence[1])}`);
+        block = { lines: [] };
+        const tip = T.width(fence[1]) + T.width(COPY_TIP) + CODE_COL + 3 <= cols ? COPY_TIP : '';
+        const head = [fence[1], tip].filter(Boolean).join(' · ');
+        if (head) push(`  ${P.meta(CODE_GUTTER)} ${P.meta(head)}`, { block, label: true });
       } else {
         inCode = false;
         push('');
@@ -225,7 +248,10 @@ function render(lines, width) {
     if (inCode) {
       // CODE IS NOT REFLOWED.
       const room = Math.max(12, cols - 4);
-      for (const p of foldPre(line, room)) push(`  ${P.meta(CODE_GUTTER)} ${P.cmd(p)}`);
+      block.lines.push(line);
+      const lead = (/^ */.exec(line.replace(/\t/g, '  ')) || [''])[0].slice(0, 8).length;
+      foldPre(line, room).forEach((p, k) => push(`  ${P.meta(CODE_GUTTER)} ${P.cmd(p)}`,
+        { block, col: CODE_COL, ...(k ? { cont: true, lead, glue: '' } : {}) }));
       continue;
     }
 
@@ -252,7 +278,8 @@ function render(lines, width) {
       const block = howtoBlock(src, i);
       const body = how[2] ? [how[2], ...block.lines] : block.lines;
       if (body.length) {
-        for (const row of howtoBox(how[1], body.join(NL), cols)) push(row);
+        const box = howtoBox(how[1], body.join(NL), cols);
+        box.rows.forEach((row, k) => push(row, box.codes[k]));
         i = block.next - 1;
         continue;
       }
@@ -356,4 +383,4 @@ function looksMarked(text) {
     || s.split('\n').filter((line) => SCHEMA_HEADING.test(line)).length >= 2;
 }
 
-module.exports = { render, inline, looksMarked, foldPre, preformatted, CODE_GUTTER, BULLET, HOWTO };
+module.exports = { render, inline, looksMarked, foldPre, preformatted, CODE_GUTTER, COPY_TIP, BULLET, HOWTO };

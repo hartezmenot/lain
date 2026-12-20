@@ -157,30 +157,9 @@ function ofIndexFile(root, index, rel) {
   return e.lang === 'js' ? STATE.FRESH : STATE.PARTIAL;
 }
 
-/** An architecture node, from what the reconciler observed. */
-function ofNode(node) {
-  const o = (node && node.observed) || {};
-  if (!node || !node.location) return STATE.UNKNOWN;
-  if (o.status === 'DRIFTED' || o.status === 'MISSING' || o.status === 'DAMAGED') return STATE.STALE;
-  if (o.status === 'PRESENT') return node.verification && node.verification.fingerprint ? STATE.FRESH : STATE.PARTIAL;
-  return STATE.UNKNOWN;
-}
-
-/** A concept, a remembered fact, a validation row: whatever evidence it carries. */
+/** A remembered fact, a validation row: whatever evidence it carries. */
 function ofRecord(root, record) {
   return ofEvidence(root, record && record.proof).state;
-}
-
-/** A wiring edge depends on both ends. The worse end decides. */
-function ofEdge(root, edge, model) {
-  const order = [STATE.STALE, STATE.UNKNOWN, STATE.PARTIAL, STATE.FRESH];
-  const states = [];
-  for (const id of [edge && edge.from, edge && edge.to]) {
-    const node = model && model.nodes ? model.nodes[id] : null;
-    states.push(node ? ofNode(node) : STATE.UNKNOWN);
-  }
-  if (edge && Array.isArray(edge.proof)) states.push(ofEvidence(root, edge.proof).state);
-  return order.find((s) => states.includes(s)) || STATE.UNKNOWN;
 }
 
 function tally(states) {
@@ -199,13 +178,6 @@ function report(root) {
   const importStates = rels.filter((r) => (index.files[r].imports || []).length).map((r) => ofIndexFile(root, index, r));
   const base = lainstore.read(root, 'baseline', null);
   const baseStates = base && base.files ? Object.entries(base.files).map(([rel, b]) => baselineState(root, rel, b)) : [];
-  let model = null;
-  try { model = require('./architecture').load(root); } catch { model = null; }
-  const nodes = model && model.nodes ? Object.values(model.nodes) : [];
-  let dict = null;
-  try { dict = require('./dictionary').load(root); } catch { dict = null; }
-  let graph = null;
-  try { graph = require('./wiring').load(root); } catch { graph = null; }
   const memory = lainstore.read(root, 'memory', null);
   const validation = lainstore.read(root, 'validation', null);
   return {
@@ -213,9 +185,6 @@ function report(root) {
     symbols: tally(symbolStates),
     imports: tally(importStates),
     fingerprints: tally(baseStates),
-    architecture: tally(nodes.map(ofNode)),
-    concepts: tally(dict ? Object.values(dict.terms || {}).map((e) => ofRecord(root, e)) : []),
-    wiring: tally(graph ? (graph.edges || []).map((e) => ofEdge(root, e, model)) : []),
     memory: tally(memory && Array.isArray(memory.facts) ? memory.facts.map((f) => ofRecord(root, f)) : []),
     validation: tally(validation && Array.isArray(validation.checks) ? validation.checks.map((c) => ofRecord(root, c)) : []),
     dirty: (trackerOf(root) && trackerOf(root).dirty.size) || 0,
@@ -232,7 +201,6 @@ function describe(r) {
   };
   return ['PROJECT FRESHNESS (derived from disk now)',
     row('index', r.index), row('symbols', r.symbols), row('imports', r.imports), row('fingerprints', r.fingerprints),
-    row('architecture', r.architecture), row('concepts', r.concepts), row('wiring', r.wiring),
     row('memory', r.memory), row('validation', r.validation),
     `  external      ${r.watching ? `watching · ${r.dirty} dirty path(s) awaiting a lazy refresh` : 'not watching — queries re-stat the tree'}`,
   ].join('\n');
@@ -266,6 +234,6 @@ function ensureBaseline(root) {
 
 module.exports = {
   STATE, IGNORE, track, untrack, trackerOf, markChanged, pending, consume, isDirty,
-  stamp, ofEvidence, pathsIn, ofIndexFile, ofNode, ofRecord, ofEdge, report, describe,
+  stamp, ofEvidence, pathsIn, ofIndexFile, ofRecord, report, describe,
   ensureBaseline, fingerprintOf, baselineState, _baselined: baselined,
 };

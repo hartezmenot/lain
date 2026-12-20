@@ -44,15 +44,6 @@ function waiting(app) {
   return app.steerQueue.filter((s) => s.mode !== MODE.NOW).map((s) => s.text);
 }
 
-/** The PROMOTED ones, handed to a running turn at a step boundary and removed. */
-function takeNow(app) {
-  const out = [];
-  for (let i = app.steerQueue.length - 1; i >= 0; i--) {
-    if (app.steerQueue[i].mode === MODE.NOW) out.unshift(app.steerQueue.splice(i, 1)[0].text);
-  }
-  return out;
-}
-
 /** Everything queued, whatever its mode, and the queue is emptied once. */
 function drain(app) {
   const all = app.steerQueue.map((s) => s.text);
@@ -78,4 +69,4 @@ function deliver(session, record, opts, step) {
   return out;
 }
 
-module.exports = { MODE, queue, promote, takeBack, waiting, takeNow, drain, deliver };
+module.exports = { MODE, queue, promote, takeBack, waiting, drain, deliver };

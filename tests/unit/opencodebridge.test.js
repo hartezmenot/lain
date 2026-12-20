@@ -171,7 +171,7 @@ module.exports = async function () {
       assert.strictEqual(t.lainEffort, 'medium', 'the lane in force (default Medium) is the dispatch target’s LAIN effort');
       for await (const ev of rd.run(app, 'the settings button does not open the page', {}, {})) void ev;
       assert.strictEqual(captured.length, 1);
-      assert.match(captured[0].prompt, /^the settings button does not open the page\n\nEffort: medium\./, 'the LAIN effort line rides the runtime prompt');
+      assert.strictEqual(captured[0].prompt, `the settings button does not open the page\n\n${require('../../src/simpleprompt').effortLine('medium', 'bugfix')}`, 'the LAIN effort line rides the runtime prompt');
       assert.strictEqual(captured[0].effort, null, 'no native effort is invented for a LAIN lane');
       si2.lane = () => ({ effort: 'low', effortSource: 'lain', effective: 'low', family: 'opencode' });
       for await (const ev of rd.run(app, 'the settings button does not open the page', {}, {})) void ev;

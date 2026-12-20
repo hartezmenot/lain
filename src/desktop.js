@@ -5,7 +5,6 @@
 const { spawn } = require('child_process');
 const crypto = require('crypto');
 const fs = require('fs');
-const os = require('os');
 const path = require('path');
 
 // THE HARNESS IS ITS OWN PACKAGE (lain-harness, 2026-09-23): the page, the host

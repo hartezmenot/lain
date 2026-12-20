@@ -36,8 +36,20 @@ function startFor(app, ctx, { command, shell, timeoutMs, cwd, onOverdue = null }
   if (where.error) return { ok: false, why: where.error };
   let logFile = null;
   try { const d = logDir((ctx && ctx.session) || app.session); fs.mkdirSync(d, { recursive: true }); logFile = d; } catch { logFile = null; }
-  const job = jobsOf(app).start({ command: cmd, shell: shellPrefix(picked), cwd: where.cwd, timeoutMs: Number(timeoutMs) || undefined, logDir: logFile, onOverdue });
+  const job = jobsOf(app).start({ command: cmd, shell: shellPrefix(picked), cwd: where.cwd, timeoutMs: Number(timeoutMs) || undefined, logDir: logFile, onOverdue,
+    orphan: app.interactive ? 'keep' : 'stop' });   // only a person at a terminal can be asked, and come back to it
   return { ok: true, job, shell: picked, cwd: where.cwd };
+}
+
+/** RECORD A JOB AND DELIVER ITS ONE RESULT — for one just started and for one taken back (jobreattach.js). */
+function track(app, session, job, command) {
+  const { EVENT, busOf } = require('../events');
+  Promise.resolve(job.wait()).then((s) => {
+    require('../inflight').jobEnded(session, job, s);
+    busOf(app).emit(EVENT.JOB_COMPLETED, { id: job.id, state: s.state, exitCode: s.exitCode, command });
+    // ONE RESULT — unless something already collected it (collect(), the person's /jobs wait).
+    if (!job._collected) rejoinResult(app, session, { id: job.id, command, exitCode: s.exitCode, state: s.state, output: job.tail(60), label: job.label });
+  }).catch(() => {});
 }
 
 /** A process the person detached with /bg, or an agent: those live in the App's job registry (agentjob.js). */
@@ -79,7 +91,7 @@ tools.run_background = {
     description:
       'Start a long command and KEEP WORKING while it runs — a dev server, a long build, a long suite while you do '
       + 'other work. Returns a job id immediately. When it ends, its result REJOINS this session by itself — never wait '
-      + 'for it or poll it. It ends when LAIN exits. If you need the result before anything else, run it in the foreground.',
+      + 'for it or poll it. When the person quits LAIN they choose whether it keeps running. If you need the result before anything else, run it in the foreground.',
     parameters: {
       type: 'object',
       properties: {
@@ -105,13 +117,8 @@ tools.run_background = {
     const { job, shell } = started;
     job.label = String(input.description || '').trim() || null;   // the live row says `Waiting for tests · #3`
     busOf(app).emit(EVENT.JOB_STARTED, { id: job.id, command, shell });
-    require('../inflight').noteJob(ctx && ctx.session, job, command);   // a force-closed LAIN leaves a record of it
-    Promise.resolve(job.wait()).then((s) => {
-      require('../inflight').jobEnded(ctx && ctx.session, job, s);
-      busOf(app).emit(EVENT.JOB_COMPLETED, { id: job.id, state: s.state, exitCode: s.exitCode, command });
-      // ONE RESULT — unless something already collected it (collect(), the person's /jobs wait).
-      if (!job._collected) rejoinResult(app, session, { id: job.id, command, exitCode: s.exitCode, state: s.state, output: job.tail(60), label: job.label });
-    }).catch(() => {});
+    require('../inflight').noteJob(session, job, command);   // a force-closed LAIN leaves a record of it
+    track(app, session, job, command);
     return {
       output: `${via(KIND.JOB)} job ${job.id} started: ${command}\n`
         + 'It is running now — carry on with other work. Its result rejoins this session by itself when it ends; do not wait for it or poll it.'
@@ -199,4 +206,4 @@ function describe(job, s) {
   ].filter(Boolean).join('\n');
 }
 
-module.exports = { tools, jobsOf, startFor, describe, collect, rejoinResult, logDir };
+module.exports = { tools, jobsOf, startFor, track, describe, collect, rejoinResult, logDir };

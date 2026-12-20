@@ -31,17 +31,6 @@ const SKIP_DIRS = new Set([
   '.lain', '.noema', '.lain-probe', 'vendor', '.gradle', '.idea',
 ]);
 
-/** EXTENSIONS KNOWN TO BE TEXT — kept for callers that ask cheaply by name (the Workshop's source correlation). */
-const TEXT_EXT = new Set([
-  '.html', '.htm', '.css', '.scss', '.sass', '.less',
-  '.js', '.mjs', '.cjs', '.jsx', '.ts', '.tsx',
-  '.json', '.jsonc', '.md', '.markdown', '.mdx',
-  '.py', '.rs', '.go', '.rb', '.java', '.kt', '.swift', '.c', '.h', '.cpp', '.hpp', '.cs',
-  '.sh', '.bash', '.zsh', '.ps1', '.bat',
-  '.yml', '.yaml', '.toml', '.ini', '.cfg', '.conf', '.env',
-  '.sql', '.graphql', '.vue', '.svelte', '.txt', '.gitignore', '.editorconfig',
-]);
-
 /** EXTENSIONS THAT ARE CERTAINLY NOT TEXT. */
 const BINARY_EXT = new Set([
   '.exe', '.dll', '.so', '.dylib', '.bin', '.obj', '.o', '.a', '.lib', '.pdb', '.class', '.jar', '.war',
@@ -140,11 +129,6 @@ function language(rel) {
   if (['.yml', '.yaml'].includes(e)) return 'yaml';
   if (['.sh', '.bash', '.zsh'].includes(e)) return 'sh';
   return 'text';
-}
-
-function isText(name) {
-  const e = path.extname(name).toLowerCase();
-  return TEXT_EXT.has(e) || TEXT_EXT.has(name.toLowerCase());
 }
 
 /** HOW A TREE ROW SHOULD OPEN, from the name alone: an image previews, a known binary format says so, and EVERYTHING ELSE is offered to the editor… */
@@ -416,6 +400,6 @@ function raw(app, rel) {
 }
 
 module.exports = {
-  tree, open, save, find, freshness, raw, digest, language, mode, classify, encode, readText, kindOf, isText, inside, locate, changedPaths,
-  MAX_FILE_BYTES, MAX_ENTRIES, SKIP_DIRS, TEXT_EXT, BINARY_EXT, IMAGE_MIME, HIDDEN,
+  tree, open, save, find, freshness, raw, digest, language, mode, classify, encode, readText, kindOf, inside, locate, changedPaths,
+  MAX_FILE_BYTES, MAX_ENTRIES, SKIP_DIRS, BINARY_EXT, IMAGE_MIME, HIDDEN,
 };

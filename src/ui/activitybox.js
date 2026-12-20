@@ -7,7 +7,7 @@ const { P } = require('./paint');
 const checklist = require('./checklist');
 
 const READ = new Set(['read_file', 'read_symbol', 'list_dir', 'file_info', 'grep', 'glob', 'web_fetch', 'check_symbols']);
-const LOCATE = new Set(['locate', 'symbols', 'dependents', 'understand', 'engineering_brief', 'concept', 'architecture', 'wiring', 'find_residue']);
+const LOCATE = new Set(['locate', 'peek', 'symbols', 'dependents', 'understand', 'engineering_brief', 'find_residue']);
 const WRITE = new Set(['write_file', 'edit_file', 'apply_patch', 'integrate_candidate', 'append_file', 'insert_at', 'delete_range', 'move_file', 'delete_file',
   'replace_symbol', 'insert_near_symbol', 'remove_symbol', 'rename_symbol', 'download_file']);
 const TEST = new Set(['run_tests', 'discover_tests']);
@@ -52,7 +52,6 @@ function agentRows(state, now = Date.now()) {
     return `${spin} ${j.agentType || type} · ${j.agentLabel || rest.join(' · ')} · ${secs}${tok}`;
   });
 }
-const agentsLine = (state) => agentRows(state).join('\n');
 
 /** This turn's calls — `recent` may still be the last turn's trail. */
 const turnCallsOf = (state) => (Array.isArray(state && state.turnCalls) ? state.turnCalls : ((state && state.recent) || []));
@@ -190,4 +189,4 @@ function draw(state, width = 80, height = 0, now = Date.now()) {
   return out.map((l) => T.fit(l, width));
 }
 
-module.exports = { summary, rows, draw, kindOf, commonDir, agentsOf, agentsLine, planRows };
+module.exports = { summary, rows, draw, kindOf, commonDir, agentsOf, planRows };

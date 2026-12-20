@@ -2,7 +2,7 @@
 
 /** REWIND — go back to the chat before one of the prompts you sent. */
 // Inspired by Claude Code's /rewind: pick a prompt, then restore or summarize.
-// Files on disk are never touched here; only the conversation and its turns are.
+// Files on disk are put back only when the person picks that (rewindfiles.js).
 
 const MAX_UNDO = 5;
 
@@ -18,7 +18,7 @@ function samePrompt(a, b) {
   return x === y || x.startsWith(y) || y.startsWith(x);
 }
 
-/** A turn record keeps at least this much of its prompt (turnclose MAX_KEPT_INPUT); only a longer one is cut. */
+/** Every saved turn record keeps at least this much of its prompt (older sessions: exactly this much); only a longer one is cut. */
 const KEPT_INPUT = 400;
 
 /** Is `content` the message the turn recorded as `want`? Exact, unless the record was cut short. */
@@ -82,14 +82,41 @@ function promptsFor(session) {
       start: at,
     });
   }
+  // A PROMPT STORED DIFFERENTLY FROM ITS RECORD (a pasted picture's bytes are cleaned out of the message) sits right after the
+  // turn before it: the one person's message between two prompts that were found is this one.
+  for (let i = 1; i < out.length; i++) {
+    if (out[i].start >= 0 || out[i - 1].start < 0 || out[i].index !== out[i - 1].index + 1) continue;
+    const next = out.slice(i + 1).find((p) => p.start >= 0);
+    const end = next ? next.start : msgs.length;
+    const between = [];
+    for (let k = out[i - 1].start + 1; k < end; k++) if (msgs[k] && msgs[k].role === 'user' && !msgs[k]._steer && !msgs[k].elided) between.push(k);
+    if (between.length !== 1 || (next && next.index !== out[i].index + 1)) continue;
+    out[i].start = between[0];
+    out[i].text = splitSummary(msgs[between[0]].content).text;
+    out[i].preview = preview(out[i].text);
+  }
   return out;
+}
+
+/** THE CONTEXT BEFORE A PROMPT WHOSE MESSAGES WERE COMPACTED AWAY, from the saved turns: the latest few as said, the rest summarized. */
+const REBUILT_TURNS = 6;
+function rebuiltBefore(session, index) {
+  const said = session.turns.slice(0, index).map((t) => [
+    ...(norm(t.userInput) ? [{ role: 'user', content: String(t.userInput) }] : []),
+    ...(norm(t.text) ? [{ role: 'assistant', content: String(t.text) }] : []),
+  ]);
+  const older = said.slice(0, -REBUILT_TURNS).flat();
+  const summary = older.length ? require('./compactor').buildCheckpoint(session, older) : null;
+  return [...(summary ? [summaryMessage(summary)] : []), ...said.slice(-REBUILT_TURNS).flat()];
 }
 
 /** THE LIST THE PICKER SHOWS — every prompt the person sent, oldest first. */
 function promptList(app) {
   const session = app && app.session;
   if (!session) return [];
-  return promptsFor(session).map((p) => ({
+  const { selfAskedCaption } = require('./ui/phrasing');
+  // A turn LAIN started itself (a background result) is not something the person sent.
+  return promptsFor(session).filter((p) => { const t = session.turns[p.index] || {}; return !selfAskedCaption(t.from, t.typed); }).map((p) => ({
     index: p.index,
     turnId: p.turnId,
     startedAt: p.startedAt,
@@ -99,7 +126,7 @@ function promptList(app) {
   }));
 }
 
-function rememberUndo(app, label) {
+function rememberUndo(app, label, files = null) {
   const s = app.session;
   if (!app._rewindUndo) app._rewindUndo = [];
   app._rewindUndo.push({
@@ -116,6 +143,8 @@ function rememberUndo(app, label) {
     lifecycle: s.lifecycle,
     transcript: app.render && Array.isArray(app.render.transcript) ? app.render.transcript.slice() : null,
     input: app.input ? String(app.input.line || '') : '',
+    history: app._turnsAtAdopt,
+    files,
   });
   if (app._rewindUndo.length > MAX_UNDO) app._rewindUndo.splice(0, app._rewindUndo.length - MAX_UNDO);
 }
@@ -180,26 +209,38 @@ function querySave(app) {
   try { if (app.session && app.session.contextAuthority) app.session.contextAuthority.touch({ reason: 'rewind' }); } catch { /* best effort */ }
 }
 
-/** RESTORE CONVERSATION — remove this prompt and every later turn; code stays as it is. */
-function restoreConversation(app, index) {
+/** RESTORE CONVERSATION — remove this prompt and every later turn. `code` also undoes the file edits made since. */
+function restoreConversation(app, index, { code = false } = {}) {
   const busy = checkIdle(app);
   if (busy) return { ok: false, why: busy };
-  const found = rowFor(app, index);
-  if (!found.ok) return found;
-  const { row } = found;
   const s = app.session;
-  rememberUndo(app, `restore conversation before “${row.preview}”`);
+  const row = promptsFor(s).find((p) => p.index === index);
+  if (!row) return { ok: false, why: 'that prompt is no longer in the conversation' };
+  // FILES FIRST: when they cannot all be put back, the conversation stays too.
+  const files = code ? require('./rewindfiles').revert(app, index) : { ok: true, files: [], snapshot: null };
+  if (!files.ok) return files;
+  rememberUndo(app, `restore ${code ? 'code and ' : ''}conversation before “${row.preview}”`, files.snapshot);
   const removed = Math.max(0, s.turns.length - index);
-  forget(s, s.messages.slice(row.start));
-  // The summary in front of this prompt is about the turns BEFORE it, which stay.
-  const { summary } = splitSummary(s.messages[row.start].content);
-  s.messages = [...s.messages.slice(0, row.start), ...(summary ? [summaryMessage(summary)] : [])];
+  const compacted = row.start < 0;
+  if (compacted) {
+    const rebuilt = rebuiltBefore(s, index);
+    forget(s, s.messages);
+    s.messages = rebuilt;
+  } else {
+    forget(s, s.messages.slice(row.start));
+    // The summary in front of this prompt is about the turns BEFORE it, which stay.
+    const { summary } = splitSummary(s.messages[row.start].content);
+    s.messages = [...s.messages.slice(0, row.start), ...(summary ? [summaryMessage(summary)] : [])];
+  }
   s.turns = s.turns.slice(0, index);
+  // What commands printed sits under the last turn: left there, the screen still shows the part that was taken back.
+  if (app.render && Array.isArray(app.render.transcript)) app.render.transcript = [];
+  if (Number(app._turnsAtAdopt) > index) app._turnsAtAdopt = index;
   s.actors = (s.actors || []).filter((a) => !(Number.isFinite(a && a.afterTurns) && a.afterTurns > index));
   clearTaskIfNeeded(s, row.text);
   querySave(app);
   save(app);
-  return { ok: true, kind: 'restore', prompt: row.text, index, removedTurns: removed };
+  return { ok: true, kind: 'restore', prompt: row.text, index, removedTurns: removed, files: files.files, compacted };
 }
 
 /** SUMMARIZE FROM HERE — compress this prompt and every later message into one summary. */
@@ -253,7 +294,10 @@ function summarizeUpTo(app, index) {
 /** UNDO LAST REWIND — put the conversation, its turns and the input back. */
 function undo(app) {
   if (!canUndo(app)) return { ok: false, why: 'nothing to undo' };
+  const back = require('./rewindfiles').putBack(app, app._rewindUndo[app._rewindUndo.length - 1].files);
+  if (!back.ok) return back;
   const snap = app._rewindUndo.pop();
+  app._turnsAtAdopt = snap.history;
   const s = app.session;
   s.messages = snap.messages;
   s.turns = snap.turns;

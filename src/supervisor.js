@@ -14,7 +14,7 @@ const START_TIMEOUT_MS = 8000;
  *  (bump both together). A running supervisor announcing a different version is stale — e.g. the
  *  binary was rebuilt under it — and is asked to retire (handedOver), where the exe-path compare
  *  alone would miss a same-path rebuild serving old code indefinitely. */
-const PROTOCOL_VERSION = '0.4.0';
+const PROTOCOL_VERSION = '0.5.0';
 
 function home() {
   if (process.env.LAIN_HOME) return process.env.LAIN_HOME;
@@ -123,13 +123,6 @@ function sendMany(port, msgs, { timeoutMs = TIMEOUT_MS } = {}) {
     timeoutMs, label: 'supervisor',
     onUnreachable: (e) => { if (e && e.code === 'ECONNREFUSED') invalidate(); },
   });
-}
-
-/** Several calls to a supervisor that is already there, over one connection. Never starts one. */
-async function callManyIfRunning(msgs, opts = {}) {
-  const ep = endpoint();
-  if (!ep) return msgs.map(() => ({ ok: false, error: 'no supervisor is running' }));
-  return sendMany(ep.port, msgs, opts);
 }
 
 /** Make sure one is running, and return the endpoint. */
@@ -323,6 +316,6 @@ function build({ release = true } = {}) {
 
 module.exports = {
   probe, ensure, submit, status, cancel, list, events, shutdown, shutdownIn, build, home,
-  call, callIfRunning, callManyIfRunning, sendMany, invalidate,
+  call, callIfRunning, sendMany, invalidate,
   endpoint, binary, alive, stateDir, endpointFile, TIMEOUT_MS, cleanupOwned, retireStale, PROTOCOL_VERSION,
 };

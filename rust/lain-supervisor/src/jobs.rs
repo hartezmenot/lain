@@ -222,6 +222,10 @@ pub fn alive(pid: u32) -> bool {
 
 #[cfg(not(windows))]
 pub fn alive(pid: u32) -> bool {
+    // To `kill`, pid 0 is this process's own group, which always exists.
+    if pid == 0 {
+        return false;
+    }
     // Signal 0 tests for existence without delivering anything.
     unsafe { libc_kill(pid as i32, 0) == 0 }
 }

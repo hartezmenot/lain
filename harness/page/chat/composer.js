@@ -572,6 +572,26 @@ function client() {
     $('send').onclick = act;
     $('ask').addEventListener('input', function () { paintAction(); slashIdx = 0; slashUpdate(); });
     $('ask').addEventListener('blur', function () { setTimeout(slashClose, 150); });
+    // A PICTURE PASTED IN THE BOX is kept by Core as a file; the box shows `[Image #N]`, as in the terminal.
+    $('ask').addEventListener('paste', function (e) {
+      var items = (e.clipboardData && e.clipboardData.items) || [];
+      var file = null;
+      for (var i = 0; i < items.length; i++) if (items[i].kind === 'file' && /^image\/(png|jpeg|gif|webp)$/.test(items[i].type)) { file = items[i].getAsFile(); break; }
+      if (!file) return;
+      e.preventDefault();
+      var box = $('ask'); var at = box.selectionStart; var to = box.selectionEnd;
+      var rd = new FileReader();
+      rd.onload = function () {
+        var data = String(rd.result || '').replace(/^data:[^,]*,/, '');
+        L.api('/api/image/paste', { mime: file.type, data: data }).then(function (r) {
+          if (!r.ok) return L.toast(r.why, true);
+          box.value = box.value.slice(0, at) + r.token + box.value.slice(to);
+          box.selectionStart = box.selectionEnd = at + r.token.length;
+          box.dispatchEvent(new Event('input'));
+        });
+      };
+      rd.readAsDataURL(file);
+    });
     $('ask').addEventListener('keydown', function (e) {
       if (e.key === '@' && !this.value.trim()) { e.preventDefault(); atMenu(); }
     });

@@ -479,7 +479,6 @@ class Session {
       inflight: this.inflight || null,
       bgJobs: Array.isArray(this.bgJobs) ? this.bgJobs.slice(-20) : [],
       workerLedger: Array.isArray(this.workerLedger) ? this.workerLedger.slice(-200) : [],   // workers.js
-      workerStats: this.workerStats && typeof this.workerStats === 'object' ? this.workerStats : null,   // workerruntime.stats, per process
     };
   }
 
@@ -511,6 +510,8 @@ class Session {
     const s = new Session({ id: data.id, cwd: data.cwd });
     s.createdAt = data.createdAt || s.createdAt;
     s.messages = Array.isArray(data.messages) ? data.messages : [];
+    // RAW BYTES once pasted as text (images.js `clean`): a NUL in a message breaks every process argument it reaches.
+    for (const m of s.messages) if (m && typeof m.content === 'string' && m.content.includes('\u0000')) m.content = require('./images').clean(m.content);
     restoreRetainedResults(s, data.retainedResults);
     // MERGED, NOT REPLACED.
     if (data.usage && typeof data.usage === 'object') s.usage = { ...s.usage, ...data.usage };
@@ -557,7 +558,6 @@ class Session {
     s.inflight = data.inflight && typeof data.inflight === 'object' ? data.inflight : null;
     s.bgJobs = Array.isArray(data.bgJobs) ? data.bgJobs : [];
     s.workerLedger = Array.isArray(data.workerLedger) ? data.workerLedger : [];
-    s.workerStats = data.workerStats && typeof data.workerStats === 'object' ? data.workerStats : null;
     try {
       const inf = require('./inflight');
       const r = s.inflight ? inf.recover(s) : null;

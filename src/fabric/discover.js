@@ -3,7 +3,6 @@
 /** DISCOVERED ON THIS PC (Phase 8.4) — native provider homes LAIN found and has not yet been asked to use. */
 
 const os = require('os');
-const path = require('path');
 
 const FAMILY = Object.freeze({ codex: 'codex', 'claude-code': 'claude', opencode: 'opencode' });
 

@@ -3,7 +3,6 @@
 /** OPENCODE RUNTIME — the real `opencode` program, through its documented commands. */
 
 const fs = require('fs');
-const path = require('path');
 const cliexec = require('./cliexec');
 const { flatten } = require('./runtimechat');
 

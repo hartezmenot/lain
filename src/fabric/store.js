@@ -112,8 +112,6 @@ function setAlias(accountId, name) {
   return { ok: true };
 }
 
-/** ENABLED / DISABLED (2026-10-02). */
-function isEnabled(accountId) { return !read().disabled[String(accountId || '')]; }
 function setEnabled(accountId, enabled) {
   const id = String(accountId || '');
   if (!id) return { ok: false, why: 'which account?' };
@@ -186,7 +184,7 @@ function reset() { memo = null; stats.clear(); }
 
 module.exports = {
   POLICY, POLICY_LABEL, ROLES, file, read, update, generation, event, events,
-  familyState, setPolicy, setOrder, alias, setAlias, isEnabled, setEnabled,
+  familyState, setPolicy, setOrder, alias, setAlias, setEnabled,
   quotaOf, recordQuota, limitedNow, clearLimit,
   placeholders, putPlaceholder, dropPlaceholder, stampSeen, seenAt,
   roleDefault, setRoleDefault, reset,

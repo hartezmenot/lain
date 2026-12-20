@@ -95,7 +95,10 @@ module.exports = async function () {
       { role: 'assistant', content: 'answer three' },
     ];
     assert.deepStrictEqual(core.promptsFor(app.session).map((p) => p.start), [-1, 0, 2]);
-    assert.strictEqual(core.restoreConversation(app, 0).ok, false, 'a compacted prompt is refused, not guessed');
+    assert.strictEqual(core.summarizeFrom(app, 0).ok, false, 'there is nothing left of a compacted prompt to summarize');
+    const gone = core.restoreConversation(app, 0);
+    assert.deepStrictEqual([gone.ok, app.session.messages.length, app.session.turns.length], [true, 0, 0], 'before the first prompt there was nothing');
+    assert.strictEqual(core.undo(app).ok, true);
     const r = core.restoreConversation(app, 1);
     assert.strictEqual(r.ok, true, r.why);
     assert.strictEqual(r.prompt, 'second prompt', 'the summary is not put on the input');
@@ -185,6 +188,64 @@ module.exports = async function () {
     } finally { screen.leave(); }
   });
 
+  await test('REWIND: a prompt compacted out of the context still restores, from the saved turns', () => {
+    const app = fixture();
+    app.session.messages = [{ role: 'user', content: 'first prompt' }, { role: 'user', content: '[4 earlier messages folded]', elided: 'folded' }];
+    const r = core.restoreConversation(app, 2);
+    assert.strictEqual(r.ok, true, r.why);
+    assert.strictEqual(r.compacted, true);
+    assert.deepStrictEqual(app.session.turns.map((t) => t.turnId), ['t1', 't2']);
+    assert.deepStrictEqual(app.session.messages.map((m) => m.content), ['first prompt', 'one', 'second prompt', 'two']);
+    assert.strictEqual(core.undo(app).ok, true);
+    assert.strictEqual(app.session.messages.length, 2);
+  });
+
+  await test('REWIND: a message stored without its pasted picture bytes is still found between its neighbours', () => {
+    const app = fixture();
+    app.session.turns[1].userInput = 'second \u0001PNG prompt';
+    assert.deepStrictEqual(core.promptsFor(app.session).map((p) => p.start), [0, 2, 4]);
+  });
+
+  await test('REWIND: a turn LAIN started itself is not offered as a prompt', () => {
+    const app = fixture();
+    app.session.turns[1].from = 'bg-complete';
+    assert.deepStrictEqual(core.promptList(app).map((p) => p.index), [0, 2]);
+  });
+
+  /** Two turns that edited files: t2 changes a.txt and creates b.txt, t3 changes a.txt again. */
+  function edited() {
+    const fs = require('fs'); const path = require('path');
+    const app = fixture(); const at = (n) => path.join(app.session.cwd, n);
+    fs.writeFileSync(at('a.txt'), 'one');
+    const edit = (turn, n, text) => { const e = app.checkpoints.capture(turn, [at(n)]); fs.writeFileSync(at(n), text); app.checkpoints.settle(e); };
+    edit('t2', 'a.txt', 'two'); edit('t2', 'b.txt', 'new'); edit('t3', 'a.txt', 'three');
+    const read = (n) => { try { return fs.readFileSync(at(n), 'utf8'); } catch { return null; } };
+    return { app, read, write: (n, t) => fs.writeFileSync(at(n), t) };
+  }
+
+  await test('REWIND: code and conversation go back together, and undo brings both again', () => {
+    const { app, read } = edited();
+    const r = core.restoreConversation(app, 1, { code: true });
+    assert.strictEqual(r.ok, true, r.why);
+    assert.strictEqual(r.files.length, 2);
+    assert.deepStrictEqual([read('a.txt'), read('b.txt'), app.session.turns.length], ['one', null, 1]);
+    assert.strictEqual(core.undo(app).ok, true);
+    assert.deepStrictEqual([read('a.txt'), read('b.txt'), app.session.turns.length, app.checkpoints.entries.length], ['three', 'new', 3, 3]);
+    assert.strictEqual(core.restoreConversation(app, 2, { code: true }).ok, true, 'and the checkpoints still work');
+    assert.strictEqual(read('a.txt'), 'two');
+  });
+
+  await test('REWIND: a file changed outside LAIN stops the whole rewind, before anything is written', () => {
+    const { app, read, write } = edited();
+    write('b.txt', 'mine');
+    const r = core.restoreConversation(app, 1, { code: true });
+    assert.strictEqual(r.ok, false);
+    assert.match(r.why, /b\.txt changed outside/);
+    assert.deepStrictEqual([read('a.txt'), read('b.txt'), app.session.turns.length], ['three', 'mine', 3]);
+    assert.strictEqual(core.restoreConversation(app, 1).ok, true, 'the conversation alone can still go back');
+    assert.strictEqual(read('a.txt'), 'three');
+  });
+
   await test('REWIND: Esc Esc is NOT rewind while a turn is running — Esc stays interrupt', () => {
     const { Screen } = require('../../src/ui/layout');
     const { InteractionPanel } = require('../../src/ui/panel');
@@ -245,6 +306,11 @@ module.exports = async function () {
       const ui = { enabled: true, screen: s, panel: { visible: false }, app: { input: null }, refresh() {} };
       assert.strictEqual(mouse.handleMouse(ui, { kind: 'press', x: s.rowMap.hintCol + 2, y: s.rowMap.hintRow }), true);
       assert.strictEqual(s.stickToBottom, true, 'clicking the hint follows live again');
+      assert.strictEqual(s.rowMap.jumpRow, 0, 'nothing to jump to at the end');
+      s.scrollWorkspace(-20);
+      assert.strictEqual(s.rowMap.jumpRow, s.rowMap.feedStart + s.rowMap.feedRows - 1, 'the last feed row offers the way down');
+      assert.strictEqual(mouse.handleMouse(ui, { kind: 'press', button: 0, x: 40, y: s.rowMap.jumpRow }), true);
+      assert.strictEqual(s.stickToBottom, true, 'and a click on it goes there');
     } finally { s.leave(); }
   });
 };

@@ -43,7 +43,7 @@ async function perform(app, kind, { stopTurn = false } = {}) {
     // left to drain on its own then ended 0, and the launcher, never seeing 75, did not start the new version.
     process.exitCode = r.restartCode;
     setTimeout(() => process.exit(r.restartCode), 300);
-    try { await require('../teardown').shutdown(app, { why: 'restarting for an update' }); } catch { /* exiting anyway */ }
+    try { await require('../teardown').shutdown(app, { why: 'restarting for an update', jobs: 'keep' }); } catch { /* exiting anyway */ }
     return { ok: true, restarting: r.version, checkpoint: cp };
   }
   process.exitCode = 0;

@@ -78,19 +78,13 @@ module.exports = async function () {
 
   await test('FRESHNESS: semantic knowledge carries proof and goes STALE when its evidence changes', () => {
     const root = foreignProject();
-    const dictionary = require('../../src/dictionary');
-    const dict = dictionary.load(root);
-    dictionary.define(dict, { term: 'pricing', purpose: 'converts cents to currency', location: 'src/pricing.js' });
-    dictionary.save(root, dict);
-    const entry = dictionary.load(root).terms[dictionary.keyOf('pricing')];
-    assert.strictEqual(freshness.ofRecord(root, entry), freshness.STATE.FRESH);
-    write(root, 'src/pricing.js', '// rewritten\n');
-    assert.strictEqual(freshness.ofRecord(root, entry), freshness.STATE.STALE, 'interpretation is stale until re-established');
     assert.strictEqual(freshness.ofRecord(root, { text: 'no proof' }), freshness.STATE.UNKNOWN);
     const scratch = require('../../src/scratch');
     const fact = scratch.promote(root, 's1', { text: 'total() sums prices', evidence: 'read src/cart.js and ran tests/cart.test.js' }).fact;
     assert.deepStrictEqual(fact.proof.map((p) => p.path).sort(), ['src/cart.js', 'tests/cart.test.js']);
     assert.strictEqual(freshness.ofRecord(root, fact), freshness.STATE.FRESH);
+    write(root, 'src/cart.js', '// rewritten\n');
+    assert.strictEqual(freshness.ofRecord(root, fact), freshness.STATE.STALE, 'a fact is stale until re-established');
   });
 
   await test('DIRTY: an external edit marks one path dirty and the next query re-measures only it', async () => {
@@ -149,7 +143,7 @@ module.exports = async function () {
     assert.strictEqual(res.restored, true);
     assert.strictEqual(fs.readFileSync(path.join(root, '.lain', 'graph', 'wiring.json'), 'utf8'), original, 'restored byte for byte');
     assert.strictEqual(lainschema.detect(root), 1, 'the version did not move');
-    const edges = require('../../src/wiring').load(root).edges;
+    const edges = lainstore.read(root, 'wiring', null).edges;
     assert.strictEqual(edges.length, 1, 'and the project still reads its records');
   });
 

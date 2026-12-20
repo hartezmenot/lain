@@ -38,7 +38,7 @@ function sayInput(out, text, from, typed = false, turn = null) {
   pushUser(out, text, { turn });
 }
 
-function activity({ session, current = null, width = 80, transcript = null, liveActions = [], liveNarration = [], liveNotes = [], liveThoughts = [], thoughtsOpen = false, liveUser = null, liveFrom = null, liveTyped = false, extras = [], reveal = null, openDiff = null, closedDiffs = null, shownDiffs = null, now = 0, historyTurns = 0, checkpoints = null, cwd = '' }) {
+function activity({ session, current = null, width = 80, transcript = null, liveActions = [], liveNarration = [], liveNotes = [], liveThoughts = [], thoughtsOpen = false, liveUser = null, liveFrom = null, liveTyped = false, extras = [], reveal = null, openDiff = null, closedDiffs = null, shownDiffs = null, now = 0, historyTurns = 0, checkpoints = null, cwd = '', openPrompts = null }) {
   // A PARAGRAPH OF THE TURN IN FLIGHT IS PRESENTED, NOT DUMPED — see ui/reveal.js.
   const sayText = (n) => (typeof reveal === 'function' ? reveal(n.text, n.at) : n.text);
   // RESOLVED ONCE, UP FRONT — because the cache key below has to contain the text that is about to be drawn, and computing it twice is how the key and…
@@ -79,6 +79,7 @@ function activity({ session, current = null, width = 80, transcript = null, live
     // Collapsed diffs change what is drawn; so does a diff mid-arrival, frame by frame.
     closedDiffs: (closedDiffs && closedDiffs.size) || (shownDiffs && shownDiffs.size)
       ? `${[...(closedDiffs || [])].sort().join('|')}+${[...(shownDiffs || [])].sort().join('|')}` : '',
+    openPrompts: (openPrompts && openPrompts.gen) || 0,
     arriving: now && require('./turnsections').arriving(liveActions, now) ? now : 0,
   });
   const hit = cache.get(ck);
@@ -234,7 +235,7 @@ function activity({ session, current = null, width = 80, transcript = null, live
         + '— the full transcript is in the saved session'));
     }
     // WHERE EACH USER MESSAGE LANDED, carried through to the Screen so a click in the feed can put that message back on the input line.
-    const feedLines = renderFeed(shown, width);
+    const feedLines = renderFeed(shown, width, { openPrompts });
     const base = lines.length;
     if (feedLines.userAt) {
       if (!lines.userAt) {
@@ -257,7 +258,7 @@ function activity({ session, current = null, width = 80, transcript = null, live
       for (const k of Object.keys(feedLines.fileAt)) lines.fileAt[base + Number(k)] = feedLines.fileAt[k];
     }
     // AND WHERE EACH [Diff] CONTROL AND EACH HUNK LANDED — ui/difftoggle.js.
-    for (const key of ['diffAt', 'hunkAt']) {
+    for (const key of ['diffAt', 'hunkAt', 'userRowAt', 'codeAt']) {
       if (!feedLines[key]) continue;
       if (!lines[key]) Object.defineProperty(lines, key, { value: Object.create(null), enumerable: false, writable: true });
       for (const k of Object.keys(feedLines[key])) lines[key][base + Number(k)] = feedLines[key][k];

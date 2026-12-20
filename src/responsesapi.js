@@ -10,6 +10,7 @@ const { routeHeaders } = require('./routeheaders');
 async function* responsesChat(pc, messages, opts) {
   const instructions = [];
   const input = [];
+  const pics = require('./images').plan(messages);   // PICTURES a user message names (images.js)
   for (const m of messages) {
     const text = typeof m.content === 'string' ? m.content : Array.isArray(m.content) ? m.content.map((b) => (b && (b.text || '')) || '').join('') : String(m.content || '');
     if (m.role === 'system') { if (text) instructions.push(text); continue; }
@@ -22,6 +23,7 @@ async function* responsesChat(pc, messages, opts) {
       }
       continue;
     }
+    if (pics.has(m)) { input.push({ role: 'user', content: [{ type: 'input_text', text }, ...pics.get(m).map((p) => ({ type: 'input_image', image_url: `data:${p.mime};base64,${p.data}` }))] }); continue; }
     input.push({ role: 'user', content: text });
   }
   const payload = { model: pc.model, input, stream: true, store: false };

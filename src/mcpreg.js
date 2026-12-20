@@ -199,6 +199,4 @@ function rows(app) {
   });
 }
 
-function clearMemo() { catalogMemo = null; }
-
-module.exports = { TRUST, EAGER_TOOLS, EAGER_BYTES, trustOf, policy, health, nativeServers, lazyActive, toolDefs, call, search, describe, setTrust, rows, remember, forget, toolsOf, nativeName, clearMemo };
+module.exports = { TRUST, EAGER_TOOLS, EAGER_BYTES, trustOf, policy, health, nativeServers, lazyActive, toolDefs, call, search, describe, setTrust, rows, remember, forget, toolsOf, nativeName };

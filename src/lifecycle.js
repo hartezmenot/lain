@@ -38,9 +38,6 @@ const STATE = Object.freeze({
 
 const TERMINAL = new Set([STATE.DONE, STATE.DONE_UNVERIFIED, STATE.PARTIAL, STATE.BLOCKED, STATE.NEEDS_USER, STATE.NEEDS_AUTH, STATE.FAILED]);
 
-/** How many unproductive TURNS — narration, no tools, nothing changed — before the task is BLOCKED. */
-const NUDGE_BUDGET = 2;
-
 /** A PRINTABLE separator, deliberately. */
 const FP_SEP = '|#|';
 
@@ -366,4 +363,4 @@ class Lifecycle {
   }
 }
 
-module.exports = { STATE, TERMINAL, Lifecycle, fingerprint, isNarrationOnly, claimsSuccess, NUDGE_BUDGET };
+module.exports = { STATE, TERMINAL, Lifecycle, fingerprint, isNarrationOnly, claimsSuccess };

@@ -4,7 +4,7 @@
 
 // Bounds on what a turn leaves behind in the saved session. A session is
 // written to disk, so every field the UI reads is capped rather than trusted.
-const MAX_KEPT_INPUT = 400;
+const MAX_KEPT_INPUT = 20000;   // the feed shows a request in full when it is clicked (ui/feeduser.js)
 const MAX_KEPT_TEXT = 1200;
 const MAX_KEPT_ACTIONS = 40;
 

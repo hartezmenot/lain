@@ -90,6 +90,28 @@ module.exports = async function () {
     assert.strictEqual(app.jobs.made[0].state, 'SUCCEEDED');
   });
 
+  await test('BG: a command holding the calls sent beside it moves to the background; a short one, or another turn\'s, stays', async () => {
+    const app = idleApp();
+    const cmd = WIN ? 'ping -n 3 127.0.0.1 >nul & echo LATE' : 'sleep 1.5; echo LATE';
+    const p = require('../../src/tools/shell').run(cmd, { shell: SHELL, cwd: process.cwd(), timeoutMs: 20000, detach: { app, label: cmd, turnId: 't1' } });
+    assert.ok(await until(() => bg.running(app).length));
+    assert.strictEqual(bg.releaseHeld(app, app.session, 't1'), null, 'not held long enough');
+    assert.strictEqual(bg.releaseHeld(app, app.session, 't2', 0), null, 'another turn');
+    assert.ok(bg.releaseHeld(app, app.session, 't1', 0));
+    assert.strictEqual((await p).detached, true);
+    assert.ok(await until(() => app.started.length), 'its result still arrives');
+    assert.match(app.started[0].text, /LATE/);
+  });
+
+  await test('BG: a runtime turn gets a finished background result with its next tool result, once', async () => {
+    const app = idleApp({ interactive: false });
+    app.session.cwd = process.cwd();
+    app.session._bgResults = [result()];
+    const call = () => require('../../src/lainmcp').callTool(app, app.session, 't1', null, 'list_dir', { path: '.' });
+    assert.match((await call()).content[0].text, /package\.json[\s\S]*<lain-context>[\s\S]*ALL GOOD/);
+    assert.ok(!/ALL GOOD/.test((await call()).content[0].text), 'delivered once');
+  });
+
   await test('BG: a limit the caller named still stops the command', async () => {
     const app = idleApp();
     const cmd = WIN ? 'ping -n 20 127.0.0.1' : 'sleep 19';

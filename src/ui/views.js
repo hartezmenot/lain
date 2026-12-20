@@ -22,20 +22,6 @@ const STATE = Object.freeze({
 
 const { P } = require('./paint');
 
-/** Which colour a header state deserves. */
-const STATUS_COLOUR = Object.freeze({
-  READY: 'meta', WORKING: 'info', THINKING: 'info', RUNNING: 'info',
-  WAITING: 'warn', INTERRUPTING: 'warn', INTERRUPTED: 'warn', VERIFYING: 'warn',
-  'NEEDS USER': 'warn', 'NEEDS AUTH': 'warn', MAINTENANCE: 'warn',
-  ERROR: 'bad', BLOCKED: 'bad', FAILED: 'bad',
-  COMPLETE: 'ok',
-});
-
-function paintStatus(status, text) {
-  const fn = P[STATUS_COLOUR[status] || 'plain'];
-  return fn ? fn(text) : String(text);
-}
-
 /** Map the lifecycle + the LIVE EXECUTION PHASE onto one header state. */
 function statusOf({ lifecycle, busy = false, awaitingUser = false, providerStatus = null, phase = null, interrupting = false, interrupted = false, failed = false, pendingCompletion = null } = {}) {
   if (interrupting) return STATE.INTERRUPTING;
@@ -339,8 +325,7 @@ module.exports = {
   MARK, phrase, verbOf,
   STATE, statusOf, progressOf, livePlan, bar, progressCompact, clip, pad, shortPath, projectName,
   contentBounds, proseWidth, GUTTER_MAX, PROSE_SOFT,
-  header, activity, planView, completion, phrase, center, paintStatus,
-  inputViewport, lineCount, wrapInput, caretRow, renderFeed, wrap, MARK,
+  header, activity, planView, completion, phrase, center, inputViewport, lineCount, wrapInput, caretRow, renderFeed, wrap, MARK,
   // owned by launch.js — the surfaces shown before any work exists
   welcome: launch.welcome,
   splashLines: launch.splashLines,

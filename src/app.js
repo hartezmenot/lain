@@ -2,7 +2,6 @@
 
 /** The REPL shell. */
 
-const path = require('path');
 const config = require('./config');
 const { Session } = require('./session');
 const { runTurn } = require('./turn');
@@ -104,6 +103,7 @@ class App {
     // AND WHICH ROUTES ARE SHUT. Read, never re-adopted — see the constructor.
     require('./providerhealth').refresh(this);
     try { require('./autocontinue').scheduleRecovery(this); } catch { /* a crashed Coding turn resumes by itself — autocontinue.js */ }
+    setImmediate(() => { if (this.session === session) { try { require('./quotapause').schedule(this); } catch { /* ▶ Continue still works */ } } });   // a limit waited out across a restart; the surface is named by then
     return session;
   }
 
@@ -132,7 +132,7 @@ class App {
   async submit(text, { isPaste = false, forceMode = null, sameTask = false, from = null, typed = false } = {}) {
     require('./perfmark').reset(); if (!from || typed) this._lastInputAt = Date.now();   // perfmark: where this turn's ms went; the CLI self-updates only after a quiet minute (update/cli.js)
     // ONE WRITER PER SESSION, on EVERY path into a turn (typed, Harness, auto-resume, messaging): sessionlease.js.
-    { const sh = require('./surfacehandoff'); if (!(await sh.claimWaiting(this))) { const why = sh.check(this).why || 'another surface holds this session'; try { this.render.notice('warn', why); } catch { /* no renderer */ } return { held: 'surface', why }; } }
+    { const sh = require('./surfacehandoff'); if (!(await sh.claimWaiting(this))) { const why = sh.check(this).why || 'another surface holds this session'; try { this.render.notice('warn', why); } catch { /* no renderer */ } if (!from && this.input && !this.input.line && typeof this.input.setLine === 'function') { this.input.setLine(text); if (this.ui.enabled) this.ui.setInput(text); } return { held: 'surface', why }; } }
     const verdict = require('./simple').identify(this, text);   // the message is the person's; nothing classifies it
     // NEW-TASK PLAN RESET (simple.freshTaskReset): a human prompt that starts a new
     // task must not inherit the previous task's checklist — shown by the UI and
@@ -146,7 +146,7 @@ class App {
     try { if (this.render) this.render.doneSurface(); } catch { /* no surface open */ }
     if (this.ui.enabled && (!verdict.sameTask || !this.ui.startedAt)) this.ui.startedAt = Date.now();   // elapsed is the task's
     require('./ui/alert').cancelPendingWait(this); this.abort = new AbortController(); require('./admissiontrace').note(this, 'submit:begin', { from });  // order matters: ui/alert.js
-    require('./turnauthority').begin(this);   // the runtime learns which process owns this turn
+    require('./turnauthority').begin(this, text);   // the runtime learns which process owns this turn
     // WHAT GIT WILL SAY FOR THIS TURN. Started here so it overlaps input
     // preparation; awaited once below, before the first request is built.
     // A failed measurement is silence — see gitsnapshot.js.
@@ -177,7 +177,7 @@ class App {
       // sees THIS turn's tree, and no model step calls git again.
       if (gitSnapshot) { try { await gitSnapshot; } catch { /* optional context */ } }
       // A runtime Coding Agent (runtimedispatch.js) is a provider; everything else is the one turn.
-      const stream = require('./runtimedispatch').routes(this, verdict).yes ? require('./runtimedispatch').run(this, text, verdict, { from, typed, signal: this.abort.signal })
+      const stream = require('./runtimedispatch').routes(this, verdict).yes ? require('./runtimedispatch').run(this, text, verdict, { from, typed, signal: this.abort.signal, onStatus: (p) => this.notePhase(p) })
         : runTurn(this.session, text, require('./jobrunner').turnOptions(this, {
         session: this.session,
         signal: this.abort.signal,
@@ -241,10 +241,11 @@ class App {
         }
       } catch { /* the DONE line already said the essentials */ }
       // A background shell started this turn still running is said out loud (never a forced wait): its result
-      // rejoins the session when it lands, and /jobs shows it meanwhile.
+      // rejoins the session when it lands, and /jobs shows it meanwhile. NOT IN THE TUI: the status row already says
+      // `1 shell still running`, and here it was one more line stuck above the input after every turn.
       try {
         const running = this._jobs && typeof this._jobs.running === 'function' ? this._jobs.running() : [];
-        if (running.length) this.render.notice('info', `${running.length} background shell${running.length === 1 ? '' : 's'} still running (${running.map((j) => j.id).join(', ')}) — result${running.length === 1 ? '' : 's'} rejoin${running.length === 1 ? 's' : ''} when finished.`);
+        if (running.length && !this.render.tui) this.render.notice('info', `${running.length} background shell${running.length === 1 ? '' : 's'} still running (${running.map((j) => j.id).join(', ')}) — result${running.length === 1 ? '' : 's'} rejoin${running.length === 1 ? 's' : ''} when finished.`);
       } catch { /* observable via /jobs */ }
       // REQUEST_READY is earned by a request that actually succeeded.
       const pc = providerMod.resolve({ ...this.cfg, _evidence: this.connectionEvidence });
@@ -405,7 +406,7 @@ class App {
       if (wait) { const r = await pw.waitAndReport(this, before, { write: (s) => this.render.write(s), dim: C.dim }); if (r.interrupted) this.exitCode = 130; }
     } finally {
       // A ONE-SHOT MUST TEAR DOWN WHAT IT STARTED
-      await require('./harnesslink').shutdown(this); if (require.cache[require.resolve('./workerruntime')]) require('./workerruntime').settle(this);   // specialists: stats onto the session, processes stopped
+      await require('./harnesslink').shutdown(this);
     }
     try { this.session.save(); } catch { /* best effort */ }
     // /resume is the ONLY way state crosses a session boundary, so a one-shot

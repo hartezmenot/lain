@@ -58,8 +58,6 @@ function load() {
 }
 function loaded() { return Boolean(engine); }
 
-function isDesignSession(s) { return Boolean(s && s.kind === KIND); }
-
 /** Can this project be edited here? '' or why not. */
 function editBlock(app, root) {
   try { if (require('./readonly').active(app && app.session)) return 'this session is read-only'; } catch { /* no read-only state */ }
@@ -283,4 +281,4 @@ function saveShot(png, prefix = 'shot') {
   return f;
 }
 
-module.exports = { saveShot, forget, undoProven, spawnFor, NOT_INSTALLED, sidecar, closeAll, KIND, installed, enabled, load, loaded, isDesignSession, forProject, commit, tools, newSession, status, editBlock, writerFor, relayFor, candidates, _reset };
+module.exports = { saveShot, forget, undoProven, spawnFor, NOT_INSTALLED, sidecar, closeAll, KIND, installed, enabled, load, loaded, forProject, commit, tools, newSession, status, editBlock, writerFor, relayFor, candidates, _reset };

@@ -104,4 +104,14 @@ function detachProcess(app, which = null, { by = 'the user (/bg)' } = {}) {
   return job;
 }
 
-module.exports = { register, running, detachProcess, takeContext, rejoin, stillRunning, summarize, DETACHED_CAP_MS };
+/** Calls sent together come back together: past this long, one command no longer holds the others' results. */
+const HOLD_MS = 2 * 60 * 1000;
+
+/** Move this turn's command to the background when it has held the calls beside it for `holdMs`. */
+function releaseHeld(app, session, turnId, holdMs = HOLD_MS) {
+  if (!app || !app.interactive || app.session !== session) return null;   // a background result needs someone to rejoin
+  const entry = fgOf(app).find((e) => e.turnId === turnId && Date.now() - e.startedAt >= holdMs);
+  return entry ? detachProcess(app, entry, { by: 'LAIN (other calls were waiting on it)' }) : null;
+}
+
+module.exports = { HOLD_MS, releaseHeld, register, running, detachProcess, takeContext, rejoin, stillRunning, summarize, DETACHED_CAP_MS };

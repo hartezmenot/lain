@@ -361,16 +361,30 @@ function pickBacking(fam, word) {
     || fam.accounts.find((a) => a.name.toLowerCase().startsWith(w)) || fam.accounts.find((a) => (a.identity && a.identity.email || '').toLowerCase().startsWith(w)) || null;
 }
 
+/** THE SUBSCRIPTION ACCOUNTS WHOSE FIGURES ARE OLD OR MISSING are asked again: no model call, all at once, and never longer than 20 s. */
+const STALE_MS = 5 * 60 * 1000;
+async function refreshStale(app) {
+  const ai = require('./accountinstances');
+  const old = require('./fabric/quotaview').rows(app).filter((r) => ['codex', 'claude', 'antigravity'].includes(r.family) && r.enabled && !(r.quotaAt && Date.now() - r.quotaAt < STALE_MS));
+  const ids = new Set(ai.list(app).map((x) => x.id));
+  const asks = old.map((r) => r.instanceId || r.id).filter((id) => ids.has(id)).map((id) => ai.refresh(app, id));
+  if (!asks.length) return;
+  let t;
+  await Promise.race([Promise.allSettled(asks), new Promise((r) => { t = setTimeout(r, 20000); })]);
+  clearTimeout(t);
+}
+
 /** `/usage [today|7d|30d|all] [by <dim>]` — consumption from the receipts; `/usage limits` — every account's provider windows, one row per window. */
 function registerUsage({ define }) {
   define('/usage', {
     surface: true,
     args: '[today|7d|30d|all] [by model|account|project|session|provider|role|day] | limits',
     desc: 'What was used, and each account’s provider limits',
-    run(app, { rest = '' } = {}) {
+    async run(app, { rest = '' } = {}) {
       const w = (s) => app.render.write(s);
       const words = String(rest).trim().split(/\s+/).filter(Boolean);
       if (words[0] === 'limits') {
+        await refreshStale(app);
         const { accounts } = require('./harnessapp/usageroutes').limits(app);
         if (!accounts.length) { w('  No accounts. /account add\n'); return; }
         for (const a of accounts) {
@@ -378,7 +392,7 @@ function registerUsage({ define }) {
           if (!a.windows.length) { w(`      ${a.notReported}\n`); continue; }
           for (const x of a.windows) {
             const left = x.resetsAt ? x.resetsAt - Date.now() : null;
-            w(`      ${x.label.padEnd(8)} ${x.expired || (left != null && left <= 0) ? 'reset expected — not confirmed until refreshed' : `${x.usedPercent == null ? '?' : Math.round(100 - x.usedPercent)}% remaining`}${left > 0 ? `  · resets in ${Math.ceil(left / 60000)}m` : ''}\n`);
+            w(`      ${x.label.padEnd(8)} ${x.expired || (left != null && left <= 0) ? 'reset expected — not confirmed until refreshed' : `${x.usedPercent == null ? '?' : Math.round(100 - x.usedPercent)}% remaining`}${left > 0 ? `  · resets in ${require('./ratelimit').human(left)}` : ''}\n`);
           }
         }
         w('  Each window is the provider’s own figure; windows are never combined.\n');

@@ -72,6 +72,7 @@ async function run(app, input) {
     return;
   }
 
+  require('./featureledger').note({ kind: 'command', name: cmd.name, cwd: app.session && app.session.cwd });
   // WHERE THE COMMAND'S OUTPUT GOES
   if (!cmd.surface) return cmd.run(app, { args, rest });
   app.render.openSurface(cmd.name); receiptMarked = false;
@@ -111,7 +112,7 @@ define('/restart', {
     app.render.notice('info', 'Restarting LAIN and resuming this session…');
     process.exitCode = r.restartCode;
     setTimeout(() => process.exit(r.restartCode), 300);
-    try { await require('./teardown').shutdown(app, { why: 'restarting LAIN' }); } catch { /* exiting anyway */ }
+    try { await require('./teardown').shutdown(app, { why: 'restarting LAIN', jobs: 'keep' }); } catch { /* exiting anyway */ }
   },
 });
 
@@ -453,8 +454,8 @@ require('./observecommand').register({ define, FLASH_MS, DURING_TURN, C });
 // `/compact` uses the same context authority as the automatic path, in its own
 // module so the command registry stays below the architecture guard.
 require('./compactcommand').register({ define, FLASH_MS, DURING_TURN, C });
-// `/lain` surveys what `.lain/` remembers — architecture, wiring, vocabulary,
-// facts and unfinished turns — in its own module for the same reason.
+// `/lain` surveys what `.lain/` remembers — facts and
+// unfinished turns — in its own module for the same reason.
 require('./laincommand').register({ define, FLASH_MS, C }); require('./capcommands').register({ define, C }); require('./computercontrol').register({ define, C });   // /skill /hooks (CAP) · /computer (CU)
 require('./provenancecommand').register({ define, C });
 require('./modecommands').register({ define, C });   // /focus /fast /browser (/chrome = hidden alias)
@@ -475,6 +476,8 @@ require('./sourcecommand').register({ define, FLASH_MS, C });
 require('./goalcommand').register({ define, FLASH_MS, C });
 // `/rewind` — the prompt picker behind Esc Esc, and `/rewind undo`.
 require('./rewindcommand').register({ define, FLASH_MS, DURING_TURN, C });
+// `/phone` — the phone page's link and code.
+require('./phonecommand').register({ define, C });
 // `/app` IS GONE (2026-09-15).
 require('./helpcommand').register({ define, FLASH_MS, REGISTRY, C });
 

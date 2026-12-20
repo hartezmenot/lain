@@ -59,6 +59,11 @@ function declared({ runtime = null, protocol = null, upstreamId = '', provider =
 
 /** THE EFFORT A REQUEST CARRIES — chosen once, at send time, from what the route ACTUALLY supports. */
 const LAIN_LEVELS = Object.freeze(['low', 'medium', 'high', 'xhigh', 'max']);
+/**
+ * THE LAIN EFFORT IN FORCE WHEN NONE WAS CHOSEN — the one place it is decided (the lane and the request both read it).
+ * Low for every model and profile: it passed the most checks per output token on the 2026-12 benchmark (Q2 included).
+ */
+const LAIN_DEFAULT = 'low';
 function forRequest({ levels = [], defaultEffort = null, wire = null, requested = null, profile = 'NORMAL' } = {}) {
   const want = requested && requested !== 'auto' ? norm(requested) : null;
   if (levels.length) {
@@ -72,9 +77,9 @@ function forRequest({ levels = [], defaultEffort = null, wire = null, requested 
     return { effort, source: 'provider', wire: effort ? wire : null, levels: levels.slice(), explicit };
   }
   // NO NATIVE EFFORT: LAIN execution effort (context, tools, exploration, delegation) — never sent to the model.
-  // Default: Low in every profile — Low is the old Medium (the standard route at parity with a provider default);
+  // Default: LAIN_DEFAULT — Low is the old Medium (the standard route at parity with a provider default);
   // the old compressed Low rung was removed and the ladder shifted down (see profile.js).
-  const lainEffort = want && LAIN_LEVELS.includes(want) ? want : 'low';
+  const lainEffort = want && LAIN_LEVELS.includes(want) ? want : LAIN_DEFAULT;
   return { effort: null, lainEffort, source: 'lain', wire: null, levels: [], explicit: Boolean(want) };
 }
 
@@ -144,4 +149,4 @@ function runtimeArgs(runtime, effort) {
   return [];
 }
 
-module.exports = { LEVELS, LABEL, LAIN_LEVELS, norm, order, label, declared, forRoute, forRequest, planFor, allowed, runtimeArgs, thinkingSwitch };
+module.exports = { LEVELS, LABEL, LAIN_LEVELS, LAIN_DEFAULT, norm, order, label, declared, forRoute, forRequest, planFor, allowed, runtimeArgs, thinkingSwitch };

@@ -39,6 +39,7 @@ function fakeGoogle() {
       if (!bearer) return json(401, { error: { message: 'no token' } });
       if (u.pathname === '/oauth2/v1/userinfo') return json(200, { email: 'ella@example.com', name: 'Ella', id: '42' });
       if (u.pathname === '/v1internal:loadCodeAssist') return json(200, { cloudaicompanionProject: 'proj-123', currentTier: { id: 'free-tier', name: 'Free' }, paidTier: { id: 'g1', name: 'Antigravity Starter Quota' } });
+      if (u.pathname === '/v1internal:setCodeAssistGlobalUserSetting') { const b = JSON.parse(body); state.optin = b; return json(200, { cloudaicompanionProject: b.cloudaicompanionProject, freeTierDataCollectionOptin: b.freeTierDataCollectionOptin }); }
       if (u.pathname === '/v1internal:fetchAvailableModels') return json(200, { models: { 'gemini-3-pro': { displayName: 'Gemini 3 Pro' }, 'claude-sonnet-4-6': {}, 'old-model': { disabled: true } } });
       if (u.pathname === '/v1internal:retrieveUserQuotaSummary') {
         return json(200, state.quota || { groups: [
@@ -97,6 +98,8 @@ module.exports = async function () {
       assert.strictEqual(d.identity.email, 'ella@example.com');
       assert.strictEqual(d.project, 'proj-123');
       assert.strictEqual(d.plan, 'Antigravity Starter Quota');
+      assert.deepStrictEqual(g.state.optin, { cloudaicompanionProject: 'proj-123', freeTierDataCollectionOptin: false }, 'free-tier data collection is switched off on the account');
+      assert.strictEqual(d.dataCollection, false);
       assert.deepStrictEqual(d.models.map((m) => m.id), ['gemini-3-pro', 'claude-sonnet-4-6'], 'a disabled model is not offered');
       const w = d.quota.windows;
       assert.strictEqual(w.length, 2, 'a bucket with no fraction was NOT reported and is hidden; families never merge');

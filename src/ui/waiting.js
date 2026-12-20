@@ -24,8 +24,14 @@ function waitForReset(ui, resumeAt, { provider = '', label = '' } = {}) {
     };
     const onAbort = () => done(false);
     if (signal) signal.addEventListener('abort', onAbort, { once: true });
-    ui._waitTimer = setTimeout(() => done(true), Math.max(0, until - Date.now()));
-    if (ui._waitTimer.unref) ui._waitTimer.unref();
+    // IN HOPS: setTimeout overflows past 24.8 days and fires at once, and a monthly limit is longer than that.
+    const hop = () => {
+      const left = until - Date.now();
+      if (left <= 0) { done(true); return; }
+      ui._waitTimer = setTimeout(hop, Math.min(left, 6 * 3600 * 1000));
+      if (ui._waitTimer.unref) ui._waitTimer.unref();
+    };
+    hop();
   });
 }
 

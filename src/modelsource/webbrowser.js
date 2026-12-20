@@ -2,7 +2,6 @@
 
 /** THE WEB MODEL BROWSER — one authenticated page per source, kept alive. */
 
-const fs = require('fs');
 const path = require('path');
 const cdp = require('../harness/cdp');
 const browser = require('../harness/browser');

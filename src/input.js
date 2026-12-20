@@ -222,6 +222,8 @@ class Input extends EventEmitter {
     // LF ONLY, the same as a bracketed paste — see pastebuffer.js `lf`.
     const s = paste.lf(text == null ? '' : text);
     if (!s) return false;
+    // A PICTURE IS NEVER TEXT: a terminal that pastes the clipboard's image as bytes hands it to repl.js instead.
+    if (pasted && s.includes('\u0000')) { this.emit('clipboard', { action: 'paste', binary: true }); return false; }
     this._insert(s, pasted ? 'paste' : 'insert');
     if (pasted) {
       this.pastedInLine = true;

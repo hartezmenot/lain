@@ -39,10 +39,13 @@ async function callTool(app, session, turnId, signal, name, args) {
   if (!tools.has(name, app)) return textResult(`unknown LAIN tool "${name}"`, true);
   const ctx = {
     cwd: session.cwd, signal: signal || null, session, ask: null, app,
-    checkpoints: app.checkpoints || null, turnId, workOrder: null,
+    checkpoints: app.checkpoints || null, turnId, workOrder: null, via: 'runtime',
   };
   const r = await tools.execute(name, args || {}, ctx);
-  return textResult(r && r.output != null ? r.output : '', Boolean(r && r.isError));
+  // A BACKGROUND RESULT THAT ARRIVED MEANWHILE rides on this one: the runtime runs its own steps, so nothing else carries it in.
+  const fresh = signal && signal.aborted ? '' : require('./bgdetach').takeContext(session);
+  const output = r && r.output != null ? r.output : '';
+  return textResult(fresh ? `${output}\n\n<lain-context>\n${fresh}\n</lain-context>` : output, Boolean(r && r.isError));
 }
 
 async function handle(app, session, turnId, signal, msg) {

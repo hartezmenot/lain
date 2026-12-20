@@ -60,11 +60,4 @@ async function reconnect() {
   return { ok: true, remote: r.remote || {} };
 }
 
-/** A fresh pairing code, for a code that expired or a second device. */
-async function pairCode() {
-  const r = await ask({ op: 'remote_pair_code' });
-  if (!r || !r.ok) return { ok: false, error: (r && r.error) || 'nothing is connected' };
-  return { ok: true, code: r.pairing_code || '', remote: r.remote || {} };
-}
-
-module.exports = { status, connect, disconnect, reconnect, pairCode, ABSENT };
+module.exports = { status, connect, disconnect, reconnect, ABSENT };

@@ -100,6 +100,8 @@ async function* runTurn(session, userInput, opts = {}) {
 
   // The vocabulary follows the App (`computer` appears only while a transport is connected), in THE MODEL'S OWN
   // TOOL DIALECT (discipline/dialect.js): same operations, the vocabulary its family speaks.
+  session._peek = require('./peek').decide(session, pc);   // small windows: peek, capped reads, the locked plan (peek.js, planlock.js)
+  session._localModel = pc.locality === 'local';   // its one server is busy with this turn (emptypass.js)
   const full = require('./discipline/dialect').forTurn(session, opts.tools === false ? [] : toolRegistry.schemas(opts.app, { turn: true, session, lainEffort: pc.lainEffort || null }), pc.model, cfg);
   const schemas = full;   // one schema shape for every profile (S5.1): a profile never changes the tools array
   { const grew = require('./simple').toolSetNote(session, schemas); if (grew) yield { type: 'notice', level: 'info', transient: true, message: grew }; }
@@ -154,13 +156,24 @@ async function* runTurn(session, userInput, opts = {}) {
     { const cmp = await require('./compactor').maybe(session, cfg, { signal }); if (cmp) yield { type: 'notice', level: 'info', transient: true, message: require('./compactor').line(cmp) }; }   // S8: summary at the window threshold
     // THE LIVE TAIL IS REBUILT EACH STEP: a todo or plan update written mid-turn, and the read-loop/checklist nudges, must reach this request.
     const continuing = step > 0 && typeof opts.liveContinuing === 'string' ? opts.liveContinuing : null;
+    const guided = opts.simple && continuing === null ? await require('./guide').next(session, { effort: pc.lainEffort || null, signal }) : null;   // the supervisor's phase and next step
+    // THIS STEP'S EFFORT: full thinking where something is decided, low for routine steps (stepeffort.js).
+    const se = require('./stepeffort'); const stepped = Boolean(opts.simple) && se.on(pc, session);
+    let stepPc = pc;
+    if (stepped) {
+      const c = se.choose(pc.reasoningEffort, require('./guide').facts(session), record.reviewed);
+      if (c.review) { record.reviewed = true; if (guided) guided.say = se.REVIEW_SAY; }
+      stepPc = { ...pc, reasoningEffort: c.effort, ...(pc.effort ? { effort: c.effort } : {}) };
+    }
+    if (opts.simple && pc.lainEffort && require('./guide').facts(session).repeats >= 1) stepPc = { ...stepPc, stuck: true };   // repeating itself: an on/off thinker thinks (local/strata.js)
+    if (guided && /todo_write/.test(guided.say)) { const sp = require('./simpleprompt'); if (sp.shortRoute(sp.taskKind(session), pc.lainEffort || pc.reasoningEffort, stepped || /^x?high$/i.test(pc.lainEffort || ''))) guided.say = ''; }
     const liveTail = continuing !== null ? continuing
-      : (opts.simple ? require('./simpleprompt').live(session, opts.app || null) : opts.live) || '';
+      : (opts.simple ? require('./simpleprompt').live(session, opts.app || null, guided) : opts.live) || '';
     const fitted = contextfit.fit(session, pc, {
       systemPrompt: opts.systemPrompt,
       // THE HALF THAT CHANGES EVERY TURN, kept out of the cached prefix.
       // THE ROUTE ROW FOR THIS TASK KIND: with a LAIN effort, depth + route; without one, the route alone.
-      live: [liveTail, (() => { const sp = require('./simpleprompt'); const k = sp.taskKind(session); return sp.effortLine(pc.lainEffort, k) || sp.routeLine(k); })(), wakeNote,
+      live: [liveTail, (() => { const sp = require('./simpleprompt'); const k = sp.taskKind(session); return sp.effortLine(pc.lainEffort, k) || sp.routeLine(k, pc.reasoningEffort, stepped); })(), opts.simple && session._peek ? require('./peek').SECTION : '', wakeNote,
         typeof opts.sideContext === 'function' ? await opts.sideContext(step) : ''].filter(Boolean).join('\n\n'),
       cfg,
       surface: COMPACT_SURFACE,
@@ -213,7 +226,7 @@ async function* runTurn(session, userInput, opts = {}) {
       if (!failure) {
       record.usage.requests += 1;
     const trace = reqtrace.forStep(record.turnId, step + 1, {});
-      for await (const ev of provider.chat(pc, wire, { tools: schemas, signal, trace, live, sessionId: session.id, taskId: session.task ? session.task.id : null, cwd: session.cwd, role: session.thread === 'chat' || session._botTurn ? 'bot' : 'agent', origin: record.from === 'messaging' ? 'telegram' : null })) {   // role: a Chat-view turn is the BOT's
+      for await (const ev of provider.chat(stepPc, wire, { tools: schemas, signal, trace, live, sessionId: session.id, taskId: session.task ? session.task.id : null, cwd: session.cwd, role: session.thread === 'chat' || session._botTurn ? 'bot' : 'agent', origin: record.from === 'messaging' ? 'telegram' : null })) {   // role: a Chat-view turn is the BOT's
         if (signal && signal.aborted) break;
         if (!ev) continue;
         if (ev.type === 'text') {
@@ -409,6 +422,9 @@ async function* runTurn(session, userInput, opts = {}) {
     if (!normalized.length) {
       const cut = require('./finish').onCut(record, finish);   // a length cut or refusal is not a natural end (finish.js)
       if (cut === 'continue') { wakeNote = require('./finish').continueNote(finish); continue; } else if (cut) { record.stopReason = cut; break; }
+      // STOPPED TOO EARLY (planlock.js): the planned check never ran, or a cause names no code. Said once per turn.
+      const missing = session._peek && !record.sentBack ? require('./planlock').unfinished(session, text, session.cwd) : '';
+      if (missing) { record.sentBack = true; wakeNote = missing; continue; }
       record.stopReason = record.stopReason || 'end';
       // A TURN THAT SAID NOTHING MUST NOT LOOK LIKE ONE THAT DID — see describe.EMPTY_ANSWER.
       if (!record.text.trim() && !record.toolCalls && !record.reasoningChars) {

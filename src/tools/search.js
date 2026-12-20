@@ -178,7 +178,9 @@ const tools = {
       }
       if (!out.length) {
         // A zero-result search is a RESULT, not an error — "it is not there" is often exactly what the model needed to learn.
-        return zeroResult(`/${patternStr}/`, scanned, skipped, input.include);
+        const none = zeroResult(`/${patternStr}/`, scanned, skipped, input.include);
+        const near = scanned && ctx.session && ctx.session._peek ? require('../peek').suggest(path.resolve(ctx.cwd || process.cwd()), patternStr) : '';
+        return near ? { ...none, output: `${none.output} ${near}` } : none;
       }
       const body = out.join('\n');
       return {

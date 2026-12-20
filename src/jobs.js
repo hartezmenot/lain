@@ -41,14 +41,20 @@ function killTree(child) {
 }
 
 let seq = 0;
+/** Ids a resumed session already used. */
+function reserve(ids) { for (const id of ids || []) { const n = /^j(\d+)$/.exec(String(id)); if (n) seq = Math.max(seq, Number(n[1])); } }
 
 class Job {
-  constructor({ command, shell, cwd, timeoutMs, logDir = null, onOverdue = null, checkInMs = DEFAULT_TIMEOUT_MS }) {
-    seq += 1;
-    this.id = `j${seq}`;
+  constructor({ command, shell, cwd, timeoutMs, logDir = null, onOverdue = null, checkInMs = DEFAULT_TIMEOUT_MS, orphan = null, id = null }) {
+    if (!id) seq += 1;
+    this.id = id || `j${seq}`;
     // THE WHOLE OUTPUT, streamed to a file under the session folder (S7); memory keeps a bounded copy.
     this.logFile = logDir ? require('path').join(logDir, `${this.id}.log`) : null;
     this.logBytes = 0;
+    /** Run under jobkeeper.js, which writes the log: 'keep' may outlive LAIN, 'stop' ends with it. Null: a plain child. */
+    this.orphan = this.logFile ? orphan : null;
+    this.statusFile = this.orphan ? this.logFile.replace(/\.log$/, '.status.json') : null;
+    this.released = false;
     this.command = String(command);
     this.shell = shell;
     this.cwd = cwd;
@@ -84,7 +90,7 @@ class Job {
   get done() { return FINAL.has(this.state); }
 
   _append(chunk) {
-    if (this.logFile && this.logBytes < LOG_MAX) {
+    if (this.logFile && !this.orphan && this.logBytes < LOG_MAX) {
       const s = String(chunk);
       try { require('fs').appendFileSync(this.logFile, s); this.logBytes += Buffer.byteLength(s); } catch { /* memory still has it */ }
     }
@@ -94,6 +100,39 @@ class Job {
       this.output = this.output.slice(0, MAX_OUTPUT);
       this.truncated = true;
     }
+  }
+
+  /** LAIN's own words about a job: in its output, and in its log whoever writes that. */
+  _note(text) {
+    this._append(text);
+    if (this.orphan) { try { require('fs').appendFileSync(this.logFile, text); } catch { /* memory still has it */ } }
+  }
+
+  /** Output arrived, from our child or from the log of a job taken back (jobreattach.js). */
+  take(d, onEvent) {
+    this._append(d);
+    // The OUTPUT pane is fed as the bytes arrive, so a running suite is
+    // watchable rather than a blank pane until it ends.
+    if (onEvent) onEvent(this);
+    // AND ANYONE WATCHING THIS PARTICULAR JOB.
+    for (const s of this._subs) {
+      try { s(d, this); } catch { /* an observer's bug is not the job's */ }
+    }
+  }
+
+  /** May this one go on without LAIN? A monitor is LAIN watching, so it may not. */
+  get keepable() { return this.orphan === 'keep' && this.kind !== 'monitor' && !this.done; }
+
+  /** LET GO: LAIN is leaving and the command stays. */
+  release() {
+    if (!this.keepable) return false;
+    this.released = true;
+    if (this._timer) { clearTimeout(this._timer); this._timer = null; }
+    if (this._checkIn) { clearTimeout(this._checkIn); this._checkIn = null; }
+    this._subs = [];
+    const c = this.child;
+    if (c && c.unref) { for (const s of [c.stdin, c.stdout, c.stderr]) { try { s.destroy(); } catch { /* closed */ } } c.unref(); }
+    return true;
   }
 
   /** Settle once, and wake everything waiting. */
@@ -112,9 +151,21 @@ class Job {
   start(onEvent) {
     const [cmd, args] = this.shell;
     try {
-      this.child = spawn(cmd, [...args, this.command], {
-        cwd: this.cwd, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'],
-      });
+      if (this.orphan) {
+        const fs = require('fs');
+        const spec = this.logFile.replace(/\.log$/, '.spec.json');
+        fs.writeFileSync(this.logFile, '');
+        fs.rmSync(this.statusFile, { force: true });
+        fs.writeFileSync(spec, JSON.stringify({ cmd, args: [...args, this.command], cwd: this.cwd, log: this.logFile, status: this.statusFile, orphan: this.orphan, timeoutMs: this.timeoutMs }), { mode: 0o600 });
+        this.child = spawn(process.execPath, [require.resolve('./jobkeeper'), spec], {
+          cwd: this.cwd, windowsHide: true, detached: true, stdio: ['pipe', 'pipe', 'pipe'],
+        });
+        this.child.stdin.on('error', () => {});
+      } else {
+        this.child = spawn(cmd, [...args, this.command], {
+          cwd: this.cwd, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'],
+        });
+      }
     } catch (e) {
       this._append(`could not start: ${e.message}\n`);
       this._finish(STATE.FAILED, null);
@@ -122,30 +173,21 @@ class Job {
     }
     this.state = STATE.RUNNING;
     this.startedAt = Date.now();
-    const take = (d) => {
-      this._append(d);
-      // The OUTPUT pane is fed as the bytes arrive, so a running suite is
-      // watchable rather than a blank pane until it ends.
-      if (onEvent) onEvent(this);
-      // AND ANYONE WATCHING THIS PARTICULAR JOB.
-      for (const s of this._subs) {
-        try { s(d, this); } catch { /* an observer's bug is not the job's */ }
-      }
-    };
+    const take = (d) => this.take(d, onEvent);
     this.child.stdout.setEncoding('utf8');
     this.child.stderr.setEncoding('utf8');
     this.child.stdout.on('data', take);
     this.child.stderr.on('data', take);
     this.child.on('error', (e) => { this._append(`\n${e.message}\n`); this._finish(STATE.FAILED, null); if (onEvent) onEvent(this); });
     this.child.on('close', (code) => {
-      if (this.done) return;                       // cancelled or timed out
+      if (this.done || this.released) return;      // cancelled, timed out, or left running
       this._finish(code === 0 ? STATE.SUCCEEDED : STATE.FAILED, code);
       if (onEvent) onEvent(this);
     });
     this._timer = setTimeout(() => {
       if (this.done) return;
       killTree(this.child);
-      this._append(`\n[timed out after ${Math.round(this.timeoutMs / 1000)}s]\n`);
+      this._note(`\n[timed out after ${Math.round(this.timeoutMs / 1000)}s]\n`);
       this._finish(STATE.TIMED_OUT, null);
       if (onEvent) onEvent(this);
     }, this.timeoutMs);
@@ -174,7 +216,7 @@ class Job {
   cancel(why = 'cancelled') {
     if (this.done) return this.summary();
     killTree(this.child);
-    this._append(`\n[${why}]\n`);
+    this._note(`\n[${why}]\n`);
     this._finish(STATE.CANCELLED, null);
     return this.summary();
   }
@@ -210,8 +252,23 @@ class Jobs {
     this.onEvent = onEvent;
   }
 
-  start({ command, shell, cwd, timeoutMs, logDir = null, onOverdue = null, checkInMs }) {
-    const job = new Job({ command, shell, cwd, timeoutMs, logDir, onOverdue, checkInMs });
+  start({ command, shell, cwd, timeoutMs, logDir = null, onOverdue = null, checkInMs, orphan = null }) {
+    const job = new Job({ command, shell, cwd, timeoutMs, logDir, onOverdue, checkInMs, orphan });
+    this._hold(job);
+    return job.start(this.onEvent);
+  }
+
+  /** A job an earlier LAIN left running, under the id it has always had. jobreattach.js follows it. */
+  adopt(rec) {
+    const job = new Job({ command: rec.command, shell: null, cwd: rec.cwd, id: rec.id });
+    Object.assign(job, { logFile: rec.log, statusFile: rec.status, orphan: 'keep', label: rec.label || null, state: STATE.RUNNING, startedAt: Date.parse(rec.startedAt) || Date.now() });
+    job.child = { pid: rec.pid, kill() { process.kill(rec.pid); } };
+    this.list = this.list.filter((j) => j.id !== job.id);
+    this._hold(job);
+    return job;
+  }
+
+  _hold(job) {
     this.list.push(job);
     // Finished jobs are kept so a result can still be read, but not forever.
     while (this.list.length > MAX_KEPT) {
@@ -219,12 +276,14 @@ class Jobs {
       if (oldest < 0) break;
       this.list.splice(oldest, 1);
     }
-    return job.start(this.onEvent);
   }
 
   get(id) { return this.list.find((j) => j.id === String(id)) || null; }
-  running() { return this.list.filter((j) => !j.done); }
+  running() { return this.list.filter((j) => !j.done && !j.released); }
   all() { return this.list.slice(); }
+
+  /** Let go of every shell that can run without LAIN. Returns them. */
+  releaseAll() { return this.running().filter((j) => j.release()); }
 
   /** Stop everything. Called when the session ends; never leaves an orphan. */
   stopAll(why = 'the session ended') {
@@ -233,4 +292,4 @@ class Jobs {
   }
 }
 
-module.exports = { Jobs, Job, STATE, FINAL, MAX_OUTPUT, MAX_KEPT, DEFAULT_TIMEOUT_MS, OVERDUE_CAP_MS };
+module.exports = { Jobs, Job, reserve, killTree, STATE, FINAL, MAX_OUTPUT, MAX_KEPT, DEFAULT_TIMEOUT_MS, OVERDUE_CAP_MS };

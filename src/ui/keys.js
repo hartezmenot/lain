@@ -12,6 +12,18 @@ function ROUTE(key) {
   if (key !== 'escape') this._lastEscapeAt = 0;
   const g = this.screen.geometry();
 
+  // CTRL+B MOVES THE RUNNING COMMAND TO THE BACKGROUND, whatever menu or panel is open over it.
+  if (key === 'ctrl-b') {
+    const bg = require('../bgdetach');
+    const proc = bg.running(this.app).length ? bg.detachProcess(this.app) : null;
+    if (proc) require('./operation').say(this.app, `Background #${proc.id} · ${String(proc.request).slice(0, 50)}`, 'info');
+    // Nothing to move: the caret key while a line is being edited or no turn runs, else said — never a dead key.
+    else if (!this.app.abort || this.app.abort.signal.aborted || (this.app.input && this.app.input.line)) return false;
+    else require('./operation').say(this.app, 'No running command to move to the background', 'info');
+    this.refresh();
+    return true;
+  }
+
   // ESCAPE CLOSES AN OPEN GOAL/PLAN COMPOSER
   if (key === 'escape' && require('../composemode').pending(this.app)) {
     require('../composemode').cancel(this.app);
@@ -172,14 +184,6 @@ function ROUTE(key) {
     case 'ctrl-l':
       if (this.screen) { this.screen._lastFrame = null; this.refresh(); return true; }
       return false;
-    case 'ctrl-b': {
-      const bg = require('../bgdetach');
-      const proc = bg.running(this.app).length ? bg.detachProcess(this.app) : null;
-      if (!proc) return false;
-      require('./operation').say(this.app, `Background #${proc.id} · ${String(proc.request).slice(0, 50)}`, 'info');
-      this.refresh();
-      return true;
-    }
     case 'shift-tab': {
       const m = require('../execmode').cycle(this.app.session);
       try { this.app.session.save(); } catch { /* the mode still applies in memory */ }

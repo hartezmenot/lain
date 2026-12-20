@@ -71,6 +71,7 @@ function decide(app, session, { choice, account = null } = {}) {
   }
   if (choice === 'wait' || choice === 'choose-model') {
     s.intel.pending = null;
+    if (choice === 'choose-model' && app && app.session === s) require('../quotapause').hold(app);
     try { s.save(); } catch { /* in memory */ }
     return { ok: true, switched: false, openPicker: choice === 'choose-model' };
   }
@@ -86,7 +87,7 @@ function adapter(p) {
   if (p.kind === 'pinned') for (const c of (p.candidates || []).slice(0, 6)) items.push({ label: `Switch account — ${c.name}`, value: `switch:${c.id}` });
   items.push({ label: 'Wait', value: 'wait' });
   if (p.kind !== 'ask') items.push({ label: 'Choose another model', value: 'choose-model' });
-  return { title: `${p.familyLabel} · account`, kind: KIND.ASK_USER, mode: MODE.EXPANDED, items, cursor: items.findIndex((i) => i.value), footer: '↑↓ choose · Enter confirm · Esc = wait' };
+  return { title: `${p.familyLabel} · account`, kind: KIND.ASK_USER, mode: MODE.EXPANDED, items, cursor: items.findIndex((i) => i.value), limitWait: 'wait', footer: '↑↓ choose · Enter confirm · Esc = wait' };
 }
 
 /** THE TERMINAL'S ANSWER, when a person is there to give it. */

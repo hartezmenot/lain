@@ -81,19 +81,6 @@ function runtimeRows(app, lane) {
   };
 }
 
-/** The runtime-bound refusal for a resolved route (runtimebound.js), or null. */
-function runtimeBound(app, r) {
-  if (!r || !r.connection) return null;
-  let conn = {};
-  try { conn = require('./appcatalog').connections(app).find((c) => c.id === (r.connection.baseConnectionId || r.connection.connectionId)) || {}; } catch { conn = {}; }
-  return require('./runtimebound').check({ conn, connectionId: r.connection.connectionId, model: r.model, upstreamId: r.upstreamId });
-}
-
-/** The runtime/local row (roles, runtime, locality) for a catalog model, or null for an API route. */
-function runtimeRowFor(app, modelId, conn) {
-  try { return require('./runtimeconnections').rowFor(app, modelId, conn ? (conn.baseConnectionId || conn.connectionId || null) : null); } catch { return null; }
-}
-
 async function webRows(app) {
   const registry = require('./modelsource/registry');
   const chosen = chatSelection(app);

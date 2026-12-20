@@ -192,9 +192,8 @@ const CAPABILITIES = [
   },
   {
     id: 'dashboard', name: 'Web dashboard', group: 'Providers',
-    plain: 'A browser page showing what the CLI is doing.',
-    paths: [/(^|\/)(webdash|dashboard|idebridge|zed|cline|kiro)\.js$/],
-    excluded: 'A second interface to keep in step with the first. The terminal UI is the product.',
+    plain: 'A page for your phone that shows what every session is doing and sends it messages (lain phone).',
+    paths: [/(^|\/)phone(inbox|page|access|command|server)?\.js$/],
   },
 
   {

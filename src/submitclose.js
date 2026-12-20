@@ -8,6 +8,7 @@ async function after(app, record, text) {
   if (record && app.ui && app.ui.enabled) require('./compacttip').afterTurn(app);
   // AN INTERRUPTED TURN HAS NO RECORD, AND THAT IS ORDINARY
   if (!record) {
+    require('./quotapause').settle(app, record);
     const waiting = app.wantExit ? [] : app.drainSteers();
     if (waiting.length) {
       return app.submit(waiting.join('\n'), { sameTask: true, from: 'steer', typed: true });
@@ -38,6 +39,7 @@ async function after(app, record, text) {
   // A LIMIT REACHED is either stopReason 'rate-limited' (long reset) or 'provider' after retries (short/unstated reset or QUOTA); both belong to the account policy.
   const failed = record.providerFailure;
   const limitStop = record.stopReason === 'rate-limited' || (failed && (failed.kind === 'RATE_LIMITED' || failed.kind === 'QUOTA'));
+  if (!limitStop) require('./quotapause').settle(app, record);
   let fallback = null;
   if (limitStop && failed && !app.wantExit) {
     try { fallback = require('./fabric/fallback').onTurnLimited(app, record); } catch { fallback = null; }
@@ -45,6 +47,8 @@ async function after(app, record, text) {
       if (app.ui.enabled) app.ui.noteActor('note', fallback.text); else app.render.notice('info', fallback.text);
       return await app.submit(require('./ratelimit').RESUME_PROMPT, { sameTask: true, from: 'account-fallback' });
     }
+    // NO OTHER ACCOUNT CARRIES ON: the task is paused, and resumes by itself at the reset (quotapause.js).
+    if (!app.session.cowork) { try { require('./quotapause').pause(app, record); } catch { /* ▶ Continue still works */ } }
     if (fallback && app.ui.enabled && await require('./fabric/fallback').askInTerminal(app)) {
       return await app.submit(require('./ratelimit').RESUME_PROMPT, { sameTask: true, from: 'account-fallback' });
     }

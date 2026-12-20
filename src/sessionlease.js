@@ -254,8 +254,6 @@ function releaseAll({ pausedByOf = () => null } = {}) {
   }
 }
 
-function heldIds() { return [...held.keys()]; }
-
 /** TESTS ONLY: pretend the owner is another, dead process. */
 function _setOwnerPid(id, pid) { mutate(id, (cur) => (cur.owner ? { lease: { ...cur, owner: { ...cur.owner, pid, nonce: 'gone' } } } : null)); held.delete(id); }
 function _reset() { held.clear(); if (timer) { clearInterval(timer); timer = null; } }
@@ -266,4 +264,4 @@ function ids() { try { return fs.readdirSync(dir()).filter((n) => n.endsWith('.j
 /** A deleted session takes its lease record with it — only when nobody live holds it. */
 function forget(id) { const r = read(id); if (r && r.owner && ownerAlive(r)) return false; try { fs.unlinkSync(fileOf(id)); } catch { /* none */ } return true; }
 
-module.exports = { acquire, release, reserve, request, requested, reap, note, read, view, tick, releaseAll, heldIds, ids, forget, ownerAlive, fileOf, NONCE, BEAT_MS, STALE_MS, _setOwnerPid, _reset };
+module.exports = { acquire, release, reserve, request, requested, reap, note, read, view, tick, releaseAll, ids, forget, ownerAlive, fileOf, NONCE, BEAT_MS, STALE_MS, _setOwnerPid, _reset };
