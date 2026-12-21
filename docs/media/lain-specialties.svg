@@ -54,7 +54,7 @@
     <text x="60" y="306" font-size="14" fill="#c9d1d9">by id, sliced on demand</text>
     <text x="44" y="346" font-size="14" fill="#c9d1d9">◆ re-reads narrowed, not</text>
     <text x="60" y="368" font-size="14" fill="#c9d1d9">repeated</text>
-    <text x="44" y="402" font-size="14" fill="#d2a8ff">◆ before done — verify</text>
+    <text x="44" y="402" font-size="14" fill="#d2a8ff">◆ empty pass = no pass</text>
     <animate attributeName="opacity" values="0.88;1;0.88" keyTimes="0;0.5;1" dur="5s" repeatCount="indefinite"/>
   </g>
 
@@ -75,7 +75,7 @@
   <g class="mono">
     <rect x="900" y="96" width="296" height="190" rx="10" fill="#0d1117" stroke="#a371f7" stroke-width="1.5"/>
     <text x="1048" y="130" text-anchor="middle" font-size="16" font-weight="700" fill="#d2a8ff">RUSTINGSTRATA RUNTIME</text>
-    <text x="1048" y="156" text-anchor="middle" font-size="14" fill="#c9d1d9">local Qwen on GPU</text>
+    <text x="1048" y="156" text-anchor="middle" font-size="14" fill="#c9d1d9">local model · GPU + RAM</text>
     <text x="1048" y="180" text-anchor="middle" font-size="14" fill="#8b949e">127.0.0.1:8080 · no cloud bill</text>
     <rect x="940" y="206" width="216" height="14" rx="3" fill="#21262d"/>
     <rect class="bar" x="940" y="206" width="150" height="14" rx="3" fill="#a371f7"><title>GPU experts resident — animates as the cache adapts</title>
@@ -167,7 +167,7 @@
   <!-- session log + cli line -->
   <g class="mono" font-size="13">
     <text x="36" y="700" fill="#8b949e">session log</text>
-    <text x="36" y="726" fill="#7ee787" opacity="0.9">03:41:02 agent   prompt received · lane coding · strata/qwen3.5-9b</text>
+    <text x="36" y="726" fill="#7ee787" opacity="0.9">03:41:02 agent   prompt received · lane coding · effort low · strata/nemotron-cascade-3</text>
     <text x="36" y="748" fill="#7ee787" opacity="0.9">03:41:20 tools   3 edits applied · evidence saved · hashes stamped</text>
     <text x="36" y="770" fill="#7ee787" opacity="0.9">03:41:31 verify  tests running…</text>
   </g>

@@ -1,9 +1,7 @@
 # LAIN
 
-![LAIN](distribution/brand/lain.svg)
-
 LAIN is an AI helper for making software.
-It works in a window (IDE) and in a terminal (CLI).
+It works in your terminal (CLI).
 It remembers your work. It checks its own work.
 You can close it and come back later. Your work is still there.
 
@@ -22,14 +20,6 @@ You can close it and come back later. Your work is still there.
 
 **What it does not do, honestly:** the vault guards the AI's tools. It is not a sandbox: a program you run by hand yourself, or malware already running as your user, is outside it. Two training settings live in your provider accounts, and only you can change them: claude.ai → Settings → Data privacy → "Help improve Claude", and chatgpt.com → Settings → Data controls → "Improve the model for everyone".
 
-## Pictures
-
-![LAIN IDE collage: Home, IDE, Chat, and Model screens](docs/media/ide-collage.png)
-*The IDE in one view. Top row: Home, IDE. Bottom row: Chat, Model.
-Home searches projects, files and models. The IDE keeps files on the left, code in the middle,
-the agent on the right and a terminal at the bottom. Chat talks and plans; the Coding Agent
-writes code in a project folder. The lists are empty in these pictures. No account is connected.*
-
 ## What LAIN does differently
 
 Most coding tools generate text and report success. LAIN is built to prove its work —
@@ -45,7 +35,7 @@ If a test fails, it fixes and re-checks instead of declaring success.*
 - **It checks its work.** A task only counts when a real test passes, and the test files are locked so they cannot be edited to fake a pass. Every change is kept as proof.
 - **It remembers.** Sessions, decisions and project memory survive closing LAIN. Long conversations are summarised with the originals still retrievable — not re-read every turn, not lost.
 - **Every model, one list — including yours.** Codex, Claude, Antigravity, OpenCode and a local model (Strata) on this PC, each signed in privately; keys never enter chat. No cloud bill is required for local models.
-- **An IDE and a terminal, one brain.** A native window on Windows and on Linux (split downloads per platform) plus `lain-cli`, sharing the same sessions.
+- **One terminal, Windows and Linux.** `lain-cli` runs the same sessions on both systems (split downloads per platform).
 - **It can use your computer — with permission.** Screen, mouse, keyboard and clipboard for this session only, kill switch included, every step recorded. Other tools offer no computer control, or no permission system at all.
 - **Only one LAIN runs at a time.** A second launch finds the first and opens there — never a duplicate fighting over your files.
 - **Honest about cost.** In the benchmark below it ranks second of five on tokens and first on speed on the same local model — and publishes the method and numbers, failures included. Pi is leaner today; LAIN trades some overhead for verification, memory and safety.
@@ -177,10 +167,8 @@ Open a new terminal. Now `lain` and `lain-cli` work everywhere.
 ## Use
 
 ```sh
-lain-cli            # terminal only — never opens the IDE
-lain                # terminal (can open the IDE)
-lain-ide            # the IDE directly (same as `lain --desktop`)
-lain --desktop      # the IDE (native window on Windows; native GTK/WebKit window on Linux)
+lain-cli            # start LAIN in the terminal
+lain                # same
 lain --serve        # share LAIN's models with other apps on this PC
 lain phone          # follow and message your sessions from your phone over ZeroTier (QR code or 8-digit code; /phone in a session shows both); it stays up in the background, `lain phone stop` ends it
 lain --doctor       # check your computer: what works, what is missing
@@ -190,9 +178,6 @@ lain --doctor       # check your computer: what works, what is missing
 - **Coding Agent** — writes code in a project folder. It runs tests after changes.
   Every change is saved as proof. You can stop and continue later.
 - **Close the terminal** — work does not die. Open LAIN again and press Continue.
-- **Linux IDE** — `lain --desktop` serves the same Harness/IDE page on loopback and shows it in a
-  native GTK/WebKit application window (no address bar, no tabs). If WebKitGTK is not installed it
-  uses a Chromium `--app` window, then the default browser.
 
 ## Models
 
@@ -202,7 +187,7 @@ and its tokens stay in that profile, never in LAIN.
 
 Pick a provider. Pick a model. Pick effort (how much the AI thinks).
 `/login` signs in from the terminal — a subscription or an API key — and
-`/model` picks. The IDE never opens from the terminal, on Windows or Linux.
+`/model` picks.
 
 A local model server works too — for example **Strata** on your own PC.
 No account and no key are needed for local models.
