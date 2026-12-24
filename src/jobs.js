@@ -40,6 +40,9 @@ function killTree(child) {
   try { child.kill(); } catch { /* already gone */ }
 }
 
+/** Python holds its prints back when no terminal is there; a job is watched while it runs, so it must not. */
+function liveEnv() { return { PYTHONUNBUFFERED: '1', ...process.env }; }
+
 let seq = 0;
 /** Ids a resumed session already used. */
 function reserve(ids) { for (const id of ids || []) { const n = /^j(\d+)$/.exec(String(id)); if (n) seq = Math.max(seq, Number(n[1])); } }
@@ -158,12 +161,12 @@ class Job {
         fs.rmSync(this.statusFile, { force: true });
         fs.writeFileSync(spec, JSON.stringify({ cmd, args: [...args, this.command], cwd: this.cwd, log: this.logFile, status: this.statusFile, orphan: this.orphan, timeoutMs: this.timeoutMs }), { mode: 0o600 });
         this.child = spawn(process.execPath, [require.resolve('./jobkeeper'), spec], {
-          cwd: this.cwd, windowsHide: true, detached: true, stdio: ['pipe', 'pipe', 'pipe'],
+          cwd: this.cwd, env: liveEnv(), windowsHide: true, detached: true, stdio: ['pipe', 'pipe', 'pipe'],
         });
         this.child.stdin.on('error', () => {});
       } else {
         this.child = spawn(cmd, [...args, this.command], {
-          cwd: this.cwd, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'],
+          cwd: this.cwd, env: liveEnv(), windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'],
         });
       }
     } catch (e) {

@@ -79,6 +79,7 @@ function planRows(state, now = Date.now(), width = null, max = require('./checkl
   return checklist.rows({
     plan: state.plan, phase: state.phase, recent: turnCallsOf(state), cwd: state.cwd,
     width: Math.max(12, (Number(width) || 80) - 2), now, max,
+    worked: checklist.spans(state.clock, now), clock: state.clock,
   });
 }
 

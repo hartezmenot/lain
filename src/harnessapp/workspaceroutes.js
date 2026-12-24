@@ -87,6 +87,18 @@ function mcpServers(app) {
       usedBy: live && live.id === s.id ? ['BOT', 'Coding Agent'] : [],
     });
   }
+  // THE SERVERS THE PERSON ADDED (integrations.js): their tools are LAIN's tools, for every turn.
+  const ig = require('../integrations');
+  for (const r of require('../mcpreg').rows(app)) {
+    const e = ig.store(app).mcp[r.id];
+    out.push({
+      id: r.id, name: r.name, builtIn: false, transport: e.transport, enabled: r.health.state !== 'DISABLED',
+      command: e.command ? path.basename(String(e.command[0] || '')) : null,
+      state: r.health.state === 'READY' ? 'CONNECTED' : r.health.state, why: r.health.why,
+      tools: require('../mcpreg').toolsOf(r.id).map((t) => t.name),
+      usedBy: r.health.state === 'DISABLED' ? [] : ['BOT', 'Coding Agent'],
+    });
+  }
   return out;
 }
 

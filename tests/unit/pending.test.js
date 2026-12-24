@@ -291,9 +291,11 @@ module.exports = async function () {
     // boundary it chooses, and the reader never pushes into a request.
     const fs = require('fs');
     const app = fs.readFileSync(require.resolve('../../src/app.js'), 'utf8');
-    assert.ok(/steer: \(\) => \{[\s\S]*steerQueue\.splice/.test(app),
+    assert.ok(/steer: \(\) => require\('\.\/steerqueue'\)\.takeNow\(this\)/.test(app),
       'the turn takes from the queue; the reader never pushes into a request');
-    assert.ok(/mode === 'NOW'/.test(app),
+    const q = { steerQueue: [{ text: 'a', mode: 'NOW' }, { text: 'b', mode: 'WAIT' }, { text: 'c', mode: 'NOW' }] };
+    assert.deepStrictEqual(require('../../src/steerqueue').takeNow(q), ['a', 'c']);
+    assert.deepStrictEqual(q.steerQueue.map((s) => s.text), ['b'],
       'and it takes only what was promoted, so a WAIT steer cannot land mid-turn');
   });
 };

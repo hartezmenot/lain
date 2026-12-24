@@ -48,6 +48,7 @@ async function run(call, { session, evidence = null, toolCtx }) {
   }
   const substitute = (gate && gate.substitute) || ledger;
   if (substitute) require('./featureledger').note({ name: call.name, cwd: toolCtx && toolCtx.cwd });   // answered without running: still a use
+  if (!substitute && session && session._ghost) { try { require('./ghost').before(session, call, toolCtx || {}); } catch { /* the edit runs either way */ } }
   const t0 = Date.now();
   let result = substitute || await toolRegistry.execute(call.name, call.input, toolCtx);
   require('./perfmark').add(`tool:${call.name}`, Date.now() - t0);
@@ -60,9 +61,12 @@ async function run(call, { session, evidence = null, toolCtx }) {
   if (!(result && result.fromEvidence)) {
     result = progress.after(session, call.name, call.input, result, gate, { toolCallId: call.id });
   }
+  if (call.expanded && result && !result.isError && !result.denied) result.output = `${String(result.output || '')}\n${call.expanded}`;
   if (result && !substitute) {
     finalStep(session, call, result, toolCtx);
     await emptyPass(session, call, result, toolCtx || {});
+    await ghost(session, call, result, toolCtx || {});   // first: the self-check then runs on the fixed names
+    await selfCheck(session, call, result, toolCtx || {});
   }
   return { result, substitute, checkpoint: (result && result.checkpoint) || null, gate };
 }
@@ -78,7 +82,30 @@ async function emptyPass(session, call, result, toolCtx) {
     if (!/^(?:shell$|run_)/.test(inner.name)) return;
     const said = await ep.note({ session, name: inner.name, command: inner.input.command, result, cwd, app: toolCtx.app || null, signal: toolCtx.signal || null });
     if (said) result.output = `${said}\n\n${String(result.output || '')}`;
+    const verdict = said ? '' : require('./runverdict').note(session, { command: inner.input.command, result });   // what it proved, decided here (runverdict.js)
+    if (verdict) result.output = `${verdict}\n\n${String(result.output || '')}`;
+    const done = said || /^(?:FAIL|DUMMY|NOT RUN)$/.test(result.verdict || '') ? '' : require('./selfcheck').afterTest(session, { name: inner.name, command: inner.input.command, result, cwd });
+    if (done) result.output = `${done}\n\n${String(result.output || '')}`;
   } catch { /* a second look never fails the call */ }
+}
+
+/** A NEW NAME THE PROJECT DOES NOT HAVE is fixed or named in the edit's own result (ghost.js). */
+async function ghost(session, call, result, toolCtx) {
+  try {
+    if (!session || !session._ghost) return;
+    const line = await require('./ghost').after(session, call, result, toolCtx);
+    if (line) result.output = `${String(result.output || '')}\n${line}`;
+  } catch { /* a ghost check never fails the edit */ }
+}
+
+/** AN EDIT CARRIES ITS OWN PROOF: syntax and the nearest test (selfcheck.js). Errors stay the edit's own. */
+async function selfCheck(session, call, result, toolCtx) {
+  try {
+    if (!session || !session._selfCheck || result.isError || result.denied || !Array.isArray(result.mutated)) return;
+    if (!require('./mutation').isSourceMutation(call.name)) return;
+    const line = await require('./selfcheck').afterEdit(session, result.mutated, toolCtx.cwd || session.cwd);
+    if (line) result.output = `${String(result.output || '')}\n${line}`;
+  } catch { /* a self-check never fails the edit */ }
 }
 
 /** THE FINAL-SMOKE SIDE OF A CALL (finalsmoke.js). */

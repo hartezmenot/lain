@@ -80,7 +80,7 @@ src/harness/
 
 src/harnesslink.js      the seam with the REPL (three functions)
 src/harnesssurface.js   the projection every window reads
-src/harnesscommands.js  /harness /tasks /verify /artifacts /env
+src/harnesscommands.js  /harness /artifacts /env
 src/tools/harness.js    verify_task, service_start, service_check, observe
 src/appprompt.js        systemPrompt, moved out of app.js at the size guard
 ```
@@ -170,16 +170,12 @@ pretends the flow passed.
 /harness capabilities    every capability by side effect, and what needs approval
 /harness surfaces        which windows are attached
 /harness timeline        the flight recorder
-/tasks                   every task this project has a record of
 lain --version           does it run at all
 lain --doctor            what works on this machine and why anything does not —
                          Core / Execution / Observation / Verification / Optional.
                          A flag, not a slash command: MSYS and Git Bash rewrite a
                          leading `/` into a Windows path before node sees it.
 
-/verify full             the contract this project declares — typecheck, build,
-                         lint (optional), suite. Only what its own manifest names.
-/verify tests [cmd] · build <cmd> · api <url> · browser <url>
 /artifacts [<task>]      the receipts;  /artifacts open <id>  to read one
 /env [processes|browser|health]
 /task                    unchanged, plus the harness record underneath

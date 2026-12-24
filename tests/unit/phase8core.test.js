@@ -170,6 +170,9 @@ module.exports = async function () {
     const ra = require('../../src/runtimeadapters');
     const now = Date.now();
     const H = 3600e3;
+    // ITS OWN RECEIPTS: the unit run shares one test home, and an earlier file's fake Claude request would be counted here.
+    fs.rmSync(usage.dir(), { recursive: true, force: true });
+    require('../../src/usageindex')._reset();
     // THE ACCOUNT MUST BE CONNECTED to have windows (fabric/quotaview.js): the fake Claude Code, then its reading.
     await require('../harness/fabricfixtures').claudeRuntime(app, tmpdir('p8-claude-'));
     ra.saveTelemetry('claude-code', { ...(ra.cachedTelemetry('claude-code') || {}), ok: true, limits: { at: Date.now() + 1, basis: 'reported by Claude Code (rate_limit_event)', windows: [{ id: 'five_hour', label: '5-hour', usedPercent: 62, resetsAt: now + 2 * H }, { id: 'seven_day', label: 'weekly', usedPercent: 71, resetsAt: now + 3 * 24 * H }] } });

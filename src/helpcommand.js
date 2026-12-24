@@ -31,10 +31,10 @@ const KEYS = [
 /** WHICH COMMANDS COME FIRST, AND WHY THERE ARE GROUPS AT ALL. */
 const GROUPS = [
   ['Working', [
-    '/bg', '/ps', '/steer', '/plan', '/agent', '/agents', '/task', '/verify', '/cancel', '/answer', '/jobs',
+    '/bg', '/ps', '/steer', '/plan', '/agent', '/agents', '/task', '/cancel', '/answer', '/jobs',
   ]],
   ['Looking', [
-    '/brief', '/changes', '/undo', '/note', '/tasks', '/artifacts', '/env', '/health', '/lain',
+    '/brief', '/changes', '/undo', '/note', '/artifacts', '/env', '/health', '/lain',
   ]],
   ['This session', [
     '/login', '/model', '/effort', '/provider', '/new', '/clear', '/compact', '/rewind', '/resume', '/sessions',

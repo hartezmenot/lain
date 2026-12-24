@@ -228,6 +228,42 @@ module.exports = async function () {
     } finally { await held.close(); }
   });
 
+  await test('PHONE: a page left by another LAIN home (a test run) is never reused, and goes when that home is deleted', async () => {
+    const os = require('os'); const { spawn } = require('child_process');
+    const port = await new Promise((r) => { const s = http.createServer().listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => r(p)); }); });
+    const at = { host: '127.0.0.1', port }; const url = `http://127.0.0.1:${port}/`;
+    const other = fs.mkdtempSync(path.join(os.tmpdir(), 'lain-phone-stray-'));
+    const stray = spawn(process.execPath, [require.resolve('../../src/phoneserver'), String(port), '127.0.0.1'], { env: { ...process.env, LAIN_CONFIG_DIR: other, LAIN_HOME: other }, stdio: 'ignore' });
+    try {
+      let ping = null;
+      for (let i = 0; i < 60 && !ping; i++) { try { ping = JSON.parse((await get(`${url}api/ping`, { headers: { host: `127.0.0.1:${port}` } })).body); } catch { await new Promise((r) => setTimeout(r, 100)); } }
+      assert.ok(ping && ping.home && ping.home !== phone.homeTag(), 'the stray page names its own home');
+      const refused = await phone.open({ ...at, waitTries: 3 });
+      assert.strictEqual(refused.ok, false); assert.match(refused.why, /another LAIN home/);
+      fs.rmSync(other, { recursive: true, force: true });
+      const r = await phone.open(at);
+      assert.ok(r.ok && !r.already, r.why);
+      assert.strictEqual(JSON.parse((await get(`${url}api/ping`, { headers: { host: `127.0.0.1:${port}` } })).body).home, phone.homeTag(), 'this home\'s page took the port');
+    } finally { stray.kill(); fs.rmSync(other, { recursive: true, force: true }); await phone.stop(at); }
+  });
+
+  await test('PHONE: a test run never starts a page, and LAIN starts it by itself only where the phone was set up', async () => {
+    const alive = setInterval(() => {}, 1000);   // autoStart's timer is unref'd (it must never hold LAIN open), so the test holds the loop
+    try { await autoStartChecks(); } finally { clearInterval(alive); }
+  });
+
+  async function autoStartChecks() {
+    process.env.LAIN_NO_PHONE = '1';
+    try { assert.match((await phone.open({ host: '127.0.0.1', port: 1 })).why, /off in this run/); } finally { delete process.env.LAIN_NO_PHONE; }
+    require('../../src/phoneaccess').key();
+    let opened = 0; const openFn = async () => { opened++; return { ok: true }; };
+    assert.deepStrictEqual(await phone.autoStart({ delayMs: 0, openFn }), { ok: true }); assert.strictEqual(opened, 1);
+    const os = require('os'); const empty = fs.mkdtempSync(path.join(os.tmpdir(), 'lain-phone-none-'));
+    const was = process.env.LAIN_CONFIG_DIR; process.env.LAIN_CONFIG_DIR = empty;
+    try { assert.strictEqual(await phone.autoStart({ delayMs: 0, openFn }), null); assert.strictEqual(opened, 1, 'no phone set up: nothing starts'); } finally { if (was === undefined) delete process.env.LAIN_CONFIG_DIR; else process.env.LAIN_CONFIG_DIR = was; fs.rmSync(empty, { recursive: true, force: true }); }
+    assert.strictEqual(await phone.autoStart({ delayMs: 0, openFn: async () => { throw new Error('no ZeroTier'); } }), null, 'a failure stays quiet');
+  }
+
   await test('PHONE: messages sent in the same millisecond keep their order', () => {
     const inbox = require('../../src/phoneinbox');
     const stop = inbox.listen({ session: { id } }, { ready: () => false, take() {} });
@@ -270,6 +306,99 @@ module.exports = async function () {
       assert.deepStrictEqual(images.refs(got[0]).map((r) => r.mime), ['image/png'], 'the model receives the picture');
       assert.strictEqual(fs.readFileSync(at(doc), 'utf8'), 'hello');
     } finally { stop(); await s.close(); fs.rmSync(images.dir(id), { recursive: true, force: true }); }
+  });
+
+  await test('PHONE: a picture opens from its own attachments folder; other files, links and paths do not', async () => {
+    const images = require('../../src/images');
+    const s = await phone.start({ host: '127.0.0.1', port: 0 });
+    const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.from('rest')]);
+    const look = (name, session = id) => get(`${s.url}api/picture?session=${encodeURIComponent(session)}&name=${encodeURIComponent(name)}`);
+    try {
+      const file = images.save(png, 'image/png', id); const d = path.dirname(file);
+      const r = await look(path.basename(file));
+      assert.deepStrictEqual([r.code, r.headers['content-type'], r.headers['cross-origin-resource-policy']], [200, 'image/png', 'same-origin']);
+      fs.writeFileSync(path.join(d, 'secret.png'), 'not a picture');
+      fs.writeFileSync(path.join(d, '..', 'outside.png'), png);
+      const bad = ['secret.png', 'gone.png', '../outside.png', '..\\outside.png', '..', '.', ''];
+      if (process.platform !== 'win32') { fs.symlinkSync(path.join(d, '..', 'outside.png'), path.join(d, 'link.png')); bad.push('link.png'); }
+      for (const n of bad) assert.strictEqual((await look(n)).code, 404, n);
+      for (const sid of ['..', '../x', '']) assert.strictEqual((await look('outside.png', sid)).code, 404, sid);
+      assert.match((await get(s.url)).headers['content-security-policy'], /img-src 'self' data:;/);
+    } finally { await s.close(); fs.rmSync(images.dir(id), { recursive: true, force: true }); fs.rmSync(path.join(images.dir(id), '..', 'outside.png'), { force: true }); }
+  });
+
+  await test('PHONE: pictures LAIN makes, opens or names are shown; ones only listed, fakes and unshown files are not', async () => {
+    const { tmpdir } = require('../helpers'); const j = journal; const pid = `${id}p`;
+    const cwd = tmpdir('phone-pics-'); const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.from('rest')]);
+    const put = (n, b = png, old = false) => { const f = path.join(cwd, n); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, b); if (old) fs.utimesSync(f, 1000, 1000); return f; };
+    put('old.png', png, true); put('named one.png', png, true); put('private.png', png, true); put('out/new.png'); const abs = put('out/abs.png'); put('fake.png', 'words');
+    const ctx = { startedAt: { a: Date.now(), b: Date.now() } };
+    const end = (e) => j.fromTurnEvent({ type: 'tool_result', isError: false, ...e }, ctx, cwd);
+    const shell = end({ id: 'a', name: 'shell', input: { command: 'cd out && draw new.png' }, output: `old.png\nfake.png\nsaved ${abs}` });
+    assert.deepStrictEqual(shell.made.sort(), [abs, path.join(cwd, 'out', 'new.png')].sort(), 'made by it, not listed by it');
+    const read = end({ id: 'b', name: 'read_file', input: { path: 'old.png' }, output: '' });
+    assert.deepStrictEqual(read.made, [path.join(cwd, 'old.png')], 'opened, whatever its age');
+    fs.writeFileSync(path.join(dir, `${pid}.json`), JSON.stringify({ id: pid, cwd, title: 'x', turns: [{ userInput: 'hi' }], messages: [] }));
+    fs.writeFileSync(j.fileOf(pid), [{ type: 'turn.begin' }, { type: 'tool.start', id: 'a', name: 'shell', target: 'draw' }, shell, { type: 'text', text: 'See `named one.png`, fake.png and https://x.example/old.png.' }].map((e, i) => `${JSON.stringify({ at: 1000 + i, seq: i + 1, ...e })}\n`).join(''));
+    const s = await phone.start({ host: '127.0.0.1', port: 0 });
+    try {
+      const d = JSON.parse((await get(`${s.url}api/session?id=${pid}`)).body);
+      const pics = (kind) => d.items.find((x) => x.kind === kind).pics;
+      assert.deepStrictEqual(pics('tool').map((p) => p.name).sort(), ['abs.png', 'new.png']);
+      assert.deepStrictEqual(pics('text').map((p) => p.name), ['named one.png']);
+      const open = (key, sid = pid) => get(`${s.url}api/picture?session=${sid}&key=${encodeURIComponent(key)}`);
+      const ok = await open(pics('text')[0].key);
+      assert.deepStrictEqual([ok.code, ok.headers['content-type']], [200, 'image/png']);
+      for (const bad of ['0'.repeat(24), path.join(cwd, 'private.png'), 'private.png']) assert.strictEqual((await open(bad)).code, 404, bad);
+      assert.strictEqual((await open(pics('text')[0].key, 'other')).code, 404, 'only through the session that shows it');
+      fs.writeFileSync(path.join(cwd, 'named one.png'), 'now a secret');
+      assert.strictEqual((await open(pics('text')[0].key)).code, 200, 'the copy, whatever became of the file');
+      fs.unlinkSync(abs);
+      const again = JSON.parse((await get(`${s.url}api/session?id=${pid}`)).body);
+      assert.deepStrictEqual(again.items.map((x) => x.pics), d.items.map((x) => x.pics), 'a message keeps its pictures');
+    } finally { await s.close(); fs.unlinkSync(path.join(dir, `${pid}.json`)); j.forget(pid); fs.rmSync(cwd, { recursive: true, force: true }); }
+  });
+
+  await test('PHONE: a picture is copied when it is shown, so the next one over the same file does not replace it', async () => {
+    const { tmpdir } = require('../helpers'); const pictures = require('../../src/phonepictures');
+    const cwd = tmpdir('phone-kept-'); const file = path.join(cwd, 'draw.png'); const kid = 'phone-kept';
+    const put = (s) => fs.writeFileSync(file, Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.from(s)]));
+    const app = { session: { id: kid, cwd } }; const say = (type, more) => journal.note(app, { type, ...more });
+    try {
+      put('first'); say('turn.begin', { asked: 'draw' }); say('tool.end', { id: 'x', made: [file] }); say('text', { text: 'Here: `dr' }); journal.flushAll(); say('text', { text: 'aw.png`' }); say('turn.end', { outcome: 'completed' });
+      put('second'); say('turn.begin', { asked: 'again' }); say('text', { text: 'Now `draw.png`' }); say('turn.end', { outcome: 'completed' });
+      fs.unlinkSync(file); journal.flushAll();
+      const items = phone.transcript(journal.read(kid, { limit: Infinity })); pictures.attach(items, cwd, kid);
+      const texts = items.filter((x) => x.kind === 'text');
+      assert.deepStrictEqual(texts.map((x) => x.pics.map((p) => fs.readFileSync(pictures.kept(kid, p.key)).subarray(8).toString())), [['first'], ['second']]);
+      const key = texts[0].pics[0].key; assert.strictEqual(pictures.kept(kid, `../shown/${key}`), null);
+      journal.forget(kid); assert.strictEqual(pictures.kept(kid, key), null, 'a deleted session takes them with it');
+    } finally { journal.forget(kid); fs.rmSync(cwd, { recursive: true, force: true }); }
+  });
+
+  await test('PHONE: a picture a command makes in a Claude Code turn is kept with that step', async () => {
+    const { tmpdir } = require('../helpers'); const rd = require('../../src/runtimedispatch');
+    const inv = require('../../src/modelinventory'); const rc = require('../../src/runtimeconnections'); const cc = require('../../src/drivers/claudecode');
+    const keep = [inv.codingSelection, rc.rowFor, cc.agent]; const cwd = tmpdir('phone-cc-'); const file = path.join(cwd, 'shot-42.png');
+    const a = new (require('../../src/app').App)({ interactive: false, cwd });
+    inv.codingSelection = () => ({ modelId: 'm', connectionId: 'runtime:claude-code:x' });
+    rc.rowFor = () => ({ runtime: 'claude-code', roles: ['AGENT'], label: 'm', connectionId: 'runtime:claude-code:x' });
+    cc.agent = async function* () {
+      yield { type: 'runtime_tool', id: 'c1', name: 'mcp__lain__shell', input: { command: 'node draw.js' } };
+      fs.writeFileSync(file, Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]));
+      yield { type: 'runtime_tool_result', id: 'c1', isError: false, output: `saved ${file}` };
+    };
+    try {
+      for await (const ev of rd.run(a, 'draw it', null)) void ev;
+      journal.flushAll();
+      assert.deepStrictEqual(journal.read(a.session.id).find((e) => e.type === 'tool.end').made, [file]);
+    } finally { [inv.codingSelection, rc.rowFor, cc.agent] = keep; try { require('../../src/sessionstore').forget(a.session.id); } catch { /* best effort */ } fs.rmSync(cwd, { recursive: true, force: true }); }
+  });
+
+  await test('PHONE: a prompt too long for the journal still shows the pictures named at its end', () => {
+    const text = `${'a'.repeat(4500)}\n[Image #1: /x/attachments/s/image-1.png]`;
+    const items = phone.transcript([{ type: 'turn.begin', at: 10000, asked: text.slice(0, 4000) }], [{ startedAt: new Date(10000).toISOString(), userInput: text }]);
+    assert.strictEqual(items[0].text, text);
   });
 
   await test('PHONE: a question is answered from the phone with one of its options, only for its own session', async () => {

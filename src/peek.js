@@ -369,4 +369,4 @@ function narrow(session, call, ctx = {}) {
     narrowed: true, meta: { path: rel, lines: lines.length, coverage: { complete: false, returned: [from, from + n - 1] } } };
 }
 
-module.exports = { on, decide, small, peek, narrow, suggest, blocks, outlineOf, SECTION, READ_LINES };
+module.exports = { on, decide, small, peek, narrow, suggest, blocks, outlineOf, SECTION, READ_LINES, sources, wordsOf, distance, SAME, CODE };   // the last five: ghost.js names

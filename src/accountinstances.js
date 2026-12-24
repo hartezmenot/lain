@@ -65,6 +65,7 @@ function remember(app, rec, snap) {
       try { require('./fabric/store').event('source-added', { kind: 'oauth', id: rec.id, family: rec.driver_id, name: rec.display_name, capabilities: { models: r.models.length } }); } catch { /* reported on the next read */ }
       setImmediate(() => { try { require('./fabric/migrate').reconcile(app); require('./fabric/tray').changed(app); } catch { /* the next read reconciles */ } });
     }
+    try { require('./limitprobe').reported(app, rec.id, `runtime:${rec.driver_id}:${rec.id}`, snap.limits); } catch { /* the stored limit stands */ }
     // WHAT THE ACCOUNT REPORTED about its windows is kept for every surface and the tray.
     if (snap.limits && Array.isArray(snap.limits.windows)) { try { require('./fabric/store').recordQuota(rec.id, { windows: snap.limits.windows, source: snap.limits.basis || snap.limits.reportedBy || rec.driver_id }); } catch { /* reported on the next read */ } }
   } catch { /* the registry stays as it was */ }
@@ -232,6 +233,7 @@ async function refreshQuota(app, id, opts = {}) {
   if (typeof h.refreshQuota === 'function') {
     try {
       const r = await h.refreshQuota(opts);
+      if (r && r.ok && r.limits) { try { require('./limitprobe').reported(app, String(id), `runtime:${(record(id) || {}).driver_id}:${id}`, r.limits); } catch { /* the stored limit stands */ } }
       // THE ONE QUOTA STORE (fabric/store): every surface — Accounts, Usage, the tray, the CLI — reads these windows.
       if (r && r.ok && r.limits && Array.isArray(r.limits.windows) && r.limits.windows.length) {
         try { require('./fabric/store').recordQuota(String(id), { windows: r.limits.windows, source: r.basis || r.limits.basis || null }); } catch { /* reported on the next read */ }

@@ -133,7 +133,7 @@ function diffLines(ctx, rel, max = FULL_LINES) {
 }
 
 /** Push one finished turn in sectioned form. */
-function pushTurn(said, t, ti, { actions, kept, narration, steers, settled, feed, ctx }) {
+function pushTurn(said, t, ti, { actions, kept, narration, steers, settled, wholeOf = () => false, feed, ctx }) {
   const sec = sections(actions, kept);
   if (!sec.changes.length && !sec.checks.length) return false;
   const lastSaid = narration.length ? narration[narration.length - 1] : null;
@@ -146,9 +146,9 @@ function pushTurn(said, t, ti, { actions, kept, narration, steers, settled, feed
     for (const s of steers.filter((x) => x.step === st)) feed.pushUser(said, s.text, { steer: true });
     for (const n of narration.filter((x) => x.step === st && x !== lastSaid)) {
       const key = opening(n);
-      if (key && seen.has(key)) continue;
+      if (key && seen.has(key) && !wholeOf(t, n)) continue;
       if (key) seen.add(key);
-      feed.pushModel(said, settled(t, n), { last: false });
+      feed.pushModel(said, settled(t, n), { last: false, whole: wholeOf(t, n) });
     }
     for (const a of sec.other.filter((x) => x.step === st)) feed.pushAction(said, a);
   }
@@ -159,7 +159,7 @@ function pushTurn(said, t, ti, { actions, kept, narration, steers, settled, feed
   }
   if (lastSaid && String(settled(t, lastSaid) || '').trim()) {
     said.push({ kind: 'section', text: 'RESULT' });
-    feed.pushModel(said, settled(t, lastSaid), { last: true });
+    feed.pushModel(said, settled(t, lastSaid), { last: true, whole: wholeOf(t, lastSaid) });
   }
   return true;
 }

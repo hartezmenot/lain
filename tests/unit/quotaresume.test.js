@@ -63,6 +63,31 @@ module.exports = async function () {
       qp.hold(app);
     });
 
+    await test('SEVERAL WINDOWS: a refusal is stored on the account that ran, not on the one the lane now points at', async () => {
+      store.reset(); await fx.reset();
+      const app = new App({ out, interactive: false, cwd: tmpdir('qr-') });
+      const [A, B] = await fx.codexAccounts(app, [{ name: 'Personal', email: 'a@example.com', models: SOL }, { name: 'Work', email: 'b@example.com', models: SOL }]);
+      app.cfg.model = undefined; app.cfg.connection = undefined;
+      store.setPolicy('codex', 'auto', null);
+      const si = require('../../src/sessionintel');
+      const r = await si.choose(app, app.session, { lane: 'chat', family: 'codex', model: 'gpt-6-sol', effort: 'high' });
+      assert.ok(r.ok, r.why);
+      const ran = si.lane(app, app.session, 'chat');
+      assert.strictEqual(ran.account, A.id);
+      const soon = Date.now() + HOUR;
+      store.recordQuota(A.id, { limited: { until: soon, reason: 'rate limited' } });   // another window met A's limit first
+      assert.strictEqual(si.lane(app, app.session, 'chat').account, B.id, 'the lane already resolves past A');
+      const fb = require('../../src/fabric/fallback');
+      const record = { lane: 'chat', providerFailure: { kind: 'RATE_LIMITED', connectionId: ran.route, resumeAt: soon } };
+      const d = fb.onTurnLimited(app, record);
+      assert.strictEqual(store.limitedNow(B.id), null, 'B was never asked, so B holds no limit');
+      assert.ok(store.limitedNow(A.id));
+      assert.deepStrictEqual([d && d.action, d && d.to.id], ['switched', B.id], 'and the task carries on with B');
+      // BOTH FULL: the failure's own time belongs to A, so the earlier reset of B is still seen.
+      store.recordQuota(B.id, { limited: { until: soon - HOUR / 2, reason: 'rate limited' } });
+      assert.strictEqual(qp.resetAt(app, record.providerFailure, 'chat'), soon - HOUR / 2);
+    });
+
     await test('RESET REACHED: the same task carries on once, as an automatic resume', async () => {
       const { app, sent } = windowApp({ predictedReset: Date.now() - 1000 });
       app.session.intel = { ...(app.session.intel || {}), pending: { lane: 'coding', kind: 'incompatible' } };

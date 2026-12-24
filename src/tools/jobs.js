@@ -100,6 +100,7 @@ tools.run_background = {
         shell: { type: 'string', description: 'bash | powershell | cmd. Defaults to the best on this host.' },
         cwd: { type: 'string', description: 'directory to run in; defaults to the working directory' },
         timeout_ms: { type: 'number', description: 'stop it after this long. Without it, a job still going at 30 minutes reports in and keeps running, up to 2 hours.' },
+        watch: require('../jobwatch').WATCH_SCHEMA,
       },
       required: ['command'],
     },
@@ -109,6 +110,9 @@ tools.run_background = {
     if (!app) return { output: 'background jobs are not available in this context', isError: true };
     const command = String(input.command || '').trim();
     if (!command) return { output: 'run_background needs a command', isError: true };
+    const jobwatch = require('../jobwatch');
+    const watch = jobwatch.parse(input.watch);
+    if (watch.why) return { output: `${watch.why}. Nothing was started.`, isError: true };
     const { EVENT, busOf } = require('../events');
     const session = (ctx && ctx.session) || app.session;
     const started = startFor(app, ctx, { command, shell: input.shell, timeoutMs: input.timeout_ms, cwd: input.cwd,
@@ -116,12 +120,18 @@ tools.run_background = {
     if (!started.ok) return { output: started.why, isError: true };
     const { job, shell } = started;
     job.label = String(input.description || '').trim() || null;   // the live row says `Waiting for tests · #3`
+    job.watch = watch.list;
     busOf(app).emit(EVENT.JOB_STARTED, { id: job.id, command, shell });
     require('../inflight').noteJob(session, job, command);   // a force-closed LAIN leaves a record of it
+    jobwatch.arm(app, session, job, job.watch);   // before track(): what it said comes before how it ended
+    const usb = require('../usbwatch');
+    try { usb.noticed(app, session, command); } catch { /* the job runs either way */ }
+    jobwatch.monitor(app, session, job);
     track(app, session, job, command);
     return {
       output: `${via(KIND.JOB)} job ${job.id} started: ${command}\n`
         + 'It is running now — carry on with other work. Its result rejoins this session by itself when it ends; do not wait for it or poll it.'
+        + (watch.list.length ? ` LAIN tells the person and you when it prints: ${watch.list.map((w) => w.when).join(' · ')}.` : '')
         + (job.logFile ? ` Output: ${job.logFile}` : ''),
       meta: { job: job.id, state: job.state },
     };

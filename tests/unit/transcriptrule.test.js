@@ -60,11 +60,32 @@ module.exports = async function () {
     }
   });
 
-  await test('TRANSCRIPT: a FAILURE is always kept, whatever the call was', () => {
-    for (const name of ['read_file', 'grep', 'run_bash', 'edit_file', 'plan_write']) {
-      assert.strictEqual(durable.durable({ name, ok: false }), true,
-        'a failed ' + name + ' is the row somebody scrolls back to find');
+  // Person, 2026-12-24: failed rows piled up in the chat; they go when the work moves on.
+  await test('TRANSCRIPT: a FAILURE shows until the next call or the next words, then goes', () => {
+    for (const name of ['read_file', 'grep', 'shell', 'run_bash', 'edit_file']) {
+      const bad = { name, target: 'x', ok: false };
+      assert.ok(durable.keepers([bad]).has(bad), name + ' shows while it is the latest thing');
+      assert.ok(!durable.keepers([bad, { name: 'read_file', ok: true }]).has(bad), name + ' goes at the next call');
+      assert.ok(!durable.keepers([bad], { spokeAfter: true }).has(bad), name + ' goes when LAIN speaks');
     }
+  });
+
+  await test('TRANSCRIPT: on screen, failed commands leave the live chat and the finished turn', () => {
+    const bad = { step: 0, name: 'shell', target: 'uptime -s', ok: false, ms: 1100 };
+    const live = (o) => views.activity({ session: { turns: [] }, width: 96, ...o }).map(strip).join(LF);
+    assert.match(live({ liveActions: [bad] }), /uptime -s/);
+    assert.ok(!/uptime -s/.test(live({ liveActions: [bad, { name: 'read_file', target: 'a.py', ok: true }] })));
+    assert.ok(!/uptime -s/.test(live({ liveActions: [bad], liveNarration: [{ text: 'Next file.', after: 1 }] })));
+    const done = { userInput: 'why', text: 'Found it.', narration: [{ step: 1, text: 'Found it.' }], actions: [bad] };
+    assert.ok(!/uptime -s/.test(live({ session: { turns: [done] } })));
+  });
+
+  await test('TRANSCRIPT: a final check that failed after a change stays, and no earlier pass stands in for it', () => {
+    const pass = { name: 'run_bash', target: 'npm test', ok: true };
+    const fail = { name: 'run_bash', target: 'npm test', ok: false };
+    const edit = { name: 'edit_file', target: 'a.js', ok: true };
+    const kept = durable.keepers([pass, edit, fail], { settled: true, spokeAfter: true });
+    assert.ok(kept.has(fail) && !kept.has(pass));
   });
 
   await test('TRANSCRIPT: a change to the PROJECT is the account of the work', () => {
@@ -95,14 +116,14 @@ module.exports = async function () {
     assert.strictEqual([...kept][0].target, 'npm test');
   });
 
-  await test('TRANSCRIPT: a failed command is kept even with a clean one after it', () => {
+  await test('TRANSCRIPT: a failed command goes once a clean one follows it', () => {
     const acts = [
       { name: 'run_bash', target: 'npm test', ok: false },
       { name: 'edit_file', target: 'a.js', ok: true },
       { name: 'run_bash', target: 'npm test', ok: true },
     ];
     const kept = [...durable.keepers(acts)].map((a) => a.target + ':' + a.ok);
-    assert.deepStrictEqual(kept.sort(), ['a.js:true', 'npm test:false', 'npm test:true']);
+    assert.deepStrictEqual(kept.sort(), ['a.js:true', 'npm test:true']);
   });
 
   await test('TRANSCRIPT: the rendered conversation drops the routine run entirely', () => {

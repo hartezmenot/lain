@@ -87,6 +87,7 @@ function open(r) {
 function burst(r) {
   if (!r || !r.isTTY || r.pasting || !r.buf) return false;
   if (r.buf.includes('\x1b')) return false;
+  if (/^\r+$/.test(r.buf)) return false;   // Enter pressed twice, read together while LAIN was busy: presses, not a paste
   if (!/[\r\n]/.test(r.buf)) return false;
   const withoutTrailing = r.buf.replace(/(?:\r\n|\r|\n)$/, '');
   if (!/[\r\n]/.test(withoutTrailing)) return false;

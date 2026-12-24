@@ -15,8 +15,8 @@
  *                 Skills folders, a catalog URL), searched in LAIN's index at
  *                 once; inspect → install → validate → enable. Plus the
  *                 well-known MCP integrations, suggested with the exact command
- *   MCP servers   add a stdio / HTTP server; connect, see its tools, resources
- *                 and prompts; disable, remove (its secrets go with it)
+ *   MCP servers   add a stdio / HTTP server, or one already set up in another
+ *                 program; sign in, connect, see its tools, resources and prompts; disable, remove (its secrets go with it)
  *   Skills        add a folder or a Git repository; validated before it can be
  *                 enabled; scripts inside are named, never run by LAIN on its own
  *   Custom        the add forms
@@ -113,15 +113,50 @@ function client() {
   }
 
   function stateTag(s) {
-    var w = s.state === 'CONNECTED' ? ['ok', 'Connected'] : s.state === 'DISABLED' ? ['', 'Disabled'] : s.state === 'FAILED' ? ['bad', 'Failed'] : s.state === 'CONNECTING' ? ['accent', 'Connecting…'] : ['', 'Not connected'];
+    var w = s.state === 'CONNECTED' ? ['ok', 'Connected'] : s.state === 'DISABLED' ? ['', 'Disabled'] : s.state === 'NEEDS_AUTH' ? ['accent', s.loginUrl ? 'Waiting for your browser…' : 'Sign in needed'] : s.state === 'FAILED' ? ['bad', 'Failed'] : s.state === 'CONNECTING' ? ['accent', 'Connecting…'] : ['', 'Not connected'];
     return el('span', 'tag ' + w[0], w[1]);
   }
+  /** SIGN IN: Core opens the server's page in the person's browser; the card follows until it is done or given up. */
+  async function signInTo(s) {
+    var r = await L.api('/api/integrations/mcp/login', { id: s.id });
+    if (!r || !r.ok) { L.toast((r && r.why) || 'the sign-in could not start', true); return; }
+    L.toast('Finish signing in to ' + s.name + ' in your browser.');
+    await load();
+    var until = Date.now() + 5 * 60 * 1000;
+    var look = async function () {
+      var st = await L.api('/api/integrations/state', {});
+      var now = st && st.ok ? st.mcp.filter(function (x) { return x.id === s.id; })[0] : null;
+      if (!now) return;
+      if (now.state === 'CONNECTED') { L.toast(s.name + ' connected'); load(); return; }
+      if (!now.loginUrl && now.state !== 'CONNECTING') { L.toast(now.why || 'not signed in', true); load(); return; }
+      if (Date.now() < until) setTimeout(look, 1500);
+    };
+    setTimeout(look, 1500);
+  }
+  /** A server set up in another program: shown with what it runs, added only when the person says so. */
+  function foundCard(f) {
+    var sub = f.from + ' · ' + f.where;
+    var c = row('mcp', f.name, sub, []);
+    c.setAttribute('data-mcpfound', f.key);
+    if (f.missing.length) c.appendChild(el('div', 'ig-why', 'Needs ' + f.missing.join(', ') + ' in LAIN\u2019s environment.'));
+    else if (f.needs.length) c.appendChild(el('div', 'ig-why', 'Comes with: ' + f.needs.join(', ')));
+    var acts = el('div', 'ig-acts');
+    acts.appendChild(btn('Add to LAIN', 'primary', async function () {
+      if (f.transport === 'stdio' && !(await L.confirm('Add ' + f.name + '? LAIN will run this program on your computer:\n\n' + f.where, { ok: 'Add' }))) return;
+      var r = await act('/api/integrations/mcp/import', { key: f.key }, f.name + ' added');
+      if (r && r.ok) connectNew(r.id);
+    }));
+    c.appendChild(acts);
+    return c;
+  }
+  /** A new server is connected at once, so its tools (or its sign-in) are what the person sees next. */
+  async function connectNew(id) { await L.api('/api/integrations/mcp/connect', { id: id }); await load(); }
   function mcpCard(s) {
     var c = el('div', 'ig-card'); c.setAttribute('data-mcp', s.id);
     var top = el('div', 'ig-top');
     var ic = el('span', 'ig-ic'); ic.appendChild(L.icon('mcp', 22)); top.appendChild(ic);
     var t = el('div', 'ig-t'); t.appendChild(el('b', '', s.name));
-    t.appendChild(el('small', '', (s.transport === 'http' ? 'HTTP · ' + s.url : 'stdio · ' + s.command + (s.args && s.args.length ? ' ' + s.args.join(' ') : '')) + (s.server ? ' · ' + s.server.name + (s.server.version ? ' ' + s.server.version : '') : '')));
+    t.appendChild(el('small', '', (s.transport !== 'stdio' ? (s.transport === 'sse' ? 'HTTP+SSE · ' : 'HTTP · ') + s.url : 'stdio · ' + s.command + (s.args && s.args.length ? ' ' + s.args.join(' ') : '')) + (s.server ? ' · ' + s.server.name + (s.server.version ? ' ' + s.server.version : '') : '')));
     top.appendChild(t); top.appendChild(stateTag(s));
     c.appendChild(top);
     if (s.capabilities) {
@@ -133,11 +168,14 @@ function client() {
       c.appendChild(body);
     }
     var secrets = Object.keys(s.env || {}).concat(Object.keys(s.headers || {})).filter(function (k) { return (s.env[k] && s.env[k].secret) || (s.headers[k] && s.headers[k].secret); });
-    if (secrets.length) c.appendChild(el('div', 'ig-why', 'Secrets (kept in the Windows secret store, never shown to a model): ' + secrets.join(', ')));
+    if (secrets.length) c.appendChild(el('div', 'ig-why', 'Secrets (kept in the secret store, never shown to a model): ' + secrets.join(', ')));
     if (s.why) c.appendChild(el('div', 'ig-why', s.why));
     var acts = el('div', 'ig-acts');
-    if (s.enabled && s.state !== 'CONNECTED') acts.appendChild(btn('Connect', 'primary', function () { act('/api/integrations/mcp/connect', { id: s.id }, s.name + ' connected'); }));
+    var signIn = s.enabled && s.transport !== 'stdio' && s.state === 'NEEDS_AUTH';
+    if (signIn) acts.appendChild(btn(s.loginUrl ? 'Open the sign-in again' : 'Sign in', 'primary', function () { signInTo(s); }));
+    if (s.enabled && s.state !== 'CONNECTED') acts.appendChild(btn('Connect', signIn ? 'ghost' : 'primary', function () { act('/api/integrations/mcp/connect', { id: s.id }, s.name + ' connected'); }));
     if (s.state === 'CONNECTED') acts.appendChild(btn('Disconnect', 'ghost', function () { act('/api/integrations/mcp/disconnect', { id: s.id }); }));
+    if (s.signedIn) acts.appendChild(btn('Sign out', 'ghost', function () { act('/api/integrations/mcp/logout', { id: s.id }, 'Signed out — LAIN\u2019s copy of the sign-in is deleted'); }));
     acts.appendChild(btn(s.enabled ? 'Disable' : 'Enable', 'ghost', function () { act('/api/integrations/mcp/enable', { id: s.id, enabled: !s.enabled }); }));
     acts.appendChild(btn('Remove', 'ghost', async function () { if (await L.confirm('Remove ' + s.name + ' from LAIN? Its stored secrets are deleted too. Nothing is uninstalled from your machine.', { ok: 'Remove', danger: true })) act('/api/integrations/mcp/remove', { id: s.id }, 'Removed'); }));
     c.appendChild(acts);
@@ -300,7 +338,7 @@ function client() {
     sf.appendChild(el('div', 'note', 'Skills are READ as files into LAIN\u2019s own skill store — LAIN never starts another agent runtime to run them, and never runs a downloaded script on its own.'));
     pane.appendChild(sf);
 
-    section(pane, 'Add an MCP server', 'you choose what it may use; secrets go to the Windows secret store');
+    section(pane, 'Add an MCP server', 'you choose what it may use; secrets go to the secret store');
     var f = el('div', 'ig-form'); f.setAttribute('data-mcpform', 'stdio');
     var field = function (label, name, ph, area) { var l = el('label', '', label); var i = document.createElement(area ? 'textarea' : 'input'); i.name = name; i.placeholder = ph || ''; i.spellcheck = false; l.appendChild(i); f.appendChild(l); return i; };
     var kind = el('div', 'seg'); var tr = 'stdio';
@@ -316,8 +354,8 @@ function client() {
       var envObj = {}; var secretEnv = []; var headers = {};
       String(env.value || '').split(/\r?\n/).forEach(function (line) { var m = /^\s*(!)?([A-Za-z_][A-Za-z0-9_-]*)=(.*)$/.exec(line); if (!m) return; (tr === 'http' ? headers : envObj)[m[2]] = m[3]; if (m[1]) secretEnv.push(m[2]); });
       var body = tr === 'stdio' ? { name: name.value, transport: 'stdio', command: cmd.value, env: envObj, secretEnv: secretEnv } : { name: name.value, transport: 'http', url: url.value, headers: headers, secretHeaders: secretEnv };
-      var r = await act('/api/integrations/mcp/add', body, 'Added — Connect it to see its tools');
-      if (r && r.ok) { env.value = ''; tab = 'mcp'; draw(); }
+      var r = await act('/api/integrations/mcp/add', body, 'Added');
+      if (r && r.ok) { env.value = ''; tab = 'mcp'; draw(); connectNew(r.id); }
     }));
     f.appendChild(row);
     pane.appendChild(f);
@@ -377,14 +415,14 @@ function client() {
     head.appendChild(el('span', 'ig-why', 'Schemas: '));
     ['auto', 'eager', 'lazy'].forEach(function (m) { var b = btn(m === 'auto' ? 'Auto' : m === 'eager' ? 'Always describe' : 'Search only', (caps && caps.mcpSchemas) === m ? 'primary' : 'ghost', function () { act('/api/capabilities/mcp/schemas', { mode: m }, 'MCP schemas: ' + m); }); b.setAttribute('data-mcpschemas', m); head.appendChild(b); });
     list.appendChild(head);
-    section(list, 'MCP servers', rows.length + ' configured · Auto describes a small connected set natively and leaves the rest to search_capabilities');
+    section(list, 'MCP servers', rows.length + ' configured · Auto offers small servers\' tools to the model directly and leaves the rest to tool search');
     if (!data.mcp.length) empty(list, 'No MCP servers yet', 'An MCP server lets LAIN work inside another application — a Godot scene, a Blender file, a browser, a database. Find one in Discover, or describe your own under Custom.', btn('Discover', 'primary', function () { tab = 'discover'; draw(); }));
     data.mcp.filter(function (s) { return hit(s.name + ' ' + s.id + ' ' + ((s.capabilities && s.capabilities.tools) || []).map(function (t) { return t.name; }).join(' ')); }).forEach(function (s) {
       var r = rows.filter(function (x) { return x.id === s.id; })[0];
       var c = mcpCard(s);
       if (r) {
         var meta = el('div', 'ig-acts');
-        var hs = r.health.state; meta.appendChild(el('span', 'tag ' + (hs === 'READY' ? 'ok' : hs === 'UNAVAILABLE' ? 'bad' : ''), hs === 'UNAVAILABLE' ? 'capability unavailable' : hs.toLowerCase()));
+        var hs = r.health.state; meta.appendChild(el('span', 'tag ' + (hs === 'READY' ? 'ok' : hs === 'UNAVAILABLE' ? 'bad' : ''), hs === 'UNAVAILABLE' ? 'capability unavailable' : hs === 'NEEDS_AUTH' ? 'sign in needed' : hs.toLowerCase()));
         var sel = document.createElement('select'); sel.setAttribute('data-mcptrust', s.id); sel.title = 'Your trust in this server — the server cannot change it';
         [['DISABLED', 'Disabled'], ['READ_ONLY', 'Read-only'], ['ASK', 'Ask before changes'], ['TRUSTED', 'Trusted']].forEach(function (o) { var op = document.createElement('option'); op.value = o[0]; op.textContent = o[1]; if (r.trust === o[0]) op.selected = true; sel.appendChild(op); });
         sel.onchange = function () { act('/api/capabilities/mcp/trust', { id: s.id, trust: sel.value }, s.name + ': ' + sel.options[sel.selectedIndex].textContent); };
@@ -392,10 +430,12 @@ function client() {
         meta.appendChild(btn(r.pinned ? 'Unpin' : 'Pin (always describe)', 'ghost', function () { act('/api/capabilities/mcp/pin', { id: s.id, pinned: !r.pinned }); }));
         meta.appendChild(impact(r.impact.perRequestTokens, r.schemas === 'lazy' ? r.tools + ' tools found by search · ~' + r.impact.catalogTokens + ' if all were described' : r.tools + ' tools described'));
         c.insertBefore(meta, c.querySelector('.ig-acts'));
-        if (r.health.why && hs !== 'READY') c.appendChild(el('div', 'ig-why', r.health.why));
+        if (r.health.why && hs !== 'READY' && hs !== 'NEEDS_AUTH' && !s.why) c.appendChild(el('div', 'ig-why', r.health.why));
       }
       list.appendChild(c);
     });
+    var found = (data.found || []).filter(function (f) { return hit(f.name + ' ' + f.from); });
+    if (found.length) { section(list, 'In your other programs', 'already set up elsewhere — nothing is added until you choose it'); found.forEach(function (f) { list.appendChild(foundCard(f)); }); }
   }
   function hooksTab(list) {
     var h = caps && caps.hooks;

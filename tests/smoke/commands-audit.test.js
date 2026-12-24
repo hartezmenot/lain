@@ -113,21 +113,11 @@ module.exports = async function () {
     // sending — so it belongs here beside /compact and /new for the identical
     // reason: rewriting the conversation under a live request is a corruption,
     // not a convenience. /clean is still absent, and still means the screen.
-    // ---- /verify JOINED THIS LIST, and for a different reason from the rest --
     //
-    // Everything else here is blocked because it REWRITES the session under a
-    // live request. `/verify` is blocked because it EXECUTES: it spawns test
-    // runners, build commands and browsers. Two suites racing over one build
-    // directory manufacture failures that belong to neither, and a browser
-    // launched beside a turn that is launching one fights it for the debug
-    // port. Same conclusion, different argument, and worth stating so nobody
-    // later "corrects" it to safe-during-a-turn on the grounds that it changes
-    // no session state.
-    //
-    // /troubleshoot was deliberately removed; the registry describes the
-    // current product, including the remaining verification command.
+    // /restart ends the process a turn is running in, and /rewind cuts the
+    // conversation back to an earlier prompt: both are blocked for the same reason.
     const blocked = [...commands.REGISTRY.entries()].filter(([, c]) => c.duringTurn === 'blocked').map(([n]) => n).sort();
-    assert.deepStrictEqual(blocked, ['/backup', '/clear', '/compact', '/cwd', '/exit', '/new', '/plan', '/quit', '/resume', '/undo', '/verify'].sort());
+    assert.deepStrictEqual(blocked, ['/backup', '/clear', '/compact', '/cwd', '/exit', '/new', '/plan', '/quit', '/restart', '/resume', '/rewind', '/undo'].sort());
     assert.notStrictEqual(commands.REGISTRY.get('/clean').duringTurn, 'blocked',
       'clearing the SCREEN never needs to stop the work');
   });
@@ -169,14 +159,14 @@ module.exports = async function () {
     const r = await runCli([], { cwd: tmpdir('cmd-'), stdin: '/help\n', script: [] });
     const out = plain(r.out);
     // `/model` is the advertised name now; `/models` is a hidden alias for it.
-    assert.match(out, /\/model \[name\|refresh\]/, 'the refresh form must be discoverable from /help');
+    assert.match(out, /\/model \[name\|refresh\|manage\|default\]/, 'the refresh form must be discoverable from /help');
     // ---- AND THE FORMS THAT TAKE AN ARGUMENT ----------------------------
     //
-    // PHASE 8.3: the terminal never takes a key. `/api add` (and a provider or a
-    // connection name) opens the Model Dashboard, where the key is entered — so
-    // /help must say WHERE keys go, not offer a `<credential>` form.
+    // At the terminal `/api add` (or a provider or connection name) asks for the
+    // key masked. A key typed as part of the command is still refused, so /help
+    // must say HOW keys are entered and never offer a `<credential>` form.
     assert.match(out, /\/api \[add\|<provider>\|<connection>\|refresh \[id\]\|status\]/, 'so must /api');
-    assert.match(out, /keys are entered in the Model Dashboard/, 'and where a key goes');
-    assert.ok(!/<credential>|bare \/api asks for a key/.test(out), 'never a terminal key prompt');
+    assert.match(out, /keys are entered masked, here/, 'and how a key is entered');
+    assert.ok(!/<credential>|bare \/api asks for a key/.test(out), 'never a key typed as part of a command');
   });
 };

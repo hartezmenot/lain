@@ -368,6 +368,8 @@ async function refreshStale(app) {
   const old = require('./fabric/quotaview').rows(app).filter((r) => ['codex', 'claude', 'antigravity'].includes(r.family) && r.enabled && !(r.quotaAt && Date.now() - r.quotaAt < STALE_MS));
   const ids = new Set(ai.list(app).map((x) => x.id));
   const asks = old.map((r) => r.instanceId || r.id).filter((id) => ids.has(id)).map((id) => ai.refresh(app, id));
+  // THE PERSON'S OWN CLAUDE PROFILE is a runtime, not an account LAIN added: it is asked through its adapter.
+  if (old.some((r) => r.id === 'runtime:claude-code')) asks.push(require('./runtimeadapters').report(app, 'claude-code', { refresh: true }));
   if (!asks.length) return;
   let t;
   await Promise.race([Promise.allSettled(asks), new Promise((r) => { t = setTimeout(r, 20000); })]);

@@ -103,6 +103,18 @@ function attach(id, name, buf) {
   return { ok: false, why: 'too many files with that name' };
 }
 
+/** A picture kept for a session: { mime, buf }, or null. Only a real picture directly in that session's own attachments folder. */
+function picture(id, name) {
+  const file = path.join(require('./images').dir(id), String(name));
+  if (!name || /[\\/]/.test(name) || path.basename(file) !== name) return null;
+  try {
+    const st = fs.lstatSync(file);   // a link could point anywhere
+    if (!st.isFile() || st.size > MAX_FILE) return null;
+    const buf = fs.readFileSync(file); const mime = pictureType(buf);
+    return mime && { mime, buf };
+  } catch { return null; }
+}
+
 /** The kept files as the markers a message names them with, or null when one is not there. */
 function markers(id, files) {
   const images = require('./images'); const out = []; let pictures = 0;
@@ -166,4 +178,4 @@ function listen(app, port) {
   return () => { clearInterval(timer); if (st.id) gone(st.id); };
 }
 
-module.exports = { listen, listening, stoppable, waitingUntil, askStop, waiting, leave, attach, dir, MAX_TEXT, MAX_FILE, MAX_FILES };
+module.exports = { listen, listening, stoppable, waitingUntil, askStop, waiting, leave, attach, picture, pictureType, head, dir, MAX_TEXT, MAX_FILE, MAX_FILES };

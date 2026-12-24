@@ -1,6 +1,6 @@
 'use strict';
 
-/** `/skill` · `/hooks` · `/mcp servers|trust` — the capability surface from the CLI (Phase CAP). */
+/** `/skill` · `/hooks` (and `/mcp`, mcpcommand.js) — the capability surface from the CLI (Phase CAP). */
 
 function register({ define, C }) {
   define('/skill', {
@@ -56,24 +56,4 @@ function register({ define, C }) {
   });
 }
 
-/** `/mcp servers` and `/mcp trust <id> <level>` (wired from the /mcp command). */
-function mcp(app, args, { C }) {
-  const w = (s) => app.render.write(s);
-  const reg = require('./mcpreg');
-  if (String(args[0]).toLowerCase() === 'trust') {
-    const [, id, level] = args;
-    if (!id || !level) { w(C.dim(`  usage: /mcp trust <server-id> ${reg.TRUST.join('|')}\n`)); return; }
-    const r = reg.setTrust(app, id, level);
-    w(r.ok ? `  ${C.green('✓')} ${id} is ${r.trust}\n` : C.yellow(`  ${r.why}\n`));
-    return;
-  }
-  const rows = reg.rows(app);
-  if (!rows.length) { w(C.dim('  No MCP servers. Add one in Settings › MCP.\n')); return; }
-  w('\n' + C.bold('MCP servers') + '\n');
-  for (const r of rows) {
-    const st = r.health.state === 'READY' ? C.green(r.health.state) : r.health.state === 'UNAVAILABLE' ? C.red(r.health.state) : C.dim(r.health.state);
-    w(`  ${r.id.padEnd(20)} ${st}  ${r.trust.padEnd(9)} ${String(r.tools).padStart(3)} tools  ${r.schemas}${r.impact.perRequestTokens ? C.dim(` · ${r.impact.perRequestTokens} tokens/request`) : ''}${r.health.why ? C.dim(`  — ${r.health.why}`) : ''}\n`);
-  }
-}
-
-module.exports = { register, mcp };
+module.exports = { register };

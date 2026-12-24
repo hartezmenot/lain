@@ -48,6 +48,32 @@ module.exports = async function () {
     assert.match(only, /The model returned only its reasoning:[\s\S]*ROUTE_QUIRK/);
   });
 
+  await test('F3: an opened thought shows its main points, not the raw self-talk', () => {
+    const th = require('../../src/ui/thoughtrow');
+    const text = [
+      'Permission denied (publickey) means the server rejected our key. Maybe the user is different.',
+      'The phone booted the stock system. Wait — actually it may have been flashed by hand.',
+      'The BROM write never ran, because the timeout came during the partition table transfer.',
+      'Options:\n1. Retry the restore with the cable unplugged first.\n2. Did the write really fail?',
+      'Let me read the end of the log file.',
+    ].join('\n\n');
+    const out = [];
+    th.push(out, { ms: 193000, tokens: 1100, text }, true);
+    assert.deepStrictEqual(out.map((e) => e.text), [
+      '▾ Thought for 3m 13s · 1.1k tokens',
+      '  • Permission denied (publickey) means the server rejected our key.',
+      '  • The BROM write never ran, because the timeout came during the partition table transfer.',
+      '  • Retry the restore with the cable unplugged first.',
+      '  • Next: Let me read the end of the log file.',
+    ]);
+    // Several phases: one point each. Only self-talk, or no English cue words: still something, never a blank.
+    const many = [];
+    th.push(many, th.sum([{ ms: 1, text: 'The bug is in a.js.' }, { ms: 1, text: 'The fix works.' }]), true);
+    assert.deepStrictEqual(many.slice(1).map((e) => e.text), ['  • The bug is in a.js.', '  • The fix works.']);
+    assert.strictEqual(th.points('Hmm. Wait. Maybe so?').length, 1);
+    assert.ok(th.points('x'.repeat(5000))[0].length <= 181);
+  });
+
   await test('F6: the trace records the effort put on the wire, time to first byte, reasoning and text time, reasoning tokens', () => {
     const t = require('../../src/reqtiming');
     const timing = t.start();

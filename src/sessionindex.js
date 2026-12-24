@@ -6,6 +6,8 @@ const fs = require('fs');
 const path = require('path');
 
 const config = require('./config');
+const cards = require('./sessions/cards');
+const moved = require('./foldermoved');
 
 /** How many session files are parsed by default. Ordered by mtime first. */
 const DEFAULT_LIMIT = 25;
@@ -24,6 +26,14 @@ function when(ms, now = Date.now()) {
   if (days === 1) return { group: 'YESTERDAY', clock, text: `YESTERDAY  ${clock}` };
   const month = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.getMonth()];
   return { group: `${month} ${d.getDate()}`, clock, text: `${month} ${d.getDate()}  ${clock}` };
+}
+
+/** OPENED AND CLOSED WITHOUT A WORD: nothing was said, named, planned or left running, so there is nothing to come back to. */
+function isEmpty(data) {
+  const has = (v) => Array.isArray(v) && v.length > 0;
+  return !(has(data.turns) || has(data.messages) || has(data.actors) || has(data.bgJobs) || has(data.coworkInputs) || has(data.pausedGoals)
+    || (data.task && data.task.objective) || (data.plan && has(data.plan.steps))
+    || (typeof data.title === 'string' && data.title.trim()) || data.goal || data.origin || data.kind || data.cowork || data.inflight);
 }
 
 /** One session, described. */
@@ -47,8 +57,8 @@ function describe(id, data, stat, now = Date.now()) {
     // WHICH LANE THE SESSION BELONGS TO. Without it every Cowork session was
     // listed under Chat / Coding in the Harness (harnessapp/state.js `laneOf`).
     cowork: data.cowork && typeof data.cowork === 'object' ? { lane: data.cowork.lane, source: data.cowork.source || null } : null,
-    cwd: data.cwd || '',
-    project: data.cwd ? String(data.cwd).replace(/[\\/]+$/, '').split(/[\\/]/).pop() || '(unknown)' : '(unknown)',   // both separators: a Windows-spelled cwd read on POSIX still names its project
+    cwd: moved.current(data.cwd) || '',
+    project: data.cwd ? String(moved.current(data.cwd)).replace(/[\\/]+$/, '').split(/[\\/]/).pop() || '(unknown)' : '(unknown)',   // both separators: a Windows-spelled cwd read on POSIX still names its project
     objective: task && task.objective ? String(task.objective).replace(/\s+/g, ' ') : null,
     // THE NAME THE PERSON GAVE IT (Chat › rename) — wins over anything derived.
     title: typeof data.title === 'string' && data.title.trim() ? data.title.trim().slice(0, 120) : null,
@@ -67,6 +77,7 @@ function describe(id, data, stat, now = Date.now()) {
     startedAt: data.createdAt || null,
     lastActivity: stat.mtimeMs,
     when: when(stat.mtimeMs, now),
+    empty: isEmpty(data),
     unreadable: false,
   };
 }
@@ -85,7 +96,7 @@ function unreadable(id, stat, why, now = Date.now()) {
 /** Same directory? Compared as Windows compares them, which is not by case. */
 function samePlace(a, b) {
   const norm = (p) => {
-    const s = path.resolve(String(p || ''));
+    const s = path.resolve(String(moved.current(p) || ''));
     return process.platform === 'win32' ? s.toLowerCase().replace(/\\+$/, '') : s.replace(/\/+$/, '');
   };
   if (!a || !b) return false;
@@ -114,11 +125,13 @@ function samePlace(a, b) {
  * @param {object} o  { limit, exclude, now, dir, cwd, scope }
  *   cwd    the project to scope to; null means do not scope
  *   scope  'project' (default when cwd is given) or 'all'
+ *   empty  also list sessions in which nothing was ever said
  */
+const cardsRead = new Set();     // folders whose index (sessions/cards.js) is already in the memo
 const summaryMemo = new Map();   // file → { mtimeMs, size, cwd, row } — see the note in the loop below
 function summaries({
   limit = DEFAULT_LIMIT, exclude = null, now = Date.now(), dir = null,
-  cwd = null, scope = 'project',
+  cwd = null, scope = 'project', empty = false,
 } = {}) {
   const d = dir || config.sessionsDir();
   let names = [];
@@ -135,6 +148,13 @@ function summaries({
   }
   stats.sort((a, b) => b.stat.mtimeMs - a.stat.mtimeMs);
 
+  // THE INDEX FIRST: a conversation is opened only when its file changed since its card was written.
+  if (!cardsRead.has(d)) {
+    cardsRead.add(d);
+    for (const [n, c] of Object.entries(cards.load(d))) if (c && c.row) summaryMemo.set(path.join(d, n), c);
+  }
+  let learned = 0;
+
   // SCOPING READS THE FILE, so the limit is applied AFTER the filter rather than before it.
   const wantScope = cwd && scope !== 'all';
   const out = [];
@@ -145,8 +165,9 @@ function summaries({
     const memo = summaryMemo.get(s.file);
     if (memo && memo.mtimeMs === s.stat.mtimeMs && memo.size === s.stat.size) {
       if (memo.unreadable) { if (!wantScope) out.push({ ...memo.row, when: when(s.stat.mtimeMs, now) }); continue; }
+      if (memo.row.empty && !empty) continue;
       if (wantScope && !samePlace(memo.cwd, cwd)) continue;
-      out.push({ ...memo.row, when: when(s.stat.mtimeMs, now), here: samePlace(memo.cwd, cwd || process.cwd()) });
+      out.push({ ...memo.row, cwd: moved.current(memo.row.cwd), when: when(s.stat.mtimeMs, now), here: samePlace(memo.cwd, cwd || process.cwd()) });
       continue;
     }
     let data;
@@ -160,15 +181,22 @@ function summaries({
       if (!wantScope) out.push(unreadable(s.id, s.stat, 'not a session', now));
       continue;
     }
-    const described = describe(s.id, data, s.stat, now);
+    const described = cards.slim(describe(s.id, data, s.stat, now));
+    learned += 1;
     summaryMemo.set(s.file, { mtimeMs: s.stat.mtimeMs, size: s.stat.size, cwd: data.cwd, row: described });
     if (summaryMemo.size > 2000) summaryMemo.delete(summaryMemo.keys().next().value);
+    if (described.empty && !empty) continue;
     if (wantScope && !samePlace(data.cwd, cwd)) continue;
     const row = { ...described };
     // MARKED, ALWAYS. Even in `all` scope the caller can tell which rows would
     // resume into a different directory than the one LAIN is running in.
     row.here = samePlace(data.cwd, cwd || process.cwd());
     out.push(row);
+  }
+  if (learned) {
+    const keep = {};
+    for (const s of stats) { const m = summaryMemo.get(s.file); if (m && !m.unreadable) keep[`${s.id}.json`] = m; }
+    cards.save(d, keep);
   }
   return out;
 }
@@ -207,4 +235,4 @@ function statsLine(s) {
   return bits.join(' · ') || 'nothing happened in this session';
 }
 
-module.exports = { summaries, search, describe, headline, statsLine, when, samePlace, DEFAULT_LIMIT, MAX_LIMIT };
+module.exports = { summaries, isEmpty, search, describe, headline, statsLine, when, samePlace, DEFAULT_LIMIT, MAX_LIMIT };

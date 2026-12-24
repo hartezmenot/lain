@@ -16,7 +16,7 @@ function adopt(app, id, { C }) {
   // IT MAY ALREADY BE OPEN IN THE WINDOW
   const hand = app.pool().handover(id);
   if (!hand.ok) { app.render.notice('warn', hand.why); return null; }
-  try { app.session.save(); } catch { /* keep the outgoing session's state */ }
+  try { if (!sessionIndex.isEmpty(app.session.toJSON())) app.session.save(); } catch { /* keep the outgoing session's state */ }
   app.adopt(s, { resumedFrom: id });
   // OPEN IN ANOTHER LAIN: asked to hand it over, exactly as `lain --resume <id>` does (repl.js) — or no message here could be sent.
   try {

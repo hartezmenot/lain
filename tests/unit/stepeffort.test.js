@@ -29,9 +29,20 @@ module.exports = async function () {
 
   await test('STEP EFFORT: one review after the check passes, at XHigh and Max only', () => {
     const c = (effort, reviewed) => se.choose(effort, f({ edits: 1, check: 'pass' }), reviewed);
-    assert.deepStrictEqual(c('max'), { effort: 'max', review: true });
+    assert.deepStrictEqual(c('max'), { effort: 'xhigh', review: true }, 'Max reviews at XHigh');
+    assert.deepStrictEqual(c('xhigh'), { effort: 'xhigh', review: true });
     assert.deepStrictEqual(c('max', true), { effort: 'low', review: false });
     assert.deepStrictEqual(c('high'), { effort: 'low', review: false });
+  });
+
+  await test('STEP EFFORT: an ordinary request at XHigh and Max decides at High, skips the review, keeps full effort for a failure', () => {
+    const c = (effort, o) => se.choose(effort, f(o), false, false);
+    assert.deepStrictEqual(['high', 'xhigh', 'max'].map((x) => c(x).effort), ['high', 'high', 'high']);
+    assert.deepStrictEqual(c('max', { edits: 1, check: 'pass' }), { effort: 'low', review: false });
+    assert.deepStrictEqual(['xhigh', 'max'].map((x) => c(x, { edits: 1, check: 'fail' }).effort), ['xhigh', 'max']);
+    assert.strictEqual(c('max', { calls: 0, kind: 'project' }).effort, 'high');
+    assert.deepStrictEqual([se.routeEffort('max', false), se.routeEffort('xhigh', false), se.routeEffort('max', true), se.routeEffort('medium', false)], ['high', 'high', 'max', 'medium']);
+    assert.ok(!/review once/.test(sp.routeLine('bugfix', se.routeEffort('max', false), true)));
   });
 
   await test('STEP EFFORT: Low and Medium decide deeper only when the request lists three or more rules', () => {
@@ -44,6 +55,15 @@ module.exports = async function () {
     assert.strictEqual(e('low', { calls: 0 }).effort, 'low', 'the first step only opens files');
     assert.strictEqual(e('medium', { edits: 1, check: 'fail' }).effort, 'xhigh');
     assert.deepStrictEqual(e('medium', { edits: 1, check: 'pass' }), { effort: 'low', review: false });
+  });
+
+  await test('STEP EFFORT: an on/off thinker at LAIN High and above thinks only on the steps that decide', () => {
+    const r = (lainEffort, o) => se.routineOff({ model: 'strata/x', lainEffort }, f(o));
+    assert.deepStrictEqual(['high', 'xhigh', 'max'].map((e) => r(e, { calls: 0 })), [true, true, true], 'the first step only opens files');
+    assert.deepStrictEqual(['high', 'xhigh', 'max'].map((e) => r(e, { calls: 2 })), [false, false, false], 'choosing the change thinks');
+    assert.strictEqual(r('high', { edits: 1, check: 'pass' }), true);
+    assert.strictEqual(r('high', { edits: 1, check: 'fail' }), false, 'a failure thinks');
+    assert.deepStrictEqual([r('low', { calls: 0 }), r('medium', { calls: 0 }), se.routineOff({ model: 'gpt-6-luna', reasoningEffort: 'high' }, f({ calls: 0 }))], [false, false, false]);
   });
 
   await test('STEP EFFORT: the route text follows it; other models keep the full route at High', () => {

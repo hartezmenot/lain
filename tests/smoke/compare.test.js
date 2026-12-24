@@ -114,7 +114,7 @@ module.exports = async function () {
     // neither /help nor the palette — by design. The refresh form is what this
     // test is about, and it must still be discoverable on the name people are
     // told to use.
-    assert.match(out, /\/model \[name\|refresh\]/, 'the refresh form must be visible in help, not folklore');
+    assert.match(out, /\/model \[name\|refresh\|manage\|default\]/, 'the refresh form must be visible in help, not folklore');
   });
 
   await test('REFRESH SMOKE: refreshing costs no model request', async () => {

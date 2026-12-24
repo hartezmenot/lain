@@ -34,7 +34,8 @@ function updateMenus(ui, text, { pasted = false } = {}) {
     showMenu(ui, panelMod.commandPaletteAdapter({
       // `offered()` rather than the raw registry: a compatibility alias still
       // runs when typed and is never proposed. See commands.js `define`.
-      commands: commands.offered(),
+      // Then the person's MCP servers and skills, which are typed the same way.
+      commands: [...commands.offered(), ...require('../servercommand').offered(ui.app, (n) => commands.REGISTRY.has(n))],
       filter: line,
     }));
     return;
@@ -71,7 +72,8 @@ function completionKey(ui, key) {
       // WHILE A TURN IS RUNNING, run it now instead of queueing.
       const commands = require('../commands');
       const turnActive = Boolean(app.abort && !app.abort.signal.aborted);
-      if (!turnActive) { app.input.submitLine(); return true; }
+      // A SKILL IS A MESSAGE, not a command: it goes the way a typed one goes.
+      if (!turnActive || !commands.looksLikeCommand(item.command, app)) { app.input.submitLine(); return true; }
       app.input.setLine('');
       ui.setInput('');
       const line = item.command;

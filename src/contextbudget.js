@@ -23,7 +23,14 @@ function charsFor(pc, cfg = {}) {
   const lain = { low: 0.8, medium: 1, high: 1.2, xhigh: 1.4, max: 1.8 }[(pc && pc.lainEffort) || 'medium'] || 1;
   const budget = Math.max(MIN_BUDGET_TOKENS, Math.round(want * scale * lain)) * CHARS_PER_TOKEN;
   const ceiling = require('./session').budgetChars(pc);
-  return Math.floor(Math.min(budget, ceiling));
+  let chars = Math.min(budget, ceiling);
+  // LOCAL ROUTES (strata: Janas, and other local runtimes) tokenize real prompts
+  // denser than CHARS_PER_TOKEN assumes: measured ~3.1 chars per token, while
+  // system prompt + 14 tool schemas take ~4,500 tokens. 3.6 undershot the window
+  // and Janas refused with 413 context_length_exceeded. Keep a conservative share.
+  const local = pc && (String(pc.provider || '') === 'strata' || String(pc.model || '').startsWith('strata/'));
+  if (local) chars = Math.floor(chars * 0.65);
+  return chars;
 }
 
 /** WHAT TO DO ABOUT A REQUEST OF THIS SIZE — named, so it can be reported. */

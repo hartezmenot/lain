@@ -85,9 +85,13 @@ function runNow(command, { shell, cwd, timeoutMs = DEFAULT_TIMEOUT_MS, signal, d
       held[which] = text.slice(text.length - keep);
       return text.slice(0, text.length - keep);
     };
+    // The monitor (jobwatch.js) reads the raw chunks: `take` holds back the end of a line until more arrives.
+    let feed = null; let feedEnd = () => {};
+    const show = (buf) => { if (feed) feed(buf.toString('utf8').replace(/\0LAIN-EOF:[\s\S]*$/, '')); };
     const flushHeld = (which) => { const t = held[which]; held[which] = ''; return t; };
-    child.stdout.on('data', (buf) => { const t = take('out', buf); if (t) append(Buffer.from(t, 'utf8')); maybeEarly(); });
+    child.stdout.on('data', (buf) => { show(buf); const t = take('out', buf); if (t) append(Buffer.from(t, 'utf8')); maybeEarly(); });
     child.stderr.on('data', (buf) => {
+      show(buf);
       const t = take('err', buf);
       if (t) { append(Buffer.from(t, 'utf8')); if (err.length < MAX_OUTPUT) err += t; }
       maybeEarly();
@@ -101,6 +105,7 @@ function runNow(command, { shell, cwd, timeoutMs = DEFAULT_TIMEOUT_MS, signal, d
     let unregister = () => {};
     let defer = false;
     const finish = async (result) => {
+      if (!settled || detachedDone) feedEnd();   // a detached command is still followed until it really ends
       if (detachedDone) {
         const done = detachedDone;
         detachedDone = null;
@@ -153,6 +158,9 @@ function runNow(command, { shell, cwd, timeoutMs = DEFAULT_TIMEOUT_MS, signal, d
         },
       };
       unregister = require('../bgdetach').register(detach.app, entry);
+      const over = new Promise((r) => { feedEnd = r; });
+      require('../jobwatch').monitor(detach.app, detach.session, { label: String(entry.input.description || '').trim() || entry.label, command,
+        on: (_event, fn) => { feed = fn; return () => { feed = null; }; }, wait: () => over });
     }
 
     child.on('error', (e) => {
@@ -260,12 +268,13 @@ for (const [name, shell, desc] of SHELLS) {
       const runIn = mm && (mm.run !== 'bash' || findBash()) ? mm.run : shell;
       // OUTPUT A LATER STEP NEEDS belongs to the task, not /tmp: $LAIN_SCRATCH lasts for the whole task (pathmap.js).
       const scratch = require('./pathmap').scratchFor(ctx.session);
+      try { require('../usbwatch').noticed(ctx.app, ctx.session, command); } catch { /* the command runs either way */ }
       const r = await run(command, {
         shell: runIn,
         cwd: where.cwd,
         timeoutMs: Number(input.timeout_ms) || DEFAULT_TIMEOUT_MS,
         signal: ctx.signal,
-        detach: ctx.app ? { app: ctx.app, label: command, tool: name, turnId: ctx.turnId, cwd: where.cwd, input,
+        detach: ctx.app ? { app: ctx.app, session: ctx.session || ctx.app.session, label: command, tool: name, turnId: ctx.turnId, cwd: where.cwd, input,
           onTimeout: !Number(input.timeout_ms) && Boolean(ctx.app.interactive) && ctx.session === ctx.app.session } : null,
         env: scratch ? { ...process.env, LAIN_SCRATCH: scratch } : null,
       });

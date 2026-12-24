@@ -198,7 +198,8 @@ async function runTask(id) {
   const verified = path.join(os.homedir(), '.lain', 'local', 'agentverify.json');
   if (fs.existsSync(verified)) { fs.mkdirSync(path.join(home, 'local')); fs.copyFileSync(verified, path.join(home, 'local', 'agentverify.json')); }
   const dir = project(TASKS[id].files); const resultFile = path.join(home, 'result.json');
-  const env = { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('LAIN_'))), LAIN_HOME: home, LAIN_STRATA_ENDPOINT: ENDPOINT, LAIN_NO_DESKTOP: '1', LAIN_NO_UPDATE_CHECK: '1' };
+  // A/B SWITCHES pass through (peek.js, selfcheck.js); every other LAIN_ setting of this shell stays out.
+  const env = { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('LAIN_') || /^LAIN_(?:PEEK|SELFCHECK|GHOST)$/.test(k))), LAIN_HOME: home, LAIN_STRATA_ENDPOINT: ENDPOINT, LAIN_NO_DESKTOP: '1', LAIN_NO_UPDATE_CHECK: '1' };
   const t0 = Date.now();
   const p = spawnSync(process.execPath, [__filename, '--child', id, dir, resultFile, '--model', MODEL, '--endpoint', ENDPOINT, ...(EFFORT ? ['--effort', EFFORT] : [])], { cwd: ROOT, env, encoding: 'utf8', timeout: TIMEOUT_MS, maxBuffer: 64 * 1024 * 1024 });
   try { await require('../../src/supervisor').shutdownIn(home); } catch { /* none started */ }

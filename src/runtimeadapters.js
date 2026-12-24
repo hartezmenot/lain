@@ -73,6 +73,7 @@ async function report(app, id, { refresh = false } = {}) {
     const next = await a.telemetry(app, { prev: tele }).catch((e) => ({ ok: false, why: e.message, at: Date.now() }));
     tele = { ...next, lastRun: next.lastRun || (tele && tele.lastRun) || null };
     saveTelemetry(id, tele);
+    try { require('./limitprobe').reported(app, `runtime:${id}`, `runtime:${id}`, tele.limits); } catch { /* the stored limit stands */ }
   } else if (a.kind === 'local' && disc.installed) {
     // LOCAL TELEMETRY IS LAIN'S OWN (directory scans, server table) — always current.
     tele = await a.telemetry(app, { prev: tele }).catch((e) => ({ ok: false, why: e.message }));

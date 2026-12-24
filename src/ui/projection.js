@@ -68,6 +68,7 @@ function statusState(ui) {
     progress: views.progressOf(views.livePlan(ui.app.session)),
     // THE CHECKLIST THE ACTIVITY BOX DRAWS — the same live plan, never a copy.
     plan: views.livePlan(ui.app.session),
+    clock: ui.app.session ? { turns: ui.app.session.turns, inflight: ui.app.session.inflight } : null,   // when it was working (ui/checklist.js)
     cwd: (ui.app.session && ui.app.session.cwd) || '',
     // WHAT THIS SESSION HAS COST
     usage: (ui.app.session && ui.app.session.usage) || null,

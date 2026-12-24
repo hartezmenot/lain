@@ -53,7 +53,7 @@ function describeValues(obj = {}) {
 // ---- MCP servers -------------------------------------------------------------------
 function addMcp(app, body = {}) {
   const s = store(app);
-  const transport = body.transport === 'http' ? 'http' : 'stdio';
+  const transport = ['http', 'sse'].includes(body.transport) ? body.transport : 'stdio';
   const name = String(body.name || '').trim().slice(0, 60);
   if (!name) return { ok: false, why: 'name the server' };
   const id = body.id && ID_RE.test(body.id) && !s.mcp[body.id] ? body.id : uniqueId(s.mcp, name);
@@ -70,9 +70,11 @@ function addMcp(app, body = {}) {
     if (u.protocol === 'http:' && !/^(127\.0\.0\.1|localhost|\[::1\])$/.test(u.hostname)) return { ok: false, why: 'a remote MCP server must use https://' };
     entry.url = url;
   }
+  if (body.clientId) entry.oauth = { clientId: String(body.clientId), ...(Number(body.callbackPort) > 0 ? { callbackPort: Number(body.callbackPort) } : {}) };
   try {
     entry.env = keepSecrets(id, 'env', body.env, body.secretEnv || []);
-    entry.headers = keepSecrets(id, 'header', body.headers, body.secretHeaders || Object.keys(body.headers || {}).filter((k) => /^authorization$|token|key|secret/i.test(k)));
+    entry.headers = keepSecrets(id, 'header', body.headers, [...(body.secretHeaders || []), ...Object.keys(body.headers || {}).filter((k) => /^authorization$|token|key|secret/i.test(k))]);
+    if (body.clientSecret && entry.oauth) entry.oauth.clientSecret = keepSecrets(id, 'oauth', { client_secret: String(body.clientSecret) }, ['client_secret']).client_secret;
   } catch (e) { return { ok: false, why: e.message }; }
   s.mcp[id] = entry;
   save(app);
@@ -89,6 +91,8 @@ function describeMcp(app, id) {
     command: e.command ? e.command[0] : null, args: e.command ? e.command.slice(1) : [], url: e.url || null,
     env: describeValues(e.env), headers: describeValues(e.headers),
     state: e.enabled === false ? 'DISABLED' : c ? c.state : 'NOT_CONNECTED',
+    // SIGNED IN means LAIN holds a sign-in for it (mcpauth.js); a login in progress names the page to open.
+    signedIn: e.transport !== 'stdio' && require('./mcpauth').signedIn(id), loginUrl: require('./mcpauth').pendingUrl(id),
     why: c ? c.why : '',
     server: c && c.server ? c.server : null,
     capabilities: c && c.state === 'CONNECTED' ? {
@@ -99,19 +103,60 @@ function describeMcp(app, id) {
   };
 }
 
-async function connect(app, id) {
+/** ONE CONNECT AT A TIME per server: two calls in one response share it instead of ending each other's. */
+const connecting = new Map();   // id -> Promise
+function connect(app, id) {
+  if (!connecting.has(id)) connecting.set(id, connectNow(app, id).finally(() => connecting.delete(id)));
+  return connecting.get(id);
+}
+
+async function connectNow(app, id) {
   const e = store(app).mcp[id];
   if (!e) return { ok: false, why: 'no such MCP server' };
   if (e.enabled === false) return { ok: false, why: 'enable it first' };
   disconnect(app, id);
   const { McpClient } = require('./mcpclient');
-  const c = new McpClient({ id, transport: e.transport, command: e.command, cwd: e.cwd, env: e.env, url: e.url, headers: e.headers });
+  const auth = e.transport === 'stdio' ? null : require('./mcpauth').forServer(id, e.url);
+  const c = new McpClient({ id, transport: e.transport, command: e.command, cwd: e.cwd, env: e.env, url: e.url, headers: e.headers }, { auth });
   live.set(id, c);
   ensureExitHook();
+  // THE CATALOG (mcpreg.js): what it offers is remembered, so a search or a new session never has to start it again.
+  const note = () => { try { require('./mcpreg').remember(id, c.tools, { resources: c.resources.length, prompts: c.prompts.length }); } catch { /* search falls back to live */ } };
+  c.onChange = note;
   const r = await c.connect();
-  // THE CATALOG (mcpreg.js): what it offers is remembered, so search_capabilities never has to start it again.
-  if (r.ok) { try { require('./mcpreg').remember(id, c.tools); } catch { /* search falls back to live */ } }
-  return r.ok ? { ok: true, server: describeMcp(app, id) } : { ok: false, why: r.why, server: describeMcp(app, id) };
+  if (live.get(id) !== c) { c.close(); return { ok: false, why: 'it was disconnected while it was starting' }; }
+  if (r.ok) note();
+  return r.ok ? { ok: true, server: describeMcp(app, id) } : { ok: false, why: r.why, needsAuth: Boolean(r.needsAuth), server: describeMcp(app, id) };
+}
+
+/** SIGN IN to a server in the person's browser. Returns the page's address at once; `done` connects it when they finish. */
+async function login(app, id, { open = null } = {}) {
+  const e = store(app).mcp[id];
+  if (!e) return { ok: false, why: 'no such MCP server' };
+  if (e.transport === 'stdio') return { ok: false, why: `${e.name} is a local program: it has no sign-in of its own` };
+  if (e.enabled === false) return { ok: false, why: 'enable it first' };
+  const auth = require('./mcpauth');
+  const c = live.get(id);
+  const o = e.oauth || {};
+  const client = o.clientId ? { id: o.clientId, secretRef: (o.clientSecret && o.clientSecret.ref) || null, port: o.callbackPort || 0 } : null;
+  let l;
+  try { l = await auth.login(id, e.url, { challenge: (c && c.challenge) || '', client, open }); } catch (err) { return { ok: false, why: require('./redact').text(err.message) }; }
+  const done = l.done.then((r) => {
+    if (r.ok) return connect(app, id);
+    const now = live.get(id);
+    if (now && now.state === 'NEEDS_AUTH') now.why = r.why;
+    return r;
+  });
+  done.catch(() => {});
+  return { ok: true, id, url: l.url, done };
+}
+
+function logout(app, id) {
+  const e = store(app).mcp[id];
+  if (!e) return { ok: false, why: 'no such MCP server' };
+  disconnect(app, id);
+  require('./mcpauth').logout(id);
+  return { ok: true, server: describeMcp(app, id) };
 }
 
 function disconnect(app, id) {
@@ -135,7 +180,8 @@ function removeMcp(app, id) {
   if (!e) return { ok: false, why: 'no such MCP server' };
   disconnect(app, id);
   // Its secrets go with it — LAIN kept them only for this server.
-  for (const v of [...Object.values(e.env || {}), ...Object.values(e.headers || {})]) if (v && typeof v === 'object' && v.ref) { try { require('./credentials').remove(v.ref); } catch { /* gone */ } }
+  for (const v of [...Object.values(e.env || {}), ...Object.values(e.headers || {}), (e.oauth || {}).clientSecret]) if (v && typeof v === 'object' && v.ref) { try { require('./credentials').remove(v.ref); } catch { /* gone */ } }
+  try { require('./mcpauth').logout(id); } catch { /* it had none */ }
   delete s.mcp[id];
   try { require('./mcpreg').forget(id); } catch { /* nothing cached */ }
   save(app);
@@ -265,14 +311,21 @@ function recommended(projectRoot) {
   return out;
 }
 
+/** Servers set up in the person's other programs (mcpimport.js) that LAIN does not have yet. */
+function foundMcp(app, cwd) {
+  // An isolated run (tests, a throwaway home) never reads the person's real programs.
+  if (process.env.LAIN_ISOLATED === '1') return [];
+  try { return require('./mcpimport').found(app, { cwd }).filter((f) => !f.added); } catch { return []; }
+}
+
 function state(app) {
   let projectRoot = null;
   try { const p = require('./sessionviews').project(app.session); projectRoot = p.attached && !p.missing ? p.root : null; } catch { projectRoot = null; }
-  return { mcp: listMcp(app), skills: listSkills(app), catalog: CATALOG, recommended: recommended(projectRoot), skillsDir: skillsDir() };
+  return { mcp: listMcp(app), found: foundMcp(app, projectRoot), skills: listSkills(app), catalog: CATALOG, recommended: recommended(projectRoot), skillsDir: skillsDir() };
 }
 
 module.exports = {
-  addMcp, connect, disconnect, setEnabled, removeMcp, listMcp, describeMcp, toolDefs,
+  addMcp, connect, login, logout, foundMcp, disconnect, setEnabled, removeMcp, listMcp, describeMcp, toolDefs,
   addSkill, validateSkill, listSkills, setSkill, removeSkill, skillsPrompt, parseSkill,
   recommended, state, CATALOG, _live: live, store, save,
 };

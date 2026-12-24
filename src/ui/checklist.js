@@ -19,8 +19,38 @@ function relOf(file, cwd) {
   return root && p.startsWith(root + '/') ? p.slice(root.length + 1) : p;
 }
 
-/** How long a step was in hand, from the stamps the runtime already keeps. */
-function elapsed(step, now = Date.now()) {
+/** WHEN LAIN WAS WORKING: every turn's start and end, the open one up to now. Null when nothing is known. */
+function spans(session, now = Date.now()) {
+  if (!session) return null;
+  const out = [];
+  for (const t of session.turns || []) {
+    const a = Date.parse((t && t.startedAt) || ''); const b = Date.parse((t && t.endedAt) || '');
+    if (b > a) out.push([a, b]);
+  }
+  const open = Date.parse((session.inflight && session.inflight.startedAt) || '');
+  if (Number.isFinite(open) && now > open) out.push([open, now]);
+  return out.length ? out : null;
+}
+
+/**
+ * A LIST NOTHING HAS TOUCHED SINCE THE LAST TURN ENDED is left over from it.
+ * Measured from that END, not from this turn's start: while a turn is still
+ * `starting…` it has no start yet, and a plan the person accepted or wrote
+ * between turns is the work in hand, not a leftover.
+ */
+function carried(plan, clock) {
+  if (!plan || !clock) return false;
+  const ends = (clock.turns || []).map((t) => Date.parse((t && t.endedAt) || '')).filter(Number.isFinite);
+  const from = ends.length ? Math.max(...ends) : Date.parse((clock.inflight && clock.inflight.startedAt) || '');
+  if (!Number.isFinite(from)) return false;
+  if (Number(plan.acceptedAt) >= from) return false;
+  const stamps = [plan.createdAt, ...(plan.decisions || []).map((d) => d && d.at)];
+  for (const s of plan.steps || []) stamps.push(s.startedAt, s.completedAt, s.failedAt);
+  return !stamps.some((x) => Date.parse(x || '') >= from);
+}
+
+/** How long a step was WORKED ON. The hours between turns, or with LAIN closed, are nobody's work. */
+function elapsed(step, now = Date.now(), worked = null) {
   const start = Date.parse(step && step.startedAt ? step.startedAt : '');
   if (!Number.isFinite(start)) return '';
   // THE END STAMP BELONGS TO THE STATUS. A reopened step may still carry the
@@ -28,35 +58,35 @@ function elapsed(step, now = Date.now()) {
   const endRaw = step.status === 'done' ? step.completedAt : step.status === 'failed' ? step.failedAt : null;
   const end = endRaw ? Date.parse(endRaw) : Number(now) || Date.now();
   if (!Number.isFinite(end) || end < start) return '';
-  const ms = end - start;
+  const ms = worked ? worked.reduce((n, [a, b]) => n + Math.max(0, Math.min(b, end) - Math.max(a, start)), 0) : end - start;
   if (ms < 1000) return '<1s';
   return require('./thoughtrow').dur(ms);
 }
 
 /** The status after the step, in the person's shape: `Done (12s)`, `failed`, `● 34s`, `○`. */
-function statusOf(step, now = Date.now(), { live = true } = {}) {
+function statusOf(step, now = Date.now(), { live = true, worked = null } = {}) {
   if (!step) return P.meta(MARK.todo);
   if (step.status === 'done') {
     // AN OLD STEP MAY HAVE NO END STAMP; a growing "Done" would be a lie.
-    const d = step.completedAt ? elapsed(step, now) : '';
+    const d = step.completedAt ? elapsed(step, now, worked) : '';
     return P.ok(`${MARK.done} Done${d ? ` (${d})` : ''}`);
   }
   if (step.status === 'failed') return P.bad(`${MARK.failed} failed`);
   if (step.status === 'active') {
     // A TRANSCRIPT IS NOT A CLOCK: the settled feed shows the state without a
     // timer that would freeze between rebuilds. The live checklist shows both.
-    const d = live ? elapsed(step, now) : '';
+    const d = live ? elapsed(step, now, worked) : '';
     return P.info(`${MARK.active}${d ? ` ${d}` : ''}`);
   }
   return P.meta(MARK.todo);
 }
 
 /** One step, as a line: `* implementing the settings  ✓ Done (12s)`. */
-function stepLine(step, { width = 80, now = Date.now(), live = true } = {}) {
+function stepLine(step, { width = 80, now = Date.now(), live = true, worked = null } = {}) {
   if (!step) return '';
   const mark = P.meta('*');
   const text = step.status === 'active' ? P.key(step.text) : step.status === 'todo' ? P.meta(step.text) : P.plain(step.text);
-  return T.clip(`${mark} ${text}  ${statusOf(step, now, { live })}`, width);
+  return T.clip(`${mark} ${text}  ${statusOf(step, now, { live, worked })}`, width);
 }
 
 /** What the running call is doing, in the vocabulary the feed uses. */
@@ -112,19 +142,21 @@ function windowOf(steps, max = MAX_STEPS) {
 }
 
 /** The whole checklist, as painted rows. Empty when there is no plan. */
-function rows({ plan = null, phase = null, recent = [], cwd = '', width = 80, now = Date.now(), max = MAX_STEPS } = {}) {
+function rows({ plan = null, phase = null, recent = [], cwd = '', width = 80, now = Date.now(), max = MAX_STEPS, worked = null, clock = null } = {}) {
   const steps = (plan && Array.isArray(plan.steps) ? plan.steps : []).filter((s) => s && s.status !== 'dropped');
   if (!steps.length) return [];
+  // LEFT OVER, SO NOT DRAWN: it flashed up while a new turn was starting, then vanished. `/plan` still shows it.
+  if (carried(plan, clock)) return [];
   const { shown, earlier, later } = windowOf(steps, max);
   const out = [];
   // ONE ROW MEANS THE STEP IN HAND, with no room for the fold markers.
   if (earlier && max > 1) out.push(P.meta(`  … ${earlier} earlier step(s)`));
   for (const step of shown) {
-    out.push(stepLine(step, { width, now }));
+    out.push(stepLine(step, { width, now, worked }));
     if (step.status === 'active') out.push(...detailRows({ phase, recent, cwd, width }));
   }
   if (later && max > 1) out.push(P.meta(`  … ${later} more step(s)`));
   return out;
 }
 
-module.exports = { rows, stepLine, statusOf, elapsed, detailRows, callText, relOf, windowOf, MAX_STEPS, MAX_FILES };
+module.exports = { rows, spans, carried, stepLine, statusOf, elapsed, detailRows, callText, relOf, windowOf, MAX_STEPS, MAX_FILES };

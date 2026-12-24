@@ -40,7 +40,7 @@ function apply(app, ev, ctx) {
   // THE WINDOW LOOKS AGAIN, NOW.
   try { require('./harnessapp/ipc').wake(); } catch { /* no window is connected */ }
   // THE SAME EVENT, AS A FACT OTHER SURFACES READ (sessionjournal.js): to the window as a delta, to the journal.
-  try { const j = require('./sessionjournal'); const e = j.fromTurnEvent(ev, ctx); if (e) j.note(app, e); } catch { /* a record, never a turn failure */ }
+  try { const j = require('./sessionjournal'); const e = j.fromTurnEvent(ev, ctx, (app.session && app.session.cwd) || undefined); if (e) j.note(app, e); } catch { /* a record, never a turn failure */ }
   switch (ev.type) {
     case 'text':
       app.render.text(ev.chunk);
@@ -129,7 +129,7 @@ function apply(app, ev, ctx) {
         // point at it instead of repeating it.
         output: SHELL_TOOLS.has(ev.name),
         // WHO DID THIS. A `computer` call is the bridge acting on the machine, not LAIN reading a file, and the status strip colours them apart.
-        actor: ev.name === 'computer' ? 'MCP' : 'TOOL',
+        actor: ev.name === 'computer' || /^mcp__/.test(String(ev.name)) ? 'MCP' : 'TOOL',
         path: (ev.input && ev.input.path) || null,
         // THE SAME PER-CALL SIZE the turn record keeps (describe.js editSize), so the
         // row does not change its numbers at settlement; the reel's file total is a fallback.
@@ -164,6 +164,8 @@ function apply(app, ev, ctx) {
 
     case 'notice':
       // A STEER IS THE PERSON SPEAKING — drawn as their message, where it landed in the turn.
+      // What the model had said before it goes up first, so the two stay in order.
+      if (ev.steer && app.ui.enabled && ctx.liveText.trim()) { app.ui.noteNarration(ctx.liveText.trim()); ctx.liveText = ''; }
       if (ev.steer && app.ui.enabled) { app.ui.noteSteer(ev.text); break; }
       // A NOTICE ADDRESSED TO A SURFACE goes to the bottom of the screen, never into the conversation.
       if (ev.transient) {

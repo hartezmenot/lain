@@ -38,7 +38,11 @@ function heldBy(session) {
   return chain >= MAX_CHAIN ? `${MAX_CHAIN} background turns in a row` : null;
 }
 
-function prompt(results) {
+function prompt(results, running = false) {
+  if (running) {
+    return `${results}\n\nThis is news from background work that is STILL RUNNING; its result arrives by itself when it ends. Do not start it again, stop it or poll it. `
+      + 'If the news calls for a next step, take it. Otherwise tell the person in one or two sentences what is happening and what they must or must not do now, then stop.';
+  }
   return `${results}\n\nThis is background work you started. Continue the task with it; do not start a job again while it is still running. `
     + 'If nothing is left to do, report the result and stop.';
 }
@@ -58,7 +62,7 @@ function wake(app, session) {
   const taken = session._bgResults.filter((r) => !r.delivered);
   const giveBack = () => { for (const r of taken) r.delivered = false; };
   // THE RESULT IS THE MESSAGE, so it stays in the conversation for every later step.
-  const text = prompt(require('./bgdetach').takeContext(session));
+  const text = prompt(require('./bgdetach').takeContext(session), taken.every((r) => r.running));
   const job = app.startPrimary(text, { sameTask: true, from: FROM });
   if (!job) { giveBack(); return null; }
   // Another surface holds the session: nothing was sent.

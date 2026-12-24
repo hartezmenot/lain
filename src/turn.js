@@ -102,6 +102,10 @@ async function* runTurn(session, userInput, opts = {}) {
   // TOOL DIALECT (discipline/dialect.js): same operations, the vocabulary its family speaks.
   session._peek = require('./peek').decide(session, pc);   // small windows: peek, capped reads, the locked plan (peek.js, planlock.js)
   session._localModel = pc.locality === 'local';   // its one server is busy with this turn (emptypass.js)
+  require('./selfcheck').begin(session, pc);   // proof on edit and test results (selfcheck.js)
+  session._verdict = require('./runverdict').on(pc);   // LAIN decides what a command proved (runverdict.js)
+  session._smokeScript = require('./smokescript').on(pc);   // a list of checks becomes the tested script (smokescript.js)
+  require('./ghost').begin(session);   // an edit is a ghost until its names are known (ghost.js; LAIN_GHOST)
   const full = require('./discipline/dialect').forTurn(session, opts.tools === false ? [] : toolRegistry.schemas(opts.app, { turn: true, session, lainEffort: pc.lainEffort || null }), pc.model, cfg);
   const schemas = full;   // one schema shape for every profile (S5.1): a profile never changes the tools array
   { const grew = require('./simple').toolSetNote(session, schemas); if (grew) yield { type: 'notice', level: 'info', transient: true, message: grew }; }
@@ -140,6 +144,8 @@ async function* runTurn(session, userInput, opts = {}) {
     }
   }
 
+  const ranNote = require('./snippetrun').on(pc) ? await require('./snippetrun').note(userInput, { signal }).catch(() => '') : '';   // pasted code is run, not guessed (snippetrun.js)
+  const smokeNote = session._smokeScript ? require('./smokescript').note(userInput) : '';
   let wakeNote = '';   // the one hidden wake-up note, consumed by the next answered request
   // UNBOUNDED UNLESS THE USER ASKED FOR A BOUND.
   for (let step = 0; !maxSteps || step < maxSteps; step++) {
@@ -159,13 +165,15 @@ async function* runTurn(session, userInput, opts = {}) {
     const guided = opts.simple && continuing === null ? await require('./guide').next(session, { effort: pc.lainEffort || null, signal }) : null;   // the supervisor's phase and next step
     // THIS STEP'S EFFORT: full thinking where something is decided, low for routine steps (stepeffort.js).
     const se = require('./stepeffort'); const stepped = Boolean(opts.simple) && se.on(pc, session);
+    const rules = stepped && require('./simpleprompt').manyRules(session);
     let stepPc = pc;
     if (stepped) {
-      const c = se.choose(pc.reasoningEffort, require('./guide').facts(session), record.reviewed);
+      const c = se.choose(pc.reasoningEffort, require('./guide').facts(session), record.reviewed, rules);
       if (c.review) { record.reviewed = true; if (guided) guided.say = se.REVIEW_SAY; }
       stepPc = { ...pc, reasoningEffort: c.effort, ...(pc.effort ? { effort: c.effort } : {}) };
     }
     if (opts.simple && pc.lainEffort && require('./guide').facts(session).repeats >= 1) stepPc = { ...stepPc, stuck: true };   // repeating itself: an on/off thinker thinks (local/strata.js)
+    else if (opts.simple && se.routineOff(pc, require('./guide').facts(session))) stepPc = { ...stepPc, routine: true };   // High and above on an on/off thinker: think only where something is decided
     if (guided && /todo_write/.test(guided.say)) { const sp = require('./simpleprompt'); if (sp.shortRoute(sp.taskKind(session), pc.lainEffort || pc.reasoningEffort, stepped || /^x?high$/i.test(pc.lainEffort || ''))) guided.say = ''; }
     const liveTail = continuing !== null ? continuing
       : (opts.simple ? require('./simpleprompt').live(session, opts.app || null, guided) : opts.live) || '';
@@ -173,7 +181,7 @@ async function* runTurn(session, userInput, opts = {}) {
       systemPrompt: opts.systemPrompt,
       // THE HALF THAT CHANGES EVERY TURN, kept out of the cached prefix.
       // THE ROUTE ROW FOR THIS TASK KIND: with a LAIN effort, depth + route; without one, the route alone.
-      live: [liveTail, (() => { const sp = require('./simpleprompt'); const k = sp.taskKind(session); return sp.effortLine(pc.lainEffort, k) || sp.routeLine(k, pc.reasoningEffort, stepped); })(), opts.simple && session._peek ? require('./peek').SECTION : '', wakeNote,
+      live: [liveTail, (() => { const sp = require('./simpleprompt'); const k = sp.taskKind(session); return sp.effortLine(pc.lainEffort, k) || sp.routeLine(k, stepped ? se.routeEffort(pc.reasoningEffort, rules) : pc.reasoningEffort, stepped); })(), opts.simple && session._peek ? require('./peek').SECTION : '', ranNote, smokeNote, wakeNote,
         typeof opts.sideContext === 'function' ? await opts.sideContext(step) : ''].filter(Boolean).join('\n\n'),
       cfg,
       surface: COMPACT_SURFACE,
@@ -222,12 +230,13 @@ async function* runTurn(session, userInput, opts = {}) {
         message: String(gate.reason || 'the runtime refused this request') };
     }
 
+    const cut = require('./steerqueue').cutter(session, opts, signal);   // the second Enter ends this reply, not the turn
     try {
       if (!failure) {
       record.usage.requests += 1;
     const trace = reqtrace.forStep(record.turnId, step + 1, {});
-      for await (const ev of provider.chat(stepPc, wire, { tools: schemas, signal, trace, live, sessionId: session.id, taskId: session.task ? session.task.id : null, cwd: session.cwd, role: session.thread === 'chat' || session._botTurn ? 'bot' : 'agent', origin: record.from === 'messaging' ? 'telegram' : null })) {   // role: a Chat-view turn is the BOT's
-        if (signal && signal.aborted) break;
+      for await (const ev of provider.chat(stepPc, wire, { tools: schemas, signal: cut.signal, trace, live, sessionId: session.id, taskId: session.task ? session.task.id : null, cwd: session.cwd, role: session.thread === 'chat' || session._botTurn ? 'bot' : 'agent', origin: record.from === 'messaging' ? 'telegram' : null })) {   // role: a Chat-view turn is the BOT's
+        if ((signal && signal.aborted) || (cut.cut && !calls.length)) break;
         if (!ev) continue;
         if (ev.type === 'text') {
           if (think) yield { type: 'thought', thought: closeThink() };
@@ -253,13 +262,20 @@ async function* runTurn(session, userInput, opts = {}) {
       }
       }
     } catch (e) {
-      if (signal && signal.aborted) { record.stopReason = 'aborted'; if (think) yield { type: 'thought', thought: closeThink(true) }; break; } // the person stopped it: no provider failure
+      if (signal && signal.aborted) { record.stopReason = 'aborted'; require('./turnrecord').keepPartial(session, record, text, step); if (think) yield { type: 'thought', thought: closeThink(true) }; break; } // the person stopped it: no provider failure, and the half-written answer stays
+      if (!cut.cut) {
       if (!errors.isProviderFailure(e)) throw e; // a real bug keeps its stack
       // `explain` carries the SENTENCE naming the layer, so no screen downstream
       // can show a provider's 429 as though LAIN had malfunctioned.
       failure = errors.explain(e);
+      }
     } finally {
-      // (the attempt's receipt is the usage record — usage.js — and nothing else is told)
+      cut.done();   // (the attempt's receipt is the usage record — usage.js — and nothing else is told)
+    }
+    if (cut.cut && !calls.length && !(signal && signal.aborted)) {   // what it had said stays; the steer is delivered at the top of the next step
+      if (think) yield { type: 'thought', thought: closeThink(true) };
+      require('./turnrecord').keepPartial(session, record, text, step);
+      continue;
     }
 
     // THE THINKING PHASE ENDS WITH THE REQUEST; its exact token count, when the provider reports one, arrives with the receipt.
@@ -408,6 +424,7 @@ async function* runTurn(session, userInput, opts = {}) {
       }
       session.messages.push(asst);
     }
+    for (const c of normalized) require('./smokescript').expand(session, c);   // before the gate: the person approves the real file
     inflight.step(session, step);
 
     if (signal && signal.aborted) {
@@ -425,6 +442,10 @@ async function* runTurn(session, userInput, opts = {}) {
       // STOPPED TOO EARLY (planlock.js): the planned check never ran, or a cause names no code. Said once per turn.
       const missing = session._peek && !record.sentBack ? require('./planlock').unfinished(session, text, session.cwd) : '';
       if (missing) { record.sentBack = true; wakeNote = missing; continue; }
+      // A GHOST STILL UNVERIFIED (ghost.js): sent back once, then put back as it was.
+      const ghost = session._ghost ? await require('./ghost').atEnd(session, toolCtx) : null;
+      if (ghost && ghost.wake) { wakeNote = ghost.wake; continue; }
+      if (ghost && ghost.notice) yield { type: 'notice', level: 'warn', message: ghost.notice };
       record.stopReason = record.stopReason || 'end';
       // A TURN THAT SAID NOTHING MUST NOT LOOK LIKE ONE THAT DID — see describe.EMPTY_ANSWER.
       if (!record.text.trim() && !record.toolCalls && !record.reasoningChars) {

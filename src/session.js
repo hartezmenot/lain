@@ -496,8 +496,11 @@ class Session {
     fs.mkdirSync(dir, { recursive: true });
     const f = this.file();
     const tmp = f + '.tmp';
-    fs.writeFileSync(tmp, JSON.stringify(this.toJSON(), null, 2), 'utf8');
+    // ON THE DISK, NOT IN ITS CACHE: without the two syncs a power cut takes back the last half minute of saves.
+    const fd = fs.openSync(tmp, 'w');
+    try { fs.writeFileSync(fd, JSON.stringify(this.toJSON(), null, 2), 'utf8'); try { fs.fsyncSync(fd); } catch { /* not every filesystem can */ } } finally { fs.closeSync(fd); }
     fs.renameSync(tmp, f);
+    try { const d = fs.openSync(dir, 'r'); try { fs.fsyncSync(d); } finally { fs.closeSync(d); } } catch { /* Windows has no folder sync */ }
     return f;
   }
 
@@ -507,7 +510,7 @@ class Session {
     let data;
     try { data = JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; }
     if (!data || typeof data !== 'object') return null;
-    const s = new Session({ id: data.id, cwd: data.cwd });
+    const s = new Session({ id: data.id, cwd: require('./foldermoved').current(data.cwd) });
     s.createdAt = data.createdAt || s.createdAt;
     s.messages = Array.isArray(data.messages) ? data.messages : [];
     // RAW BYTES once pasted as text (images.js `clean`): a NUL in a message breaks every process argument it reaches.

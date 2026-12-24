@@ -54,7 +54,7 @@ function pushAction(out, a) {
 }
 
 /** WHAT THE MODEL SAID — ONE ENTRY PER LINE, not one entry per message. */
-function pushModel(out, text, { last = true } = {}) {
+function pushModel(out, text, { last = true, whole = false } = {}) {
   // THE PARAGRAPH BREAK THE STREAM ATE, PUT BACK
   const prev = out[out.length - 1];
   if (prev && prev.kind === 'model' && String(prev.text || '').trim()) {
@@ -65,7 +65,7 @@ function pushModel(out, text, { last = true } = {}) {
   // `last` — is this the model's final word on its turn?
   const condense = require('./condense');
   // A WALL OF ANALYSIS IS FOLDED, NEVER DROPPED
-  const shown = condense.fold(condense.prose(text, { last }), { last });
+  const shown = whole ? { text, folded: false } : condense.fold(condense.prose(text, { last }), { last });   // `whole`: already read on screen, so nothing may go
   pushLines(out, shown.text, 'model');
   // NOTHING SURVIVED THE FILTER — then the separator is a blank row introducing
   // nothing, and a feed that grows a gap per dropped line is its own defect.
@@ -133,7 +133,8 @@ const KIND = {
   more: { label: '', paint: 'meta', body: 'meta' },
   // NOT THE SAME GREY — see `kindOf`. A 429 drawn in the same neutral as
   // "compacting the conversation" is a failure hidden inside housekeeping.
-  note: { label: 'NOTE', paint: 'meta', body: 'meta' },
+  // No heading: one dim `· ` row. WARN and ERROR keep theirs.
+  note: { label: '', paint: 'meta', body: 'meta' },
   thought: { label: '', paint: 'meta', body: 'meta' },   // folded thinking (ui/thoughtrow.js)
   facts: { label: '', paint: 'meta', body: 'meta' },     // the fact footer (factfooter.js)
 };
@@ -177,7 +178,8 @@ function renderFeed(entries, width, { openPrompts = null } = {}) {
   }
   let last = null;
   for (let i = 0; i < entries.length; i++) {
-    const e = entries[i];
+    const quietNote = entries[i].kind === 'note' && entries[i].text && kindOf(entries[i]).label === '';
+    const e = quietNote ? { ...entries[i], text: `· ${entries[i].text}` } : entries[i];
     // CHANGE / VERIFY / RESULT labels and an expanded diff — ui/turnsections.js.
     const special = require('./turnsections').renderSpecial(entries, i, out, width, P);
     if (special) { i = special.next; last = special.kind; continue; }

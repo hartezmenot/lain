@@ -179,7 +179,7 @@ module.exports = async function () {
   await test('BOUNDARY: infrastructure detail is not injected into an ordinary turn', () => {
     // The harness may hold a rich task record; the ordinary screen does not
     // print task ids, event counts or verification contracts at a person who
-    // only asked a question. Those live behind /tasks, /verify and /harness.
+    // only asked a question. Those live behind /harness.
     const out = draw();
     assert.ok(!/Task ID|task_[0-9a-f]{6}|events\.jsonl|verification contract/i.test(out), out.slice(0, 400));
   });

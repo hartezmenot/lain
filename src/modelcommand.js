@@ -114,6 +114,7 @@ async function pickCommand(app, { args = [], rest = '' } = {}, { C, config, refr
       await refreshModels(app, { family: fam, C });
       return;
     }
+    try { await require('./modelcatalog').freshenClaude(app); } catch { /* the cached listing is shown */ }
     // ACCOUNT FIRST (Phase 8.2)
     const intel = require('./sessionintel');
     const laneName = (() => { try { return require('./sessionviews').current(app.session) === 'chat' ? 'chat' : 'coding'; } catch { return 'coding'; } })();
@@ -144,6 +145,11 @@ async function pickCommand(app, { args = [], rest = '' } = {}, { C, config, refr
     const A = require('./accountcatalog');
     /** Choose FAMILY + MODEL (+ effort) for this session's lane — the one write. */
     const choose = async (modelId, routeId, effort) => {
+      // The Agent test talks to the model's server, and LAIN never starts one: when it is off, say how to.
+      if (laneName === 'coding' && localUnverified(app, modelId, routeId || null)) {
+        const eng = await require('./localservice').sync(app, modelId);
+        if (eng.action === 'needsStart') return { ok: false, why: `${modelId} is not running. To start it, ${eng.hint}. Then pick it again.` };
+      }
       // A local model picked for coding is verified once, here, instead of refused.
       const verified = await autoVerifyLocal(app, modelId, laneName, { connectionId: routeId || null });
       if (verified && verified.result === 'cancelled') return { ok: false, why: 'Agent test cancelled — pick the model again to re-run it' };
@@ -155,6 +161,9 @@ async function pickCommand(app, { args = [], rest = '' } = {}, { C, config, refr
       const r = await intel.choose(app, app.session, body);
       if (!r.ok) return r;
       try { app.session.save(); } catch { /* saved with the next turn */ }
+      const eng = r.engine;
+      if (eng && eng.ok === false) app.render.write((C ? C.yellow : String)(`  local engine: ${eng.why || 'did not switch'}\n`));
+      else if (eng && eng.action === 'needsStart') app.render.write((C ? C.yellow : String)(`  ${modelId} is not running. To start it, ${eng.hint}\n`));
       return r;
     };
     // MODELS FIRST; SOURCES ARE SECONDARY (§54–55)

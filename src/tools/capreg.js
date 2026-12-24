@@ -21,7 +21,7 @@ const tools = {
         if (slash > 0) {
           const r = mcp().describe(app, d.slice(0, slash), d.slice(slash + 1));
           if (!r) return { output: `no MCP tool ${d}`, isError: true };
-          return { output: [`MCP ${r.serverName} › ${r.tool}${r.readOnly ? ' (read-only)' : ''} — ${r.health.state}${r.health.why ? `: ${r.health.why}` : ''}`, r.allowed ? (r.asks ? 'Runs after the person approves it.' : 'Runs without asking.') : 'Not allowed by the person\'s trust setting.', r.description, `input schema: ${JSON.stringify(r.inputSchema)}`, `Call it with mcp_call {"server":"${r.server}","tool":"${r.tool}","arguments":{…}}.`].join('\n') };
+          return { output: [`MCP ${r.serverName} › ${r.tool}${r.readOnly ? ' (read-only)' : ''} — ${r.health.state}${r.health.why ? `: ${r.health.why}` : ''}`, r.allowed ? (r.asks ? 'Runs after the person approves it.' : 'Runs without asking.') : 'Not allowed by the person\'s trust setting.', r.description, `input schema: ${JSON.stringify(r.inputSchema)}`, `Run it with call_tool {"name":"${r.server}/${r.tool}","arguments":{…}}.`].join('\n') };
         }
         const k = skills().find(app, d, ctx && ctx.session);
         if (!k || k.manualOnly) return { output: `no skill named ${d}`, isError: true };
@@ -33,7 +33,7 @@ const tools = {
       const lines = [];
       if (ks.length) lines.push('SKILLS', ...ks.map((k) => `  ${k.name} — ${k.description.slice(0, 140)}${k.context === 'scout' ? ' [scout]' : ''}`));
       if (m.hits.length) lines.push('MCP TOOLS (detail "server/tool" for the schema)', ...m.hits.map((h) => `  ${h.server}/${h.tool} — ${h.description}${h.readOnly ? ' (read-only)' : ''}${h.state === 'IDLE' ? ' [starts on first call]' : ''}`));
-      const down = m.servers.filter((s) => s.state === 'UNAVAILABLE');
+      const down = m.servers.filter((s) => s.state === 'UNAVAILABLE' || s.state === 'NEEDS_AUTH');
       if (down.length) lines.push('UNAVAILABLE', ...down.map((s) => `  ${s.name}: capability unavailable — ${s.why}`));
       return { output: lines.length ? lines.join('\n') : `nothing installed matches "${q}"` };
     },
@@ -56,6 +56,16 @@ const tools = {
       if (!b.ok) return { output: b.why, isError: true };
       return { output: [`SKILL ${k.name} (${k.scope}) — follow these instructions:`, b.text, b.files.length ? `\nFiles beside it (${k.dir}): ${b.files.join(', ')}` : ''].join('\n') };
     },
+  },
+
+  mcp_read: {
+    mutates: false,
+    schema: {
+      name: 'mcp_read',
+      description: 'Read an MCP server\'s resources or prompts. With only `server`: lists its resources (or its prompts with kind "prompt"). With `name` (a resource URI or a prompt name): returns that one.',
+      parameters: { type: 'object', properties: { server: { type: 'string' }, kind: { type: 'string', enum: ['resource', 'prompt'] }, name: { type: 'string' }, arguments: { type: 'object', description: 'the arguments of a prompt' } }, required: ['server'] },
+    },
+    run: (input = {}, ctx) => mcp().read(ctx && ctx.app, String(input.server || ''), input.kind === 'prompt' ? 'prompt' : 'resource', { name: input.name || null, args: input.arguments || {}, ctx }),
   },
 
   mcp_call: {
@@ -94,6 +104,8 @@ function active(app) {
   if (hasSkills || lazy) out.search_capabilities = tools.search_capabilities;
   if (hasSkills) out.use_skill = tools.use_skill;
   if (lazy) out.mcp_call = tools.mcp_call;
+  // Resources and prompts, only where a server said it has some (tool_search finds it).
+  try { if (mcp().hasReadable(app)) out.mcp_read = tools.mcp_read; } catch { /* none */ }
   return out;
 }
 

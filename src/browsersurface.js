@@ -250,7 +250,6 @@ async function main(opts = {}) {
     const r = await require('./openpath').open(app, opts.open).catch((e) => ({ ok: false, why: e.message }));
     if (!r.ok) process.stderr.write(`lain: could not open ${opts.open}: ${r.why}\n`);
   }
-  try { require('./localservice').startAfter(app); } catch { /* the model stays the person's to start */ }   // after the page is up
   await new Promise((resolve) => {
     const bye = () => resolve();
     process.once('SIGINT', bye);

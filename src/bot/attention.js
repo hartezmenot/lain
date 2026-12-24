@@ -16,7 +16,7 @@ function ownerTarget(platform, settings) {
 
 function label(kind) {
   return { ASK_USER: 'LAIN asks', PERMISSION_REQUEST: 'PERMISSION', CAPABILITY_REQUEST: 'REQUEST', DOWNLOAD_REQUEST: 'DOWNLOAD', BLOCKED: 'BLOCKED',
-    BACKGROUND_COMPLETE: 'BG COMPLETE', TASK_COMPLETE: 'DONE', FAILED: 'FAILED' }[kind] || kind;
+    BACKGROUND_COMPLETE: 'BG COMPLETE', BACKGROUND_UPDATE: 'BG RUNNING', TASK_COMPLETE: 'DONE', FAILED: 'FAILED' }[kind] || kind;
 }
 
 class Attention {

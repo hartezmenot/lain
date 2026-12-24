@@ -46,13 +46,13 @@ function active(ctxApp, session = null) {
   return simpleActive(app, session);
 }
 
-/** SIMPLE (S2): the core set, plus Computer Control and the Preview when the person enabled them. */
+/** SIMPLE (S2): the core set, plus Computer Control, the Preview and MCP servers when the person added them. */
 function simpleActive(app, session = null) {
   const core = require('./core');
   const full = legacyActive(app);
   const out = {};
   for (const n of core.CORE) out[n] = core.tools[n] || full[n];
-  for (const [n, t] of Object.entries(full)) if (n === 'preview') out[n] = t;
+  for (const [n, t] of Object.entries(full)) if (n === 'preview' || t.mcp) out[n] = t;   // MCP: the servers mcpreg.nativeServers describes
   // PEEK (peek.js) joins the fixed set for a local model, next to the reads it replaces.
   if (session && session._peek) out.peek = full.peek;
   // ONE `computer` TOOL (S5.1, tools/computerone.js) while Computer Control is on, or from the start when Auto is chosen;
@@ -141,8 +141,8 @@ function schemas(app, { turn = false, session: turnSession = null, lainEffort = 
   const all = active(() => app, sess);
   // The fixed set; an agent never gets Agent, and an explore agent only reads.
   let list = Object.keys(all);
-  if (lainEffort === 'xhigh' || lainEffort === 'high') list = list.filter((n) => LEAN_LOADOUT.has(n));   // Phase 1 rollout: lean loadout at High and XHigh
-  if (inChatLane(sess)) list = list.filter((n) => !all[n].mutates || CHAT_KEPT_MUTATING.has(n));
+  if (lainEffort === 'xhigh' || lainEffort === 'high') list = list.filter((n) => LEAN_LOADOUT.has(n) || all[n].mcp);   // Phase 1 rollout: lean loadout at High and XHigh
+  if (inChatLane(sess)) list = list.filter((n) => !changes(all[n]) || CHAT_KEPT_MUTATING.has(n));
   if (sess && sess._agentType) list = list.filter((n) => require('../agenttypes').allows(sess._agentSpec || require('../agenttypes').BUILT_IN[sess._agentType], n));   // a type's tools; never Agent or computer
   return list.map((n) => all[n].schema);
 
@@ -152,6 +152,9 @@ function has(name, app) { return Object.prototype.hasOwnProperty.call(active(() 
 function isMutating(name, app) { const t = active(() => app)[name]; return Boolean(t && t.mutates); }
 function effect(name, app) { const t = active(() => app)[name]; return t && t.effect ? t.effect : null; }
 function names(app) { return Object.keys(active(() => app)); }
+
+/** Does it change something — LAIN's own `mutates`, or an MCP tool its server does not mark read-only. */
+function changes(tool) { return Boolean(tool.mutates || (tool.mcp && tool.mcp.acts)); }
 
 /** Execute one call. An unknown name is a normal, recoverable result — the model gets told what does exist and picks again. */
 async function execute(name, input, ctx, opts = {}) {
@@ -212,17 +215,17 @@ async function dispatch(name, input, ctx, { canonical = false, deferred = false 
   // every other gate, so no mode, hook "allow" or missing UI opens it.
   { const v = require('../vault').refuse(name, input, (ctx && ctx.cwd) || process.cwd(), { session: ((ctx && ctx.session) || (app && app.session) || {}).id || null }); if (v) { try { if (app) require('../rejected').note(app, { tool: name, target: 'private data', why: v, write: Boolean(tool.mutates) }); } catch { /* the refusal still stands */ } return { output: v, isError: true, denied: true }; } }
   // THE DESKTOP IS THE PRIMARY AGENT'S (Phase CU): a subagent never drives it unless the person set cfg.computer.agents — a permission, not exposure, so…
-  { const s = (ctx && ctx.session) || null; const spec = s && s._agentType ? (s._agentSpec || require('../agenttypes').BUILT_IN[s._agentType]) : null; if (spec && (name === 'Agent' || (spec.readOnly && tool.mutates && name !== 'call_tool'))) return { output: `DENIED: ${name === 'Agent' ? 'an agent cannot start agents' : `the ${spec.name} agent only reads — ${name} changes things`}.`, isError: true, denied: true }; }
+  { const s = (ctx && ctx.session) || null; const spec = s && s._agentType ? (s._agentSpec || require('../agenttypes').BUILT_IN[s._agentType]) : null; if (spec && (name === 'Agent' || (spec.readOnly && changes(tool) && name !== 'call_tool'))) return { output: `DENIED: ${name === 'Agent' ? 'an agent cannot start agents' : `the ${spec.name} agent only reads — ${name} changes things`}.`, isError: true, denied: true }; }
   { const s = (ctx && ctx.session) || null; if (s && (s._agentRole || s._agentType) && (name === 'computer' || /^computer_/.test(name)) && !(app && app.cfg && app.cfg.computer && app.cfg.computer.agents)) return { output: `DENIED: ${name} drives the person's desktop, and subagents never do (only the primary agent).`, isError: true, denied: true }; }
 
   // THE CHAT VIEW DISCUSSES; IT NEVER WRITES
   const chatView = ctx && ctx.app && ctx.app.session && ctx.app.session.thread === 'chat';
-  if (chatView && tool.mutates) {
+  if (chatView && changes(tool)) {
     return { output: `DENIED CHAT_VIEW_READ_ONLY: ${name} changes things, and the Chat view only reads and plans. Put it in the plan; the Coding view implements it.`, isError: true, denied: true };
   }
   // THE BOT IN THE IDE READS; THE CODING AGENT WRITES.
   const botTurn = ctx && ctx.app && ctx.app.session && ctx.app.session._botTurn;
-  if (botTurn && tool.mutates) {
+  if (botTurn && changes(tool)) {
     return { output: `DENIED BOT_READ_ONLY: ${name} changes things, and the BOT does not edit. Hand the task to the Coding Agent.`, isError: true, denied: true };
   }
   // A PLUGIN COMMAND'S TURN CARRIES ITS GRANT (plugins.js): a tool outside the permissions the person granted that plugin is refused here, whatever the…
@@ -246,8 +249,9 @@ async function dispatch(name, input, ctx, { canonical = false, deferred = false 
     if (!v.ok) return { output: v.output, isError: true, denied: true };
   }
 
+  const asks = !tool.mcp || tool.mcp.asks(ctx);   // an MCP tool asks by the mode in force now (mcpreg.asksNow)
   const verdict = await require('../gate').check(name, input, ctx, {
-    mutates: Boolean(tool.mutates), effect: tool.effect || null, approval: tool.approval || null,
+    mutates: Boolean(tool.mutates), effect: asks ? tool.effect || null : null, approval: asks ? tool.approval || null : null,
   });
   if (!verdict.ok) return { output: verdict.output, isError: true };
   const args = input && typeof input === 'object' ? input : {};

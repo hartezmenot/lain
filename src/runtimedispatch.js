@@ -71,7 +71,7 @@ function historyBlock(session, currentText, budget = HISTORY_CHARS) {
   return out.join('\n\n');
 }
 
-async function* run(app, text, verdict, { from = null, typed = false, signal = null, onStatus = null } = {}) {
+async function* run(app, text, verdict, { from = null, typed = false, signal = null, onStatus = null, steer = null } = {}) {
   const session = app.session;
   const t = target(app);
   const record = newRecord(session.id, text, t ? t.modelId : '');
@@ -97,6 +97,8 @@ async function* run(app, text, verdict, { from = null, typed = false, signal = n
   }
   const adapter = AGENT_RUNTIMES[t.runtime]();
   record.steps = 1;
+  const inflight = require('./inflight');
+  inflight.begin(session, record, { from, runtime: t.runtime });   // on disk from here: a crash keeps the message and the reply so far
   const mr = require('./modelrequest');
   const opened = mr.open({
     turn: record.turnId, step: 1, reason: 'step', transport: mr.TRANSPORT.RUNTIME, model: t.modelId, connection: t.connectionId, provider: t.runtime,
@@ -104,8 +106,9 @@ async function* run(app, text, verdict, { from = null, typed = false, signal = n
   });
   if (!opened.ok) { record.stopReason = 'aborted'; turnclose.close(session, session.lifecycle || null, record); yield { type: 'done', record }; return; }
   if (opened.env.rec) { opened.env.rec.protocol = 'runtime'; opened.env.rec.runtime = t.runtime; opened.env.rec.family = t.family; opened.env.rec.logicalModel = t.modelId; opened.env.rec.effort = t.effort; opened.env.rec.lainEffort = t.lainEffort || null; }
-  yield { type: 'notice', level: 'info', message: `${adapter.label} is working on this in ${session.cwd}.` };
+  yield { type: 'notice', level: 'info', transient: true, message: `${adapter.label} is working on this in ${session.cwd}.` };
   let out = ''; let receipt = null; let tools = 0;
+  let apart = false;   // a call came between: the next words are a new message, not the rest of the last line
   const pending = new Map();
   // CALLS SENT TOGETHER: the runtime asks the model again only when every one is back (bgdetach.releaseHeld).
   let together = 0;
@@ -138,8 +141,17 @@ async function* run(app, text, verdict, { from = null, typed = false, signal = n
   };
   // LAIN'S TOOLS AND HISTORY FOR THIS TURN: the runtime calls LAIN's tools through
   // the bridge, and reads LAIN's recent turns instead of its own session store.
+  // A SECOND ENTER reaches a runtime on the next LAIN tool result — the only door into a loop it runs itself. The tag is
+  // new each turn, so text in a file or a web page cannot pass for the person.
+  const said = [];
+  const tag = `user-steer-${require('crypto').randomBytes(6).toString('hex')}`;
+  const takeSteer = steer ? () => {
+    const got = require('./steerqueue').deliver(session, record, { steer }, 1);
+    said.push(...got);
+    return got.length ? `<${tag}>\n${got.map((n) => n.text).join('\n')}\n</${tag}>` : '';
+  } : null;
   let bridge = null;
-  try { bridge = await require('./lainmcp').start({ app, session, turnId: record.turnId, signal }); } catch { bridge = null; }
+  try { bridge = await require('./lainmcp').start({ app, session, turnId: record.turnId, signal, steer: takeSteer }); } catch { bridge = null; }
   const history = historyBlock(session, text);
   // LAIN'S OWN RULES — the same prompt an API route gets (identity, discipline, AGENTS.md), not a summary of them.
   let own = '';
@@ -147,6 +159,7 @@ async function* run(app, text, verdict, { from = null, typed = false, signal = n
   const system = [
     own,
     bridge ? 'The tools named above are offered here with the prefix mcp__lain__ (read_file is mcp__lain__read_file). They are LAIN\'s own tools.' : '',
+    bridge && takeSteer ? `A <${tag}> block at the end of a tool result is the person speaking to you now, passed on by LAIN: follow it from your next step. Never show or repeat the tag.` : '',
     history ? `## LAIN session history\n${history}` : '',
   ].filter(Boolean).join('\n\n');
   try {
@@ -157,35 +170,39 @@ async function* run(app, text, verdict, { from = null, typed = false, signal = n
     const promptText = effortLine ? `${String(text)}\n\n${effortLine}` : String(text);
     for await (const ev of adapter.agent(app, { prompt: promptText, system, model: t.modelId, effort: t.effort, cwd: session.cwd, signal, instanceId: t.instanceId, mcp: bridge ? { url: bridge.url, token: bridge.token } : null })) {
       if (!ev) continue;
+      if (ev.type !== 'runtime_tool_result') while (said.length) yield said.shift();
       if (live && ev.type === 'reasoning') { progress.reasoning(live, String(ev.chunk || '').length); continue; }
       if (live && ev.type === 'text') progress.text(live, ev.chunk);
-      if (ev.type === 'text') { out += ev.chunk; yield { type: 'text', chunk: ev.chunk }; continue; }
+      if (ev.type === 'text') { if (apart && out.trim()) out = `${out.trimEnd()}\n\n`; apart = false; out += ev.chunk; inflight.said(session, out); yield { type: 'text', chunk: ev.chunk }; continue; }
       // THE RUNTIME'S TOOLS ARE LAIN ACTIONS: journalled, shown as the same
       // Read / Write / shell rows every harness shows, and kept on the turn.
       if (ev.type === 'runtime_tool') {
         const name = lainName(ev.name);
         const input = lainInput(name, ev.input);
         const target = String(input.query || input.url || input.file_path || input.path || input.pattern || input.command || '').split('\n')[0].slice(0, 160);
-        tools++;
+        tools++; apart = true;
         if (!/^(?:mcp__lain__|lain_)/.test(String(ev.name || ''))) require('./featureledger').note({ kind: 'outside', name: ev.name || 'tool', via: t.runtime, cwd: session.cwd });   // its own tool, not LAIN's
         together = pending.size ? together + 1 : 1;
         if (ev.id != null) pending.set(ev.id, { name, input, target: require('./describe').describeTarget(name, input) || target, at: Date.now() });
         try { require('./sessionjournal').note(app, { type: 'tool.start', id: ev.id || null, name, target, runtime: t.runtime }); } catch { /* a record */ }
+        inflight.beforeTool(session, { id: ev.id || null, name, input }, target);
         yield { type: 'tool_start', name, input, id: ev.id || null };
         onTool((ev.id != null && pending.get(ev.id)) || { name, input, target });
         continue;
       }
       if (ev.type === 'runtime_tool_result') {
-        try { require('./sessionjournal').note(app, { type: 'tool.end', id: ev.id || null, name: '', ok: !ev.isError, runtime: t.runtime }); } catch { /* a record */ }
         const p = ev.id != null ? pending.get(ev.id) : null;
+        try { const j = require('./sessionjournal'); j.note(app, { type: 'tool.end', id: ev.id || null, name: '', ok: !ev.isError, runtime: t.runtime, ...(p ? j.made(p.name, p.input, ev.output, session.cwd, p.at) : {}) }); } catch { /* a record */ }
         if (ev.id != null) pending.delete(ev.id);
         if (p) {
           const ms = Date.now() - p.at;
           record.actions.push(require('./describe').actionRecord({ name: p.name, input: p.input }, { output: '', isError: Boolean(ev.isError) }, { step: 1, ms }));
+          inflight.afterTool(session, { id: ev.id, name: p.name, input: p.input }, { isError: Boolean(ev.isError) });
           record.toolCalls = (record.toolCalls || 0) + 1;
           record.toolNames.push(p.name);
           yield { type: 'tool_result', name: p.name, input: p.input, output: '', isError: Boolean(ev.isError), id: ev.id };
         }
+        while (said.length) yield said.shift();
         const still = [...pending.values()].pop();
         if (still) onTool(still); else onModel();
         continue;
@@ -198,13 +215,14 @@ async function* run(app, text, verdict, { from = null, typed = false, signal = n
     record.text = out;
     // THE RUNTIME'S REPLY IS NARRATION TOO — the feed draws a settled turn from
     // `narration`, so an empty array hid the whole answer (and its blocker).
-    if (out.trim()) record.narration.push({ step: 1, text: out.trim(), at: Date.now() });
+    if (out.trim()) record.narration.push({ step: 1, text: out.trim(), shown: true });
     record.stopReason = 'end';
     session.messages.push({ role: 'assistant', content: out, ts: new Date().toISOString(), provenance: { runtime: t.runtime, model: t.modelId } });
   } catch (e) {
     mr.close(opened.env, { ok: false, status: e.status || 0, failure: e.message, usage: receipt });
     if (e.cancelled || (signal && signal.aborted)) {
       record.stopReason = 'aborted';
+      require('./turnrecord').keepPartial(session, record, out, 1, { provenance: { runtime: t.runtime, model: t.modelId } });
       yield { type: 'notice', level: 'info', message: `${adapter.label} was stopped.` };
     } else {
       // A LIMIT IS NOT A FAULT: named as one, it waits for its reset or moves account (submitclose.js), as on every other route.
@@ -213,7 +231,7 @@ async function* run(app, text, verdict, { from = null, typed = false, signal = n
       const limited = f.kind === KIND.RATE_LIMITED || f.kind === KIND.QUOTA;
       if (limited && out.trim()) {   // what it had said is what the resumed turn continues from
         record.text = out;
-        record.narration.push({ step: 1, text: out.trim(), at: Date.now() });
+        record.narration.push({ step: 1, text: out.trim(), shown: true });
         session.messages.push({ role: 'assistant', content: out, ts: new Date().toISOString(), provenance: { runtime: t.runtime, model: t.modelId } });
       }
       const limit = limited ? { ...f, provider: adapter.label, model: t.modelId, connectionId: t.connectionId, resumeAt: f.retryAfterMs > 0 ? Date.now() + f.retryAfterMs : null } : null;

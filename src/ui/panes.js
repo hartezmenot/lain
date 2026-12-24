@@ -4,6 +4,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { MAX_FILE_BYTES } = require('../checkpoint');
 
 const MAX_TREE_ENTRIES = 300;
 const SKIP = /^(?:node_modules|\.git|dist|build|out|target|vendor|__pycache__|\.venv|venv|coverage|\.next|\.cache|\.idea|\.vscode)$/i;
@@ -55,6 +56,14 @@ function changedFilesNow({ checkpoints, cwd }) {
   const out = [];
   for (const rec of byPath.values()) {
     let after = null;
+    // A HUGE FILE IS LISTED, NEVER READ: this runs before the first frame of a resumed session, and one that had written
+    // model files read 10 GB here before it answered a key. Past the snapshot limit there is no earlier text to compare.
+    let size = 0;
+    try { size = fs.statSync(rec.path).size; } catch { size = 0; }
+    if (size > MAX_FILE_BYTES) {
+      out.push({ path: rec.path, rel: rel(cwd, rec.path), kind: rec.existed ? 'modified' : 'added', added: 0, removed: 0, before: null, after: null });
+      continue;
+    }
     try { after = fs.readFileSync(rec.path, 'utf8'); } catch { after = null; }
     if (rec.before === after) continue;
     const a = rec.before == null ? [] : linesOf(rec.before);

@@ -48,6 +48,7 @@ function rejoin(app, session, r) {
   try { require('./notify').attention(app, 'BACKGROUND_COMPLETE', `${r.label} · ${r.summary}`, { jobId: r.jobId }); } catch { /* notifications are best effort */ }
   // A transient line that fades (ui/operation.js), never a notice pinned under the view; the result itself rejoins the session.
   try { require('./ui/operation').say(app, `Background done · ${r.label} · ${r.summary}`, r.ok ? 'info' : 'warn'); } catch { /* no renderer */ }
+  if (r.kind === 'process') { try { require('./jobwatch').ended(app, session, r); } catch { /* no renderer */ } }
   try { if (app.ui && app.ui.enabled) app.ui.refresh(); } catch { /* nothing drawn */ }
   require('./bgwake').schedule(app, session);
 }
@@ -59,6 +60,16 @@ function stillRunning(app, session, { jobId, label, elapsedMs, tail }) {
     counts: null, tail: String(tail || ''), at: Date.now(), delivered: false });
   if (session._bgResults.length > 20) session._bgResults.shift();
   try { require('./ui/operation').say(app, `Background still running · ${label}`, 'info'); } catch { /* no renderer */ }
+  require('./bgwake').schedule(app, session);
+}
+
+/** A RUNNING JOB PRINTED WHAT ITS `watch` WAITS FOR (jobwatch.js): the person is told now, the model with its next step. */
+function progress(app, session, { jobId, label, say, line }) {
+  session._bgResults = Array.isArray(session._bgResults) ? session._bgResults : [];
+  session._bgResults.push({ jobId, kind: 'process', label, ok: null, running: true, summary: `the person was just told: "${say}"`,
+    counts: null, tail: `it printed: ${line}`, at: Date.now(), delivered: false });
+  if (session._bgResults.length > 20) session._bgResults.shift();
+  try { require('./ui/operation').say(app, say, 'info'); } catch { /* no renderer */ }
   require('./bgwake').schedule(app, session);
 }
 
@@ -114,4 +125,4 @@ function releaseHeld(app, session, turnId, holdMs = HOLD_MS) {
   return entry ? detachProcess(app, entry, { by: 'LAIN (other calls were waiting on it)' }) : null;
 }
 
-module.exports = { HOLD_MS, releaseHeld, register, running, detachProcess, takeContext, rejoin, stillRunning, summarize, DETACHED_CAP_MS };
+module.exports = { HOLD_MS, releaseHeld, register, running, detachProcess, takeContext, rejoin, stillRunning, progress, summarize, DETACHED_CAP_MS };

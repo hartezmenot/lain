@@ -12,6 +12,10 @@ const ROUTES = {
   'POST /api/integrations/state': async (app) => ok(ig.state(app)),
   'POST /api/integrations/mcp/add': async (app, body = {}) => pass(ig.addMcp(app, body)),
   'POST /api/integrations/mcp/connect': async (app, body = {}) => pass(await ig.connect(app, String(body.id || ''))),
+  // SIGN IN opens the server's page in the person's browser; the answer is the address, and the card's state follows.
+  'POST /api/integrations/mcp/login': async (app, body = {}) => { const { done, ...r } = await ig.login(app, String(body.id || '')); return pass(r); },
+  'POST /api/integrations/mcp/logout': async (app, body = {}) => pass(ig.logout(app, String(body.id || ''))),
+  'POST /api/integrations/mcp/import': async (app, body = {}) => pass(require('../mcpimport').add(app, String(body.key || ''), { cwd: app.session && app.session.cwd })),
   'POST /api/integrations/mcp/disconnect': async (app, body = {}) => pass(ig.disconnect(app, String(body.id || ''))),
   'POST /api/integrations/mcp/enable': async (app, body = {}) => pass(ig.setEnabled(app, String(body.id || ''), body.enabled !== false)),
   'POST /api/integrations/mcp/remove': async (app, body = {}) => pass(ig.removeMcp(app, String(body.id || ''))),

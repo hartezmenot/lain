@@ -384,8 +384,13 @@ async function* openaiChat(pc, messages, opts) {
   if (opts && opts.wireOut) opts.wireOut.effort = payload.reasoning_effort || null;   // native effort (GLM-5.3 on Z.ai), only as declared
   // LAIN EFFORT'S THINKING SWITCH (S12a), only on a route that declares one (effortcaps.thinkingSwitch): on at every
   // current rung (the old Low rung that turned it off was removed in the ladder shift — Low is now the standard route).
+  if (typeof pc.templateThinking === 'boolean') {   // llama.cpp (local/strata.js): the template's switch; a thought is bounded, since no max_tokens is sent
+    payload.chat_template_kwargs = { enable_thinking: pc.templateThinking };
+    if (pc.templateThinking) payload.thinking_budget_tokens = 3000;
+    if (opts && opts.wireOut) opts.wireOut.thinking = pc.templateThinking;
+  }
   if (pc.thinkingSwitch && pc.lainEffort) {
-    const on = true;
+    const on = !pc.routine;   // a routine step at High and above runs without thinking (stepeffort.routineOff)
     if (pc.thinkingSwitch === 'enable_thinking') payload.enable_thinking = on;
     else if (pc.thinkingSwitch === 'thinking.type') payload.thinking = { type: on ? 'enabled' : 'disabled' };
     if (opts && opts.wireOut) opts.wireOut.thinking = on;
@@ -404,6 +409,13 @@ async function* openaiChat(pc, messages, opts) {
   let usage = { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheCreationTokens: 0, cacheReported: false };
   const live = opts.live || null;
   for await (const j of sseLines(res, opts.signal, live)) {
+    // AN ERROR INSIDE THE STREAM (Janas sends HTTP 200, then `data: {"error":…}`): report it, never read it as an empty reply.
+    if (j.error) {
+      const e = new Error(typeof j.error === 'string' ? j.error : (j.error.message || JSON.stringify(j.error)));
+      e.code = (j.error && j.error.code) || (/do not fit in the context|context[_ ](?:length|window)/i.test(e.message) ? 'context_length_exceeded' : '');
+      e.status = /context_length_exceeded/.test(e.code) ? 413 : 400;   // 413: errors.classify reads it as the context limit
+      throw e;
+    }
     if (j.usage) {
       const before = usage.inputTokens;
       usage.inputTokens = j.usage.prompt_tokens || usage.inputTokens;

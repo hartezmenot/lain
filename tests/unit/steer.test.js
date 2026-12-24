@@ -100,6 +100,81 @@ module.exports = async function () {
     assert.match(app.session.task.steers[app.session.task.steers.length - 1].text, /existing logger/);
   });
 
+  const out = () => ({ write() { return true; }, on() {}, columns: 96, rows: 24, isTTY: false });
+
+  await test('STEER NOW: a second Enter while the model is only talking ends that reply, keeps it, and is answered next', async () => {
+    const { App } = require('../../src/app');
+    const mock = require('../../src/mockprovider'); const real = mock.chat;
+    const app = new App({ out: out(), interactive: false, cwd: tmpdir('steer-now-') });
+    let calls = 0; let wire = null;
+    process.env.LAIN_PROVIDER = 'mock';
+    mock.chat = async function* chat(pc, messages, opts) {
+      calls += 1;
+      if (calls > 1) { wire = JSON.stringify(messages); yield { type: 'text', chunk: 'Right, logs.' }; return; }
+      yield { type: 'text', chunk: 'A long HALFWAY_WORD' };
+      app.queueSteer('read the logs'); app.promoteSteers();
+      if (opts.signal.aborted) throw new Error('aborted');
+      yield { type: 'text', chunk: ' NEVER_REACHED' };
+    };
+    try {
+      let record = null;
+      for await (const ev of runTurn(app.session, 'explain', { app, cfg: { model: 'm' }, steer: () => require('../../src/steerqueue').takeNow(app) })) if (ev.type === 'done') record = ev.record;
+      assert.strictEqual(calls, 2);
+      assert.strictEqual(record.stopReason, 'end');
+      assert.match(wire, /HALFWAY_WORD[\s\S]*USER STEER: read the logs/);
+      assert.ok(!/NEVER_REACHED/.test(record.text) && /HALFWAY_WORD/.test(record.text));
+      assert.deepStrictEqual(app.steerQueue, []);
+      assert.ok(!app._cutReply, 'nothing is left to cut once the request is over');
+    } finally { delete process.env.LAIN_PROVIDER; mock.chat = real; }
+  });
+
+  await test('STEER NOW: a Claude Code turn gets it on its next tool result, once', async () => {
+    const rd = require('../../src/runtimedispatch'); const mi = require('../../src/modelinventory'); const rc = require('../../src/runtimeconnections');
+    const cc = require('../../src/drivers/claudecode');
+    const { App } = require('../../src/app');
+    const app = new App({ out: out(), interactive: false, cwd: tmpdir('steer-rt-') });
+    const was = [mi.codingSelection, rc.rowFor, cc.agent];
+    const got = []; let system = '';
+    try {
+      mi.codingSelection = () => ({ modelId: 'claude-code/opus', connectionId: null });
+      rc.rowFor = () => ({ runtime: 'claude-code', roles: ['AGENT'], label: 'Opus' });
+      cc.agent = async function* agent(a, o) {
+        system = o.system;
+        const call = async (id) => {
+          const r = await fetch(o.mcp.url, { method: 'POST', headers: { 'x-lain-token': o.mcp.token }, body: JSON.stringify({ jsonrpc: '2.0', id, method: 'tools/call', params: { name: 'list_dir', arguments: { path: '.' } } }) });
+          got.push((await r.json()).result.content[0].text);
+        };
+        app.queueSteer('can wait');
+        for (const id of [1, 2]) {
+          yield { type: 'runtime_tool', id, name: 'mcp__lain__list_dir', input: { path: '.' } };
+          if (id === 1) { app.promoteSteers(); app.queueSteer('for later'); }
+          await call(id);
+          yield { type: 'runtime_tool_result', id };
+        }
+        yield { type: 'text', chunk: 'Done.' };
+      };
+      const evs = [];
+      for await (const ev of rd.run(app, 'go', null, { steer: () => require('../../src/steerqueue').takeNow(app) })) evs.push(ev);
+      const tag = /<(user-steer-\w+)>\ncan wait\n<\/\1>$/.exec(got[0]);
+      assert.ok(tag, got[0]);
+      assert.ok(system.includes(`<${tag[1]}>`), 'the model is told what the tag is');
+      assert.ok(!/user-steer/.test(got[1]), 'once');
+      assert.deepStrictEqual(app.waitingSteers(), ['for later'], 'one that was not promoted still waits');
+      assert.strictEqual(evs.filter((e) => e.steer).length, 1, 'and it is drawn as the person\'s message');
+      assert.ok(app.session.messages.some((m) => m._steer && /can wait/.test(m.content)));
+    } finally { [mi.codingSelection, rc.rowFor, cc.agent] = was; }
+  });
+
+  await test('STEER NOW: two Enters read in one go are two Enters, not a pasted blank line', () => {
+    const { Input } = require('../../src/input'); const { PassThrough } = require('stream');
+    const s = new PassThrough(); s.isTTY = true;
+    const input = new Input({ stdin: s, stdout: { write() {} } }); input.echo = false;
+    const seen = [];
+    input.on('input', (e) => seen.push(e.text)); input.on('key', (k) => seen.push(`<${k}>`));
+    input._onData('hello'); input._onData('\r\r');
+    assert.deepStrictEqual(seen, ['hello', '<enter>']);
+  });
+
   await test('STEER: it is SAFE during a turn — that is the entire point of it', () => {
     const commands = require('../../src/commands');
     assert.ok(commands.REGISTRY.has('/steer'));

@@ -29,6 +29,9 @@ function sameText(a, b) {
   return Boolean(x) && x === n(b);
 }
 
+/** A STOPPED TURN KEEPS EVERY WORD THAT WAS ON SCREEN, and so does a reply marked `shown` (turnrecord.keepPartial). */
+function wholeOf(t, n) { return Boolean((n && n.shown) || (t && (t.stopReason === 'aborted' || t.stopReason === 'crashed'))); }
+
 /** WHO ASKED FOR A TURN, AND WHY THE FEED HAS TO KNOW. */
 /** Draw whatever started this turn: the person's words, or — when LAIN asked itself — the one line that says so. */
 function sayInput(out, text, from, typed = false, turn = null) {
@@ -90,9 +93,10 @@ function activity({ session, current = null, width = 80, transcript = null, live
   // THE PLAN, when there is one.
   if (plan && plan.steps.length) {
     const checklist = require('./checklist');
+    const worked = checklist.spans(session);
     for (const st of plan.steps) {
       if (st.status === 'dropped') continue;
-      lines.push('  ' + checklist.stepLine(st, { width: width - 2, live: false }));
+      lines.push('  ' + checklist.stepLine(st, { width: width - 2, live: false, worked }));
     }
     lines.push('');
   }
@@ -132,7 +136,7 @@ function activity({ session, current = null, width = 80, transcript = null, live
     if (thinkSum && !onlyReasoning) thoughtRow.push(said, { ...thinkSum, interrupted: thinkSum.interrupted || t.stopReason === 'aborted' && !String(t.text || '').trim() }, thoughtsOpen);
     const actions = Array.isArray(t.actions) ? t.actions : [];
     // WHICH OF THEM LEAVE A ROW BEHIND.
-    const kept = keepers(actions);
+    const kept = keepers(actions, { settled: true, spokeAfter: Boolean(String(t.text || '').trim()) });
     const narration = Array.isArray(t.narration) ? t.narration : null;
 
     // WHAT THE USER SAID WHILE IT WAS WORKING —.
@@ -141,7 +145,7 @@ function activity({ session, current = null, width = 80, transcript = null, live
     // A TURN THAT CHANGED OR CHECKED SOMETHING is drawn as CHANGE / VERIFY /
     // RESULT (ui/turnsections.js); any other turn keeps the interleaved form.
     const sectioned = narration && require('./turnsections').pushTurn(said, t, ti, {
-      actions, kept, narration, steers, settled, feed: { pushUser, pushModel, pushAction },
+      actions, kept, narration, steers, settled, wholeOf, feed: { pushUser, pushModel, pushAction },
       // A TURN FROM AN EARLIER PROCESS (a resumed session) keeps its diffs closed until asked: drawing every one of them
       // re-read every changed file on every redraw (measured: 150–200 ms and ~1,000 file reads per frame, 2026-10-02).
       ctx: { openDiff, closedDiffs, shownDiffs, checkpoints, cwd: cwd || (session && session.cwd) || '', history: ti < historyTurns },
@@ -159,7 +163,7 @@ function activity({ session, current = null, width = 80, transcript = null, live
         // in: the model was handed the correction, and then did what follows.
         for (const s of steers.filter((x) => x.step === st)) pushUser(said, s.text, { steer: true });
         for (const n of narration.filter((x) => x.step === st)) {
-          pushModel(said, settled(t, n), { last: n === lastSaid });
+          pushModel(said, settled(t, n), { last: n === lastSaid, whole: wholeOf(t, n) });
         }
         for (const a of actions.filter((x) => x.step === st && kept.has(x))) pushAction(said, a);
       }
@@ -201,7 +205,7 @@ function activity({ session, current = null, width = 80, transcript = null, live
   sayInput(said, liveUser, liveFrom, liveTyped);
 
   // WHICH LIVE CALLS LEAVE A ROW.
-  const liveKept = keepers(liveActions);
+  const liveKept = keepers(liveActions, { spokeAfter: liveNarration.some((n) => n.after >= liveActions.length) });
   const sectionsOf = require('./turnsections');
   const lastEditOf = new Map();
   liveActions.forEach((a, k) => { if (sectionsOf.isChange(a)) lastEditOf.set(String(a.path || a.target), k); });

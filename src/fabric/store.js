@@ -137,7 +137,7 @@ function recordQuota(accountId, { windows = undefined, limited = undefined, sour
       if (w.usedPercent == null && w.remainingPercent != null) { const rem = Math.max(0, Math.min(100, Math.round(Number(w.remainingPercent)))); rec.usedPercent = 100 - rem; rec.remainingPercent = rem; rec.reported = 'remaining'; }
       return rec;
     });
-    if (limited !== undefined) next.limited = limited ? { until: limited.until || null, reason: String(limited.reason || 'rate limited').slice(0, 200) } : null;
+    if (limited !== undefined) next.limited = limited ? { at: Date.now(), until: limited.until || null, reason: String(limited.reason || 'rate limited').slice(0, 200) } : null;
     if (source) next.source = source;
     changed = JSON.stringify({ ...prev, at: 0 }) !== JSON.stringify({ ...next, at: 0 });
     d.quota[id] = next;
@@ -163,6 +163,19 @@ function clearLimit(accountId) {
   return true;
 }
 
+/**
+ * THE PROVIDER'S OWN WINDOWS OUTRANK A REMEMBERED 429 (2026-12-22): a usage reset the person redeemed on the provider's
+ * side ends a limit long before its stated time. A reading taken AFTER the limit, with every window below 100 %, lifts it.
+ */
+function liftLimit(accountId, windows, observedAt) {
+  const q = quotaOf(accountId);
+  if (!q || !q.limited || !(Number(observedAt) > (q.limited.at || q.at || 0))) return false;
+  const known = (windows || []).filter((w) => w && (w.usedPercent != null || w.remainingPercent != null));
+  const full = (w) => (w.usedPercent != null ? Number(w.usedPercent) >= 100 : Number(w.remainingPercent) <= 0) && !(w.resetsAt && w.resetsAt <= observedAt);
+  if (!known.length || known.some(full)) return false;
+  return clearLimit(accountId);
+}
+
 // ---------------------------------------------------------- placeholders --
 
 function placeholders() { return read().placeholders; }
@@ -185,7 +198,7 @@ function reset() { memo = null; stats.clear(); }
 module.exports = {
   POLICY, POLICY_LABEL, ROLES, file, read, update, generation, event, events,
   familyState, setPolicy, setOrder, alias, setAlias, setEnabled,
-  quotaOf, recordQuota, limitedNow, clearLimit,
+  quotaOf, recordQuota, limitedNow, clearLimit, liftLimit,
   placeholders, putPlaceholder, dropPlaceholder, stampSeen, seenAt,
   roleDefault, setRoleDefault, reset,
 };

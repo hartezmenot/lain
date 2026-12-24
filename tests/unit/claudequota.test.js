@@ -142,4 +142,42 @@ module.exports = async function () {
     const merged = cc.mergeLimits({ windows: [{ id: 'five_hour', usedPercent: 10 }, { id: 'seven_day', usedPercent: 80 }] }, one);
     assert.deepStrictEqual(merged.windows.map((w) => [w.id, w.usedPercent]), [['five_hour', 42], ['seven_day', 80]]);
   });
+
+  await test('USAGE RESET: a fresh reading with room lifts a remembered limit — an old reading or a full window does not', async () => {
+    const store = require('../../src/fabric/store');
+    const far = Date.now() + 48 * 3600_000;
+    const hold = (id) => store.recordQuota(id, { limited: { until: far, reason: 'rate limited' } });
+    const later = () => new Promise((r) => { setTimeout(r, 5); });
+    hold(A);
+    await ai.refreshQuota(app, A);   // served from the cache: older than the limit
+    assert.ok(store.limitedNow(A), 'a cached reading proves nothing');
+    fs.writeFileSync(path.join(ca.homeFor(A), 'fake-limits.json'), JSON.stringify({ fiveHour: 1, sevenDay: 0.1 }));
+    await later();
+    await ai.refreshQuota(app, A, { force: true });
+    assert.ok(store.limitedNow(A), 'the 5-hour window is still full');
+    fs.writeFileSync(path.join(ca.homeFor(A), 'fake-limits.json'), JSON.stringify({ fiveHour: 0.02, sevenDay: 0 }));
+    await ai.refreshQuota(app, A, { force: true });
+    assert.strictEqual(store.limitedNow(A), null, 'the reset reached LAIN');
+    // THE PERSON'S OWN PROFILE is a runtime, not an added account — and its breaker opens too.
+    const rt = 'runtime:claude-code';
+    hold(rt);
+    app.availability.noteFailure(rt, { kind: 'RATE_LIMITED', message: 'limit', retryAfterMs: 3600_000 });
+    await later();
+    await require('../../src/runtimeadapters').report(app, 'claude-code', { refresh: true });
+    assert.strictEqual(store.limitedNow(rt), null);
+    assert.strictEqual(app.availability.shouldAttempt(rt).allow, true);
+  });
+
+  await test('CLAUDE UPDATED: a Claude Code newer than the last listing is asked again before /model — once', async () => {
+    const MC = require('../../src/modelcatalog');
+    const ra = require('../../src/runtimeadapters');
+    MC._reset();
+    assert.strictEqual(MC.claudeUpdated(), false);
+    assert.strictEqual(await MC.freshenClaude(app), false, 'nothing to ask');
+    ra.saveTelemetry('claude-code.discovery', { ...ra.cachedTelemetry('claude-code.discovery'), at: 1 });
+    assert.strictEqual(MC.claudeUpdated(), true);
+    assert.strictEqual(await MC.freshenClaude(app), true);
+    assert.strictEqual(MC.claudeUpdated(), false);
+    assert.strictEqual(await MC.freshenClaude(app), false);
+  });
 };

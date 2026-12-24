@@ -57,6 +57,19 @@ function write(id, ev) {
   lines.push(`${JSON.stringify(ev)}\n`);
 }
 
+const said = new Map();      // session → the message being written, whole: a picture's name can be cut by a flush
+const ENDS_TEXT = new Set(['tool.start', 'tool.end', 'turn.begin', 'turn.end', 'queued', 'verified', 'notice']);   // what phone.js puts after a message
+
+/** The pictures a finished message names, copied now: { type: 'shown' } in the journal, right after its text. */
+function showNamed(id, cwd, turn) {
+  const text = said.get(id); said.delete(id);
+  if (!text) return;
+  try {
+    const p = require('./phonepictures'); const pics = p.keep(id, p.named(text, [cwd || process.cwd()]).map((x) => x.file));
+    if (pics.length) write(id, { seq: nextSeq(id), at: Date.now(), turn, type: 'shown', pics });
+  } catch { /* a copy that could not be made is not a turn failure */ }
+}
+
 function flushText(id) {
   const t = textBuf.get(id);
   if (!t) return;
@@ -84,11 +97,14 @@ function note(app, ev) {
     let t = textBuf.get(id);
     if (!t) { t = { turn: out.turn, text: '', at: out.at, timer: null }; textBuf.set(id, t); }
     t.text += String(ev.text || '');
+    said.set(id, (said.get(id) || '') + String(ev.text || ''));
     if (!t.timer) { t.timer = setTimeout(() => flushText(id), TEXT_FLUSH_MS); if (t.timer.unref) t.timer.unref(); }
     return out;
   }
   if (ev.type === 'thinking' || ev.type === 'thought') return out;   // to the window only, never persisted (display, not a record)
   flushText(id);
+  if (ENDS_TEXT.has(ev.type)) showNamed(id, s.cwd, out.turn);
+  if (ev.made) { try { const shown = require('./phonepictures').keep(id, ev.made); if (shown.length) out.shown = shown; } catch { /* the paths remain */ } }
   out.seq = nextSeq(id);
   write(id, out);
   if (ev.type === 'turn.end') flushFile(id);
@@ -96,7 +112,7 @@ function note(app, ev) {
 }
 
 /** Map a turn-loop event (turnevents.js) to a journal event, or null. */
-function fromTurnEvent(ev, ctx = {}) {
+function fromTurnEvent(ev, ctx = {}, cwd = process.cwd()) {
   switch (ev && ev.type) {
     case 'text': return ev.chunk ? { type: 'text', text: ev.chunk } : null;
     case 'reasoning': return { type: 'thinking', text: ev.hidden ? '' : String(ev.chunk || '').slice(0, 2000) };   // shown while it streams, then folded
@@ -108,11 +124,16 @@ function fromTurnEvent(ev, ctx = {}) {
       try { word = require('./ui/status').liveState({ phase: { phase: 'RUNNING_TOOL', tool: ev.name, target, label: (ev.input && typeof ev.input.description === 'string' && ev.input.description.trim()) || null } }).word; } catch { word = ''; }
       return { type: 'tool.start', id: ev.id || null, name: ev.name, target: target || targetOf(ev.input), word };   // the CLI's live-row words
     }
-    case 'tool_result': return { type: 'tool.end', id: ev.id || null, name: ev.name, ok: !ev.isError, ms: ctx.startedAt && ev.id && ctx.startedAt[ev.id] ? Date.now() - ctx.startedAt[ev.id] : null, summary: oneLine(ev.output) };
+    case 'tool_result': return { type: 'tool.end', id: ev.id || null, name: ev.name, ok: !ev.isError, ms: ctx.startedAt && ev.id && ctx.startedAt[ev.id] ? Date.now() - ctx.startedAt[ev.id] : null, summary: oneLine(ev.output), ...made(ev.name, ev.input, ev.output, cwd, ctx.startedAt && ctx.startedAt[ev.id]) };
     case 'usage_live': return null;
     case 'provider_failure': return { type: 'notice', level: 'error', text: oneLine(ev.message || ev.kind || 'the provider failed') };
     default: return null;
   }
+}
+
+/** The pictures a finished step made or opened, for the phone page: { made: [path] }, or nothing. */
+function made(name, input, output, cwd, startedAt) {
+  try { const files = require('./phonepictures').ofTool(name, input, output, { cwd, startedAt }); return files.length ? { made: files } : {}; } catch { return {}; }
 }
 
 function targetOf(input) {
@@ -153,8 +174,8 @@ function state(id) {
 function flushAll() { for (const id of [...textBuf.keys()]) flushText(id); for (const id of [...pending.keys()]) flushFile(id); }
 
 /** A deleted session takes its journal with it. */
-function forget(id) { for (const f of [fileOf(id), `${fileOf(id)}.1`]) { try { fs.unlinkSync(f); } catch { /* none */ } } }
+function forget(id) { for (const f of [fileOf(id), `${fileOf(id)}.1`]) { try { fs.unlinkSync(f); } catch { /* none */ } } try { require('./phonepictures').forget(id); } catch { /* none */ } }
 
-function _reset() { seqs.clear(); pending.clear(); for (const t of textBuf.values()) if (t.timer) clearTimeout(t.timer); textBuf.clear(); }
+function _reset() { seqs.clear(); said.clear(); pending.clear(); for (const t of textBuf.values()) if (t.timer) clearTimeout(t.timer); textBuf.clear(); }
 
-module.exports = { note, fromTurnEvent, read, state, flushAll, fileOf, forget, _reset };
+module.exports = { note, fromTurnEvent, made, read, state, flushAll, fileOf, forget, _reset };

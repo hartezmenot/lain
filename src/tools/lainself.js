@@ -105,7 +105,7 @@ async function describe(app, topic) {
         out.push(`    ${w.label || w.name}: ${expired ? 'reset expected, not yet confirmed' : pctUsed == null ? 'not reported' : pct(100 - pctUsed) + ' remaining'}${w.resetsAt && !expired ? `, resets ${when(w.resetsAt)}` : ''} (provider-reported)`);
       }
     }
-    out.push('  Windows are never combined into one figure; nothing switches accounts on its own.');
+    out.push('  Windows are never combined into one figure; at a limit LAIN moves to the next account of the same provider, unless its policy (/account) is Ask or one account only.');
   }
   if (want('usage')) {
     const usage = require('../usage');
@@ -167,7 +167,7 @@ async function describe(app, topic) {
     } else out.push('  no API requests to break down');
   }
   if (want('mcp')) {
-    out.push('MCP SERVERS (Settings › MCP)');
+    out.push('MCP SERVERS (Capabilities › MCP, or /mcp)');
     for (const s of require('../harnessapp/workspaceroutes').mcpServers(app)) {
       out.push(`  ${s.name}${s.builtIn ? ' (built in)' : ''}: ${s.state}${s.tools.length ? `, ${s.tools.length} tools` : ''}${s.why ? ` — ${s.why}` : ''}`);
     }

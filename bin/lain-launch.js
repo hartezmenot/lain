@@ -53,6 +53,13 @@ function resolveTarget() {
 
 function relaunch() {
   const { file, node } = resolveTarget();
+  // READ AHEAD of the program, all files at once: a cold hard drive otherwise takes seconds (src/warmstart.js).
+  if (!/^(-v|--version)$/.test(args[0] || '')) {
+    try {
+      const app = path.dirname(path.dirname(fs.realpathSync(file)));
+      require(path.join(app, 'src', 'warmstart.js')).readAhead(app).catch(() => {});
+    } catch { /* a version without it starts as before */ }
+  }
   const child = spawn(node, [file, ...args], { stdio: 'inherit', cwd, env: process.env });
   child.on('error', () => process.exit(1));
   child.on('exit', (code, signal) => {

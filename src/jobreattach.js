@@ -64,6 +64,8 @@ function attach(app, session) {
     const { jobsOf, track } = require('./tools/jobs');
     const jobs = jobsOf(app);
     const job = jobs.adopt(rec);
+    require('./jobwatch').arm(app, session, job, rec.watch);   // before track(): what it said comes before how it ended
+    require('./jobwatch').monitor(app, session, job);
     track(app, session, job, rec.command);
     follow(job, rec, jobs.onEvent);
     out.push(job);

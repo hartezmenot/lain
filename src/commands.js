@@ -44,13 +44,13 @@ function blockedDuringTurn(name) {
 }
 
 /** All three conditions, in one place. */
-function looksLikeCommand(input) {
+function looksLikeCommand(input, app = null) {
   const s = String(input == null ? '' : input);
   if (s.includes('\n')) return false;            // multi-line input is content
   const t = s.trim();
   if (!t.startsWith('/')) return false;
   const first = t.split(/\s+/)[0].toLowerCase();
-  return REGISTRY.has(first);
+  return REGISTRY.has(first) || Boolean(require('./servercommand').command(app, first));   // `/<server>` (servercommand.js)
 }
 
 function parse(input) {
@@ -61,7 +61,7 @@ function parse(input) {
 
 async function run(app, input) {
   const { name, args, rest } = parse(input);
-  const cmd = REGISTRY.get(name);
+  const cmd = REGISTRY.get(name) || require('./servercommand').command(app, name);
   if (!cmd) return; // unreachable via looksLikeCommand, kept honest anyway
   // THE ONE GATE. A turn is in flight exactly when there is a controller that could still abort it. A blocked command SAYS SO rather than hanging or…
   const turnActive = Boolean(app.abort && !app.abort.signal.aborted);
@@ -137,21 +137,25 @@ define('/status', {
 /** `/dash` LIVES IN dashcommand.js — it is the one command that runs a server, and it carries the three decisions that go with that */
 
 
-/** `/mcp` — the desktop bridge: connect it, see it, and take it away. */
+/** `/mcp` — the person's MCP servers (mcpcommand.js), and the desktop bridge: connect it, see it, take it away. */
 define('/mcp', {
   // MACHINERY: about LAIN, not about the work. Goes to the command panel.
   surface: true,
-  args: '[status|computer|connect|revoke|disconnect|servers|trust]',
-  desc: 'Computer MCP and the desktop bridge — what they are, and what they may do',
+  args: '[tools|add|import|connect|login|trust|enable|disable|remove|computer|desktop]',
+  desc: 'MCP servers: what is connected and its tools; add, import, sign in, trust',
   async run(app, { args }) {
     const mcpMod = require('./mcp');
     const { bridge, permissions } = app.desktop();
+    // ALONE, IN A TERMINAL: a list to pick from (servercommand.js). With words after it, or in a pipe, text as before.
+    if (!args.length && app.ui && app.ui.enabled) { const next = await require('./servercommand').pick(app); if (!next) return; args = [next]; }
     const sub = String(args[0] || 'status').toLowerCase();
     const w = (s) => app.render.write(s);
 
     // COMPUTER MCP is LAIN's own desktop capability — one question, once per
     // session. See src/computercommand.js and src/computermcp.js.
-    if (sub === 'computer') return require('./computercommand').run(app, args.slice(1), { C }); if (sub === 'servers' || sub === 'trust') return require('./capcommands').mcp(app, args, { C });   // MCP servers: health + the person's trust (mcpreg.js)
+    if (sub === 'computer') return require('./computercommand').run(app, args.slice(1), { C });
+    // THE PERSON'S SERVERS. `connect` and `disconnect` with no server named are the desktop bridge's, as before.
+    if (await require('./mcpcommand').run(app, args, { C }) && sub !== 'status') return;
 
     if (sub === 'connect') {
       if (!mcpMod.configured(app.cfg)) {
@@ -185,7 +189,9 @@ define('/mcp', {
 
     const s = bridge.status();
     const ok = s.state === mcpMod.STATE.CONNECTED;
-    w('\n' + C.bold('MCP') + '\n');
+    // NO BRIDGE AND NOT ASKED ABOUT IT: one line, so the servers above are the answer.
+    if (!s.configured && sub === 'status' && require('./mcpreg').rows(app).length) { w(C.dim('\n  Desktop bridge: not configured · /mcp desktop · /mcp computer\n')); return; }
+    w('\n' + C.bold('Desktop bridge') + '\n');
     // EVERY CONFIGURED SERVER, not only the one being talked to.
     const all = mcpMod.servers(app.cfg);
     const active = mcpMod.settings(app.cfg);
@@ -467,8 +473,8 @@ require('./notecommand').register({ define, FLASH_MS, C });
 require('./reportcommands').register({ define, FLASH_MS, C, config });
 // `/brief` — the engineering briefing.
 require('./briefcommand').register({ define, FLASH_MS, C });
-// THE HARNESS COMMANDS — /harness, /tasks, /verify, /artifacts, /env.
-require('./harnesscommands').register({ define, FLASH_MS, DURING_TURN, C });
+// THE HARNESS COMMANDS — /harness, /artifacts, /env.
+require('./harnesscommands').register({ define, C });
 require('./botcommand').register({ define, FLASH_MS }); require('./accountcommand').register({ define, FLASH_MS }); require('./accountcommand').registerUsage({ define }); require('./accountcommand').registerChannels({ define });
 // AND `/source` — WHICH MODEL ANSWERS A CHAT TURN: LAIN's own runtime, ChatGPT.com or Gemini.google.com.
 require('./sourcecommand').register({ define, FLASH_MS, C });

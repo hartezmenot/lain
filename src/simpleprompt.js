@@ -93,6 +93,7 @@ function stable(app, session) {
   if (r) parts.push(r);
   try { const mem = require('./memdir').section(s.cwd); if (mem) parts.push(mem); } catch { /* no memory yet */ }
   try { const k = require('./skills').prompt(app, s); if (k) parts.push(k); } catch { /* no skills */ }
+  try { const m = require('./mcpreg').prompt(app); if (m) parts.push(m); } catch { /* no MCP servers */ }
   return parts.join('\n\n');
 }
 

@@ -20,10 +20,14 @@ const providers = require('../../src/providers');
 const catalog = require('../../src/catalog');
 
 module.exports = async function () {
-  await test('CATALOG: tokenrouter is retired — never offered, from any list', () => {
+  // REVERSED 2026-12-21 on the person's word: tokenrouter is a built-in provider again.
+  await test('CATALOG: tokenrouter is offered again, with its own endpoint', () => {
     const list = providers.choices({});
-    assert.ok(!list.some((p) => p.id === 'tokenrouter'), 'tokenrouter must not appear in the picker');
-    assert.ok(providers.RETIRED.has('tokenrouter'));
+    const tr = list.find((p) => p.id === 'tokenrouter');
+    assert.ok(tr, 'tokenrouter appears in the picker');
+    assert.strictEqual(tr.baseUrl, 'https://api.tokenrouter.com/v1');
+    assert.ok(!providers.RETIRED.has('tokenrouter'));
+    assert.ok(providers.RETIRED.has('omniroute'));
   });
 
   await test('CATALOG: a retired name arriving from the user\'s own V1 config is still filtered', () => {
@@ -32,12 +36,12 @@ module.exports = async function () {
     const fs = require('fs');
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lain-v1cfg-'));
     const file = path.join(dir, 'config.json');
-    fs.writeFileSync(file, JSON.stringify({ providers: { tokenrouter: { baseUrl: 'https://example.invalid' } } }));
+    fs.writeFileSync(file, JSON.stringify({ providers: { omniroute: { baseUrl: 'https://example.invalid' } } }));
     const prevEnv = process.env.LAIN_V1_CONFIG;
     process.env.LAIN_V1_CONFIG = file;
     try {
       const list = providers.choices({});
-      assert.ok(!list.some((p) => p.id === 'tokenrouter'), 'a V1-config tokenrouter entry must still be filtered');
+      assert.ok(!list.some((p) => p.id === 'omniroute'), 'a V1-config omniroute entry must still be filtered');
     } finally {
       if (prevEnv === undefined) delete process.env.LAIN_V1_CONFIG; else process.env.LAIN_V1_CONFIG = prevEnv;
     }

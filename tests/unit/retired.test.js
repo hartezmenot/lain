@@ -27,17 +27,18 @@ const REAL_SHAPE = {
 };
 
 module.exports = async function () {
-  await test('RETIRED: omniroute and tokenrouter are pruned; 9router (:20128) and other routes survive', () => {
+  await test('RETIRED: omniroute is pruned; tokenrouter (supported again), 9router (:20128) and other routes survive', () => {
     const cfg = retired.prune(JSON.parse(JSON.stringify(REAL_SHAPE)));
-    assert.deepStrictEqual(Object.keys(cfg.connections).sort(), ['lain:custom', 'lain:zai', 'renamed']);
-    assert.deepStrictEqual(cfg._retired.map((r) => r.system).sort(), ['omniroute', 'tokenrouter', 'tokenrouter']);
+    assert.deepStrictEqual(Object.keys(cfg.connections).sort(), ['lain:api.tokenrouter.com', 'lain:custom', 'lain:tokenrouter', 'lain:zai', 'renamed']);
+    assert.deepStrictEqual(cfg._retired.map((r) => r.system).sort(), ['omniroute']);
     assert.ok(!Object.keys(cfg).includes('_retired'), 'the pruned list is never written back by config.save');
   });
 
   await test('RETIRED: discovery never builds a connection for a removed system', () => {
     const conns = require('../../src/connections').fromConfig(REAL_SHAPE, {});
     const ids = conns.map((c) => c.id);
-    assert.ok(!ids.some((id) => /omniroute|tokenrouter/.test(id)), ids.join(','));
+    assert.ok(!ids.some((id) => /omniroute/.test(id)), ids.join(','));
+    assert.ok(ids.includes('lain:tokenrouter'), 'tokenrouter is a supported route again');
     assert.ok(ids.includes('renamed'), '9router on :20128 is a supported route');
     assert.ok(ids.includes('lain:zai'));
   });
@@ -62,8 +63,8 @@ module.exports = async function () {
   await test('RETIRED: catalog caches written for removed routes are deleted, others kept', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lain-catcache-'));
     for (const n of ['omniroute.json', 'lain_tokenrouter.json', 'lain_api.tokenrouter.com.json', 'lain_zai.json']) fs.writeFileSync(path.join(dir, n), '{}');
-    assert.strictEqual(retired.purgeCaches(dir), 3);
-    assert.deepStrictEqual(fs.readdirSync(dir), ['lain_zai.json']);
+    assert.strictEqual(retired.purgeCaches(dir), 1);
+    assert.deepStrictEqual(fs.readdirSync(dir).sort(), ['lain_api.tokenrouter.com.json', 'lain_tokenrouter.json', 'lain_zai.json']);
   });
 
   await test('RETIRED: "freetokenfaucet" and "custom" are not mistaken for tokenrouter', () => {

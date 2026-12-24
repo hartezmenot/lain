@@ -2,7 +2,8 @@
 
 /** ROUTING SYSTEMS THIS PRODUCT NO LONGER SUPPORTS — one authority, every layer. */
 
-const SYSTEMS = ['omniroute', 'tokenrouter'];
+// tokenrouter is SUPPORTED again (person, 2026-12-21): it is a built-in provider in providers.js.
+const SYSTEMS = ['omniroute'];
 
 /** Connection ids pruned in this process, so a spread copy of the config (which drops `_retired`) still knows them. */
 const REMOVED = new Map();
