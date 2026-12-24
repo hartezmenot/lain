@@ -72,6 +72,8 @@ function phrase(name, target, running = false) {
     observe_stop: () => two('monitor stopped', t),
     delegate: () => two('agent', t),
   }[name];
+  const m = !say && /^mcp__(.+?)__(.+)$/.exec(String(name || ''));
+  if (m) return two(`MCP ${m[1]}`, [m[2].replace(/_/g, ' '), t].filter(Boolean).join(' · '));
   if (!say) return two(String(name || '').replace(/_/g, ' '), t);
   return say();
 }

@@ -261,7 +261,7 @@ class UI {
     const text = input ? String(input.line || '') : '';
     if (!text.trim()) return false;            // an empty line means the highlighted row
     const commands = require('../commands');
-    if (commands.looksLikeCommand(text)) {
+    if (commands.looksLikeCommand(text, this.app)) {
       if (input) { input.remember(text); input.setLine(''); }
       this.setInput('');
       this.refresh();

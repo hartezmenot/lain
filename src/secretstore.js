@@ -65,6 +65,8 @@ const lookupsRunning = new Map(); // name -> Promise (dedupes concurrent warmups
 function cacheLookup(name, found, secret) {
   lookupCache.set(name, { found: Boolean(found), secret: found ? secret : null });
 }
+/** The next read asks the service again. */
+function forget(name) { lookupCache.delete(name); }
 /** Read a cached result, or start an ASYNC lookup (never blocks a keystroke/render). */
 function warmLookup(name) {
   if (lookupCache.has(name) || lookupsRunning.has(name) || libsecretOk === false) return lookupsRunning.get(name) || Promise.resolve({ found: false, secret: null });
@@ -386,4 +388,4 @@ function _useSpawnForTest(fn) {
   lookupsRunning.clear();
 }
 
-module.exports = { available, put, get, getMany, getManyAsync, has, remove, dir, _useSpawnForTest, libsecretAccount };
+module.exports = { available, put, get, getMany, getManyAsync, has, remove, forget, dir, _useSpawnForTest, libsecretAccount };

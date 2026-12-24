@@ -44,6 +44,8 @@ module.exports = async function () {
     for (let i = 0; i < 3; i++) {
       const r = await routes.dispatch(app, 'POST', '/api/session/new', {});
       made.push(r.body.id);
+      // Something said: a session with nothing in it is not offered for resuming.
+      const s = app.pool().live(r.body.id).session; s.messages.push({ role: 'user', content: 'hi' }); s.save();
     }
 
     // WHAT THE TERMINAL WOULD OFFER, from the index `/resume` reads.

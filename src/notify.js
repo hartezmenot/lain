@@ -51,7 +51,7 @@ function kindOf(text) {
 }
 
 /** THE MOMENTS THAT GENUINELY NEED THE PERSON, for remote surfaces (§39). */
-const ATTENTION = new Set(['BLOCKED', 'BACKGROUND_COMPLETE', 'TASK_COMPLETE', 'FAILED']);
+const ATTENTION = new Set(['BLOCKED', 'BACKGROUND_COMPLETE', 'BACKGROUND_UPDATE', 'TASK_COMPLETE', 'FAILED']);
 
 function attentionKind(app, record) {
   if (record && record.stopReason === 'aborted') return null;           // the person stopped it; they know

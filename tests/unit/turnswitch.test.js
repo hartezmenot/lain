@@ -85,6 +85,88 @@ module.exports = async function () {
     }
   });
 
+  await test('ABORT: what the model had already said stays on the screen and in the conversation', async () => {
+    // Live, 2026-12-23: Esc while the answer streamed; the feed fell back to the prompt and the answer was gone.
+    const mockprovider = require('../../src/mockprovider');
+    const realChat = mockprovider.chat;
+    const ac = new AbortController();
+    mockprovider.chat = async function* cut() {
+      yield { type: 'text', chunk: 'The loader reads ' };
+      yield { type: 'text', chunk: 'HALFWAY_WORD' };
+      ac.abort();
+      throw new Error('aborted');
+    };
+    process.env.LAIN_PROVIDER = 'mock';
+    try {
+      const session = new Session({ cwd: tmpdir('abort-cwd-') });
+      let record = null;
+      for await (const ev of runTurn(session, 'explain it', { cfg: { model: 'm' }, signal: ac.signal, steer: () => [], evidence: session.evidence, lifecycle: session.lifecycle })) if (ev.type === 'done') record = ev.record;
+      assert.strictEqual(record.stopReason, 'aborted');
+      const feed = require('../../src/ui/conversation').activity({ session, width: 80 }).join('\n');
+      assert.match(feed, /HALFWAY_WORD/, 'the settled feed still shows it');
+      const last = session.messages[session.messages.length - 1];
+      assert.deepStrictEqual([last.role, last.content], ['assistant', 'The loader reads HALFWAY_WORD'], 'and the next turn can continue from it');
+    } finally {
+      delete process.env.LAIN_PROVIDER;
+      mockprovider.chat = realChat;
+    }
+  });
+
+  await test('ABORT: a runtime agent (Claude Code, OpenCode) stopped mid-answer keeps what it said too', async () => {
+    const rd = require('../../src/runtimedispatch'); const mi = require('../../src/modelinventory'); const rc = require('../../src/runtimeconnections');
+    const cc = require('../../src/drivers/claudecode');
+    const { App } = require('../../src/app');
+    const app = new App({ out: { write() { return true; }, columns: 80, rows: 24, isTTY: false, on() {} }, interactive: false, cwd: tmpdir('abort-rt-') });
+    const was = [mi.codingSelection, rc.rowFor, cc.agent];
+    try {
+      mi.codingSelection = () => ({ modelId: 'claude-code/opus', connectionId: null });
+      rc.rowFor = () => ({ runtime: 'claude-code', roles: ['AGENT'], label: 'Opus' });
+      cc.agent = async function* agent() {
+        yield { type: 'text', chunk: 'So far: HALFWAY_WORD' };
+        const e = new Error('cancelled'); e.cancelled = true; throw e;
+      };
+      let last = null;
+      for await (const ev of rd.run(app, 'go', null, {})) last = ev;
+      assert.strictEqual(last.record.stopReason, 'aborted');
+      assert.match(require('../../src/ui/conversation').activity({ session: app.session, width: 80 }).join('\n'), /HALFWAY_WORD/);
+      assert.strictEqual(app.session.messages[app.session.messages.length - 1].content, 'So far: HALFWAY_WORD');
+    } finally { [mi.codingSelection, rc.rowFor, cc.agent] = was; }
+  });
+
+  await test('ABORT: Escape leaves every message on screen — apart, unfolded, and at once', async () => {
+    const rd = require('../../src/runtimedispatch'); const mi = require('../../src/modelinventory'); const rc = require('../../src/runtimeconnections');
+    const cc = require('../../src/drivers/claudecode'); const { App } = require('../../src/app');
+    const { activity } = require('../../src/ui/conversation'); const { resolve } = require('../../src/ui/reveal');
+    const draw = (session) => activity({ session, width: 90, reveal: (x, at) => resolve(x, at, Date.now()) }).join('\n').replace(/\x1b\[[0-9;]*m/g, '');
+    const was = [mi.codingSelection, rc.rowFor, cc.agent];
+    const N = 40;
+    try {
+      mi.codingSelection = () => ({ modelId: 'claude-code/opus', connectionId: null });
+      rc.rowFor = () => ({ runtime: 'claude-code', roles: ['AGENT'], label: 'Opus' });
+      for (const stop of [true, false]) {
+        const app = new App({ out: { write() { return true; }, columns: 90, rows: 24, isTTY: false, on() {} }, interactive: false, cwd: tmpdir('abort-long-') });
+        cc.agent = async function* agent() {
+          for (let i = 0; i < N; i++) {
+            yield { type: 'text', chunk: i % 5 === 2 ? `Now I'll check MSG${i}_.` : i % 5 === 3 ? `See MSG${i}_:\n\n\`\`\`js\nlet a = ${i};\n\`\`\`` : `MSG${i}_ keeps a value ` };
+            if (i % 5 === 4) yield { type: 'text', chunk: 'that nothing clears.' };
+            yield { type: 'runtime_tool', id: `c${i}`, name: 'mcp__lain__read_file', input: { path: `f${i}.js` } };
+            yield { type: 'runtime_tool_result', id: `c${i}`, isError: false };
+          }
+          if (stop) { const e = new Error('cancelled'); e.cancelled = true; throw e; }
+        };
+        for await (const ev of rd.run(app, 'go', null, {})) void ev;
+        const rows = draw(app.session).split('\n');
+        for (let i = 0; i < N; i++) assert.ok(rows.some((r) => r.includes(`MSG${i}_`)), `message ${i} is drawn straight away (stopped: ${stop})`);
+        assert.ok(!rows.some((r) => (r.match(/MSG\d+_/g) || []).length > 1), 'each message is its own paragraph');
+        assert.ok(rows.some((r) => /MSG4_ keeps a value that nothing clears/.test(r)), 'pieces of one message stay one line');
+      }
+      // LAIN's own turn (Codex, API): what it said in earlier steps is not folded away by the stop either.
+      const long = `The first reader is fine. ${'It reads the old value again and again. '.repeat(12)}TAIL_WORD ends it.`;
+      const session = { turns: [{ userInput: 'go', stopReason: 'aborted', text: long, actions: [], narration: [{ step: 1, text: long }, { step: 2, text: 'Then this.' }] }] };
+      assert.match(draw(session), /TAIL_WORD/);
+    } finally { [mi.codingSelection, rc.rowFor, cc.agent] = was; }
+  });
+
   await test('SWITCH: an unchanged selection is not a switch', () => {
     assert.strictEqual(turnswitch.next({ cfgNow: () => ({ model: 'a', effort: null }) }, { model: 'a' }, { model: 'a' }), null);
     assert.strictEqual(turnswitch.next({}, { model: 'a' }, { model: 'a' }), null, 'no reader, no switch');

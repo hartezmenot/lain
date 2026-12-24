@@ -42,7 +42,7 @@ async function after(app, record, text) {
   if (!limitStop) require('./quotapause').settle(app, record);
   let fallback = null;
   if (limitStop && failed && !app.wantExit) {
-    try { fallback = require('./fabric/fallback').onTurnLimited(app, record); } catch { fallback = null; }
+    try { fallback = require('./fabric/fallback').onTurnLimited(app, record) || await require('./fabric/fallback').recheck(app, record); } catch { fallback = null; }
     if (fallback && fallback.action === 'switched') {
       if (app.ui.enabled) app.ui.noteActor('note', fallback.text); else app.render.notice('info', fallback.text);
       return await app.submit(require('./ratelimit').RESUME_PROMPT, { sameTask: true, from: 'account-fallback' });

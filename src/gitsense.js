@@ -81,8 +81,10 @@ async function numstat(cwd) {
   return totals;
 }
 
+/** A HUGE FILE IS NEVER READ FOR ITS LINE COUNT: this runs on the main thread at every send. */
+const MAX_COUNT_BYTES = 4 * 1024 * 1024;
 function countLines(abs) {
-  try { return fs.readFileSync(abs, 'utf8').split('\n').length; } catch { return null; }
+  try { if (fs.statSync(abs).size > MAX_COUNT_BYTES) return null; return fs.readFileSync(abs, 'utf8').split('\n').length; } catch { return null; }
 }
 
 /** The whole assessment. */
@@ -111,7 +113,9 @@ async function review(cwd, { expected = [] } = {}) {
     const s = stats.get(f.file) || { added: 0, removed: 0, binary: false };
     const total = s.added + s.removed;
     const file = inCwd(f.file);
-    const lines = f.deleted ? null : countLines(path.join(cwd, file));
+    // `lines` only decides `rewrite`, which an untracked file cannot be: a project with 20 GB of untracked model files
+    // was read whole here, and the window froze for two minutes on the first prompt after --resume.
+    const lines = f.deleted || f.untracked ? null : countLines(path.join(cwd, file));
     const generated = GENERATED.find(([re]) => re.test(file));
     return {
       ...f,

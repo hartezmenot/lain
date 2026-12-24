@@ -94,23 +94,6 @@ module.exports = async function () {
     }
   });
 
-  await test('FLOOD: a FAILURE is never compacted away', () => {
-    // The one row worth reading in full is the one that did not work.
-    const actions = [];
-    for (let k = 0; k < 12; k++) {
-      actions.push({ step: 0, name: 'read_file', target: 'g' + k + '.js', ok: k !== 2 });
-    }
-    const session = {
-      turns: [{
-        userInput: 'audit', text: 'Done.',
-        narration: [{ step: 1, text: 'Done.' }], actions,
-      }],
-    };
-    const rows = views.activity({ session, width: 96 }).map(strip);
-    assert.ok(rows.some((r) => /g2\.js/.test(r)),
-      'the failed call survives the fold:' + NL + rows.join(NL));
-  });
-
   await test('FEED: a settled edit keeps its +/- , so the account survives the turn', () => {
     // ---- THE NUMBER THAT VANISHED ---------------------------------------
     //

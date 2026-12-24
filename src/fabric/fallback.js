@@ -18,8 +18,23 @@ function resetOf(f) {
   return null;
 }
 
+/**
+ * WHO REFUSED: the account the request really went through, read from the failure's own connection (2026-12-24). The lane
+ * cannot answer: another window marks that account limited in the shared store while this turn still runs, the lane then
+ * resolves to the next account, and blaming that one put a limit on an account with room left.
+ */
+function refusedBy(app, l, f) {
+  const conn = f && f.connectionId ? String(f.connectionId) : '';
+  if (!conn) return l.account;
+  try {
+    const hit = require('./index').eligible(app, l.family, l.model).find((x) => x.route === conn || x.account.id === conn);
+    if (hit) return hit.account.id;
+  } catch { /* the lane's own account */ }
+  return l.account;
+}
+
 /** A TURN STOPPED ON A PROVIDER LIMIT. */
-function onTurnLimited(app, record) {
+function onTurnLimited(app, record, { account = null } = {}) {
   const s = app && app.session;
   if (!s) return null;
   const si = require('../sessionintel');
@@ -28,7 +43,12 @@ function onTurnLimited(app, record) {
   try { l = si.lane(app, s, L); } catch { l = null; }
   if (!l || !l.family || !l.account || !l.model) return null;
   const f = (record && record.providerFailure) || {};
-  const d = policy.onLimit(app, { family: l.family, model: l.model, effort: l.effort, accountId: l.account, resetAt: resetOf(f), reason: 'rate limited' });
+  // WHO REFUSED THIS TASK since it was last asked for: recheck never goes back to one, or two accounts whose reading
+  // says "room" while they refuse would hand the task to each other for ever.
+  if (!s._refusedBy || !record || record.from !== 'account-fallback') s._refusedBy = new Set();
+  const who = account || refusedBy(app, l, f);
+  s._refusedBy.add(who);
+  const d = policy.onLimit(app, { family: l.family, model: l.model, effort: l.effort, accountId: who, resetAt: resetOf(f), reason: 'rate limited' });
   if (!d || d.decision === policy.DECISION.NONE) return null;
   if (d.decision === policy.DECISION.SWITCHED) {
     si.switchBacking(app, s, L, d.to.id);
@@ -43,6 +63,31 @@ function onTurnLimited(app, record) {
   store.event('account-decision', { lane: L, family: d.family, kind: d.decision, from: d.from, to: d.to || null, session: s.id });
   try { require('./tray').changed(app); } catch { /* no tray */ }
   return { action: d.decision, lane: L, pending: s.intel.pending, text: d.text };
+}
+
+/**
+ * AN ACCOUNT LAIN REMEMBERS AS LIMITED MAY HAVE ROOM AGAIN (2026-12-22): a reset redeemed at the provider never reaches
+ * LAIN, so an account at 0 % was passed over. Before the task is paused, each such account's provider is asked for its
+ * windows (no model request); one that reports room is switched to. Resolves to onTurnLimited's answer.
+ */
+async function recheck(app, record) {
+  const s = app && app.session;
+  if (!s) return null;
+  const idx = require('./index');
+  const L = laneOfTurn(app, record);
+  let l = null;
+  try { l = require('../sessionintel').lane(app, s, L); } catch { l = null; }
+  const f = l && l.family ? idx.family(app, l.family) : null;
+  if (!f || !l.model || f.policy === store.POLICY.PINNED) return null;
+  const who = refusedBy(app, l, record && record.providerFailure);
+  const held = idx.eligible(app, l.family, l.model, l.effortSource === 'provider' ? l.effort : null).filter((x) => x.limited && x.account.id !== who && !(s._refusedBy && s._refusedBy.has(x.account.id)));
+  await Promise.all(held.map(async ({ account: a }) => {
+    try {
+      if (a.instanceId) await require('../accountinstances').refreshQuota(app, a.instanceId, { force: true });
+      else if (a.id === 'runtime:claude-code') await require('../runtimeadapters').report(app, 'claude-code', { refresh: true });
+    } catch { /* still held */ }
+  }));
+  return app.session === s && held.some((x) => !store.limitedNow(x.account.id)) ? onTurnLimited(app, record, { account: who }) : null;
 }
 
 /** THE PERSON'S ANSWER — from the window, the terminal or Telegram. */
@@ -102,4 +147,4 @@ async function askInTerminal(app) {
   return false;
 }
 
-module.exports = { onTurnLimited, decide, adapter, askInTerminal, laneOfTurn };
+module.exports = { onTurnLimited, refusedBy, recheck, decide, adapter, askInTerminal, laneOfTurn };

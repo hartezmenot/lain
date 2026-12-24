@@ -258,6 +258,9 @@ function prepareCli(o = {}) {
     // Dashboard (fabric/dashlaunch.js). A spawned test binary reports that it
     // did not, rather than a real desktop window appearing mid-suite.
     LAIN_NO_DESKTOP: '1',
+    // NO PHONE PAGE: `/phone` (the every-command audit types it) started a real page on the ZeroTier address that
+    // outlived the run, held port 20791 and served an empty, deleted home to the person's phone.
+    LAIN_NO_PHONE: '1',
     ...(o.env || {}),
   };
   if (o.script !== undefined && o.script !== null) {

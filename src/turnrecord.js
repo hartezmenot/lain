@@ -46,4 +46,14 @@ function newRecord(sessionId, userInput, model) {
   };
 }
 
-module.exports = { newRecord, MAX_ACTIONS, MAX_REASONING, MAX_AUDITS };
+/** WHAT IT HAD SAID WHEN IT WAS CUT OFF stays: on the turn, which the screen redraws from, and in the conversation.
+ *  `shown`: these words were already on screen, so they are redrawn whole — never retyped, trimmed or folded (ui/feed.js). */
+function keepPartial(session, record, text, step, extra = {}) {
+  const said = String(text || '').trim();
+  if (!said) return;
+  record.text += (record.text ? '\n' : '') + said;
+  if (record.narration.length < MAX_ACTIONS) record.narration.push({ step, text: said, shown: true });
+  session.messages.push({ role: 'assistant', content: said, ts: new Date().toISOString(), ...extra });
+}
+
+module.exports = { newRecord, keepPartial, MAX_ACTIONS, MAX_REASONING, MAX_AUDITS };

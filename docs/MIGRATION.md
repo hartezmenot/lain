@@ -49,6 +49,8 @@ a second Core beside a Noema that is still running on the same home (`src/corelo
 
 - A project LAIN opens for the first time gets **`.lain/`**, with a `.gitignore` of `*`.
 - A project that already has **`.noema/`** keeps using it as it is: one authority per project, never both written.
+- `lain project moved <old folder> <new folder>`: after you moved a project, its old sessions, memory and undo open in the new
+  folder. Session files are not changed; the move is one line in `~/.lain/moved.json`.
 - `lain project migrate` moves `.noema/` → `.lain/` with one rename, renames `NOEMA.md` → `LAIN.md`, and adds `.lain/`
   to a project `.gitignore` that ignored `.noema/`. If both folders exist it reports that and merges nothing.
 - Constitution: `.lain/LAIN.md` is canonical. A Noema-era `NOEMA.md` (or an older `AGENTS.md`) is read only while no

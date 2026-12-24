@@ -9,8 +9,9 @@ const crypto = require('crypto');
 /** Reads are re-runnable; their saves are throttled to this. */
 const THROTTLE_MS = 1500;
 const LEDGER_MAX = 60;
+const SAID_MAX = 40000;
 
-const COMMAND = /^(run_bash|run_powershell|run_cmd|python_run|process_run|run_background|job_stop|observe_start|service_start|download_file|delegate|ab_compare|migration_activate|request_browser|request_computer|computer)$/;
+const COMMAND = /^(shell|run_bash|run_powershell|run_cmd|python_run|process_run|run_background|job_stop|observe_start|service_start|download_file|delegate|ab_compare|migration_activate|request_browser|request_computer|computer)$/;
 const CHECK = /^(run_tests|verify_task)$/;
 
 /** What kind of effect a call has, for saving and for recovery. */
@@ -52,12 +53,13 @@ function persist(session, { force = false } = {}) {
   } catch { return false; }
 }
 
-function begin(session, record, { from = null } = {}) {
+function begin(session, record, { from = null, runtime = null } = {}) {
   if (!session) return null;
   session.inflight = {
     turnId: record.turnId, pid: process.pid, from,
     userInput: String(record.userInput || '').slice(0, 4000),
     startedAt: record.startedAt || new Date().toISOString(), step: 0, tool: null, ledger: [],
+    ...(runtime ? { runtime } : {}),
   };
   persist(session, { force: true });
   return session.inflight;
@@ -67,6 +69,14 @@ function step(session, n) {
   if (!session || !session.inflight) return;
   session.inflight.step = n;
   session.inflight.touchedAt = Date.now();   // how recently the turn was alive — recovery resumes only a fresh crash
+  persist(session);
+}
+
+/** What a runtime agent has said so far. Its reply joins `messages` only when the turn ends, so until then it is kept here. */
+function said(session, text) {
+  if (!session || !session.inflight) return;
+  session.inflight.said = String(text || '').slice(-SAID_MAX);
+  session.inflight.touchedAt = Date.now();
   persist(session);
 }
 
@@ -145,6 +155,15 @@ function recover(session) {
   record.actions = f.ledger.map((l) => ({ name: l.name, target: l.target, ok: l.state === 'COMPLETED' }));
   record.toolCalls = f.ledger.length;
   record.stopReason = 'crashed';
+  record.endedAt = new Date(f.touchedAt || Date.parse(record.startedAt) || Date.now()).toISOString();
+  // A RUNTIME AGENT'S HALF REPLY comes back too, on screen and for the model, with what it was doing when it was cut off.
+  if (f.runtime) {
+    require('./turnrecord').keepPartial(session, record, f.said, 1, { provenance: { runtime: f.runtime } });
+    const cut = `[LAIN stopped here, mid-turn: a crash or a force-close.${f.tool ? ` It was running ${f.tool.name}${f.tool.target ? ` ${f.tool.target}` : ''}. ${classify(session, f.tool).text}` : ''}]`;
+    const last = msgs[msgs.length - 1];
+    if (String(f.said || '').trim() && last && last.role === 'assistant') last.content += `\n\n${cut}`;
+    else msgs.push({ role: 'assistant', content: cut, ts: new Date().toISOString(), _recovered: true });
+  }
   record.recovered = { at: new Date().toISOString(), lost: verdicts };
   session.turns = Array.isArray(session.turns) ? session.turns : [];
   if (!session.turns.some((t) => t && t.turnId === record.turnId)) session.turns.push(record);
@@ -173,7 +192,7 @@ function noteJob(session, job, command) {
   const rec = {
     id: job.id, pid: (job.child && job.child.pid) || null, owner: process.pid,
     command: String(command || job.command || '').slice(0, 200), cwd: job.cwd || session.cwd,
-    label: job.label || null, ...(job.orphan === 'keep' ? { log: job.logFile, status: job.statusFile } : {}),   // where a later LAIN finds it (jobreattach.js)
+    label: job.label || null, ...(job.watch && job.watch.length ? { watch: job.watch } : {}), ...(job.orphan === 'keep' ? { log: job.logFile, status: job.statusFile } : {}),   // where a later LAIN finds it (jobreattach.js)
     turnId: (session.inflight && session.inflight.turnId) || null, startedAt: new Date().toISOString(), state: 'RUNNING',
   };
   list.push(rec);
@@ -214,6 +233,6 @@ function jobRows(session) {
 }
 
 module.exports = {
-  THROTTLE_MS, kindOf, begin, step, beforeTool, afterTool, end, recover, classify, pidAlive, persist,
+  THROTTLE_MS, kindOf, begin, step, said, beforeTool, afterTool, end, recover, classify, pidAlive, persist,
   noteJob, jobEnded, recoverJobs, jobRows,
 };

@@ -134,7 +134,7 @@ module.exports = async function () {
       // with `pushModel` gets no label and no indent — indistinguishable from
       // the assistant's own prose, which is how "read · Widget API" ended up
       // looking like a sentence LAIN had written.
-      assertIncludes(feed, 'NOTE', 'a lookup is the PROGRAM speaking, and is labelled as such');
+      assert.ok(/^\s*· .*Widget API/m.test(feed), 'a lookup is the PROGRAM speaking: a dim `· ` row, never bare prose');
       // The action row names what was fetched, not the tool that fetched it.
       assertIncludes(feed, '127.0.0.1', 'the row says what was looked up');
     } finally {

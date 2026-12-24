@@ -87,6 +87,25 @@ module.exports = async function () {
     assert.ok((saved.messages || []).some((m) => m._steer && /also check the backend/.test(String(m.content))), 'the running turn received it');
   });
 
+  await test('STEER LIVE: a second Enter while the answer is being written cuts it and is answered at once', async () => {
+    const { cwd, configDir } = project();
+    const r = await runCli([], {
+      cwd, configDir, env: TUI,
+      stdinSteps: ['explain it\n', 'only the loader\n', '\r'],
+      stepDelayMs: 2200,
+      script: [{ text: `OPENING ${'word '.repeat(80)}NEVER_REACHED`, chunkDelayMs: 250 }, { text: 'The loader only. FINISHED.' }],
+      timeoutMs: 60000,
+    });
+    const dir = path.join(r.configDir || configDir, 'sessions');
+    const saved = JSON.parse(fs.readFileSync(path.join(dir, fs.readdirSync(dir).find((f) => f.endsWith('.json'))), 'utf8'));
+    const said = (saved.messages || []).map((m) => String(m.content));
+    const at = said.findIndex((t) => /USER STEER: only the loader/.test(t));
+    assert.ok(at > 0, JSON.stringify(said));
+    assert.match(said[at - 1], /^OPENING/, 'what it had written stays');
+    assert.match(said[at + 1], /FINISHED/);
+    assert.ok(!said.some((t) => /NEVER_REACHED/.test(t)), 'the old answer was not finished first');
+  });
+
   await test('STEER LIVE: Escape puts the text back on the input line', async () => {
     // Escape means "I have not sent that yet". Losing a correction somebody was
     // halfway through wording is the worst outcome of a stray keypress.

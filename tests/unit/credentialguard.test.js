@@ -39,9 +39,10 @@ module.exports = async function () {
     // keymigration.js reads a freshly stored key back ONCE to verify it before config forgets the plaintext (Security › Migrate).
     // github.js is the GitHub transport: it resolves the token only to build a GitHub API request or git's HTTP header (Phase 8).
     // mcpclient.js is a transport too (Phase 8.1): an MCP server's token is resolved as its request is sent.
+    // mcpauth.js is that transport's sign-in: an OAuth token is resolved for the one server it was given for (2026-12-22).
     // serve.js resolves LAIN's OWN local access token to check a client's request (Phase 8.1) —
     // never a provider key; the provider key is resolved by the transport it then calls.
-    assert.deepStrictEqual(callers, ['connections.js', 'github.js', 'keymigration.js', 'mcpclient.js', 'serve.js'], callers.join(', '));
+    assert.deepStrictEqual(callers, ['connections.js', 'github.js', 'keymigration.js', 'mcpauth.js', 'mcpclient.js', 'serve.js'], callers.join(', '));
   });
 
   await test('GUARD: `.apiKey` is read only by the transport and the owners that store or mask it', () => {

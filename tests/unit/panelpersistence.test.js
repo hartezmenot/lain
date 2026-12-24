@@ -42,7 +42,7 @@ const DELIBERATE_INSPECTORS = ['/api', '/provider'];
 module.exports = async function () {
   await test('PANEL: an inspector stays open until it is dismissed', () => {
     // The two from the report, named explicitly so a regression names itself.
-    for (const name of ['/lain', '/jobs', '/status', '/plan', '/task', '/tasks', ...DELIBERATE_INSPECTORS]) {
+    for (const name of ['/lain', '/jobs', '/status', '/plan', '/task', ...DELIBERATE_INSPECTORS]) {
       const cmd = commands.REGISTRY.get(name);
       assert.ok(cmd, `${name} must be a registered command`);
       assert.strictEqual(cmd.flashMs || 0, 0,

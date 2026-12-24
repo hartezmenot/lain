@@ -187,6 +187,38 @@ module.exports = async function () {
     assert.doesNotMatch(one, /read the settings/, 'not the oldest completed step');
   });
 
+  await test('CHECKLIST: the clock counts working time only, never the hours between turns; long times read in hours', () => {
+    const session = { turns: [{ startedAt: at(0), endedAt: at(10) }], inflight: { startedAt: '2026-12-15T18:00:00.000Z' } };
+    const now = Date.parse('2026-12-15T18:00:05.000Z');
+    const step = { text: 'x', status: 'active', startedAt: at(4) };
+    assert.strictEqual(plain(checklist.statusOf(step, now, { worked: checklist.spans(session, now) })), '● 11s', '6s of the first turn + 5s of this one');
+    assert.strictEqual(require('../../src/ui/thoughtrow').dur(23650 * 1000), '6h 34m');
+  });
+
+  await test('BOX: a list left over from an earlier turn is not drawn, until this turn touches it', () => {
+    const now = Date.parse(at(40));
+    const plan = { createdAt: at(0), steps: steps([['a', 'done', { startedAt: at(0), completedAt: at(2) }], ['b', 'active', { startedAt: at(2) }], ['c', 'todo']]) };
+    const state = { busy: true, plan, recent: [], turnCalls: [{ name: 'shell', target: 'ls' }], phase: null, cwd: '/p', clock: { turns: [], inflight: { startedAt: at(30) } } };
+    assert.deepStrictEqual(box.planRows(state, now, 100).map(plain), []);
+    plan.steps[1] = { ...plan.steps[1], status: 'done', completedAt: at(35) };
+    plan.steps[2] = { ...plan.steps[2], status: 'active', startedAt: at(35) };
+    assert.ok(box.planRows(state, now, 100).length > 3, 'touched this turn: the whole list again');
+  });
+
+  await test('BOX: the last turn\'s plan never flashes up while a new turn is starting; one accepted between turns does show', () => {
+    const now = Date.parse(at(40));
+    const plan = { createdAt: at(0), steps: steps([['a', 'done', { startedAt: at(0), completedAt: at(2) }], ['b', 'active', { startedAt: at(2) }]]) };
+    const turns = [{ startedAt: at(0), endedAt: at(10) }];
+    const starting = { busy: true, plan, recent: [], turnCalls: [], phase: null, cwd: '/p', clock: { turns, inflight: null } };
+    assert.deepStrictEqual(box.planRows(starting, now, 100), [], 'starting: no start time is known yet');
+    const begun = { ...starting, clock: { turns, inflight: { startedAt: at(30) } } };
+    assert.deepStrictEqual(box.planRows(begun, now, 100), [], 'and still nothing once it has begun');
+    for (const s of [starting, begun]) {
+      assert.ok(box.planRows({ ...s, plan: { ...plan, acceptedAt: Date.parse(at(20)) } }, now, 100).length >= 2, 'accepted since: the work in hand');
+      assert.ok(box.planRows({ ...s, plan: { ...plan, decisions: [{ text: 'revised', at: at(35) }] } }, now, 100).length >= 2, 'revised since: the work in hand');
+    }
+  });
+
   await test('BOX: without a plan the one activity line says the call; the checklist is the box\'s own work', () => {
     const now = Date.parse(at(40));
     const state = {

@@ -69,6 +69,14 @@ const KNOWN = Object.freeze([
     baseUrl: 'https://api.cline.bot/api/v1',
     envKey: 'CLINE_API_KEY',
   }),
+  // OpenAI-compatible; api.tokenrouter.com/v1/models answers 401 without a key.
+  Object.freeze({
+    id: 'tokenrouter',
+    label: 'TokenRouter',
+    protocol: 'chat',
+    baseUrl: 'https://api.tokenrouter.com/v1',
+    envKey: 'TOKENROUTER_API_KEY',
+  }),
 ]);
 
 /** PROVIDERS LAIN KNOWS OF AND CANNOT PLACE. */
@@ -137,7 +145,7 @@ function envRoutes() {
 
 /** EVERYTHING A CREDENTIAL COULD BELONG TO, for the `/api` picker. */
 /** NAMES THIS PRODUCT NO LONGER OFFERS, from ANY list. */
-const RETIRED = new Set(['omniroute', 'custom', 'tokenrouter']);
+const RETIRED = new Set(['omniroute', 'custom']);
 
 function choices(cfg = {}) {
   // A BRIDGE-HELD PROVIDER IS NEVER OFFERED, FROM ANY LIST

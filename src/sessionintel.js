@@ -375,7 +375,12 @@ async function choose(app, session, { lane: which = 'coding', family, account, m
   writeLane(session, L, acctId, modelId);
   // A PENDING ACCOUNT QUESTION for this lane is answered by any explicit choice.
   if (session.intel && session.intel.pending && session.intel.pending.lane === L && (family !== undefined || account !== undefined || model !== undefined)) session.intel.pending = null;
-  return { ok: true, lane: lane(app, session, L), needsModel: Boolean((acctId || famId) && !modelId), effortReset };
+  // THE LOCAL ENGINE FOLLOWS THE MODEL: a pick stops the other engines; none is ever started, the result carries the hint.
+  let engine = null;
+  if (model !== undefined || family !== undefined || account !== undefined) {
+    try { engine = await require('./localservice').sync(app, modelId); } catch (e) { engine = { ok: false, action: 'failed', why: (e && e.message) || String(e) }; }
+  }
+  return { ok: true, lane: lane(app, session, L), needsModel: Boolean((acctId || famId) && !modelId), effortReset, ...(engine ? { engine } : {}) };
 }
 
 /** Is a request running through this lane's account right now? (accountwork.js — observed, never signalled.) */

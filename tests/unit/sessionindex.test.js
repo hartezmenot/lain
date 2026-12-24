@@ -88,11 +88,42 @@ module.exports = async function () {
   await test('INDEX: nothing is invented for a session that did nothing', () => {
     const dir = tmpdir('sidx-');
     write(dir, '20260818-010101-zzzz', session({ task: null, lifecycle: null }));
-    const [s] = idx.summaries({ dir });
+    const [s] = idx.summaries({ dir, empty: true });
     assert.strictEqual(s.objective, null);
     assert.strictEqual(s.state, null);
     assert.strictEqual(s.filesChanged, 0);
     assert.match(idx.headline(s), /no task was ever started/);
+  });
+
+  await test('INDEX: a session in which nothing was said is not listed; a named or planned one is', () => {
+    const dir = tmpdir('sidx-');
+    const none = { task: null, lifecycle: null };
+    write(dir, '20260818-010101-zzzz', session(none));
+    write(dir, '20260818-010102-name', { ...session(none), title: 'my plan' });
+    write(dir, '20260818-010103-said', session({ ...none, messages: [{ role: 'user', content: 'hi' }] }));
+    assert.deepStrictEqual(idx.summaries({ dir }).map((s) => s.shortId).sort(), ['name', 'said']);
+    assert.strictEqual(idx.summaries({ dir, empty: true }).length, 3, 'nothing was deleted');
+  });
+
+  await test('INDEX: a new LAIN lists from the cards and opens only the conversation that changed', () => {
+    const dir = tmpdir('sidx-');
+    for (let i = 0; i < 6; i++) write(dir, `20260818-00000${i}-s${i}`, session({ turns: [{ userInput: `ask ${i}`, text: 'x'.repeat(50000) }] }), (i + 1) * 60000);
+    const mod = require.resolve('../../src/sessionindex');
+    const opened = (fn) => {
+      const real = fs.readFileSync; const seen = [];
+      fs.readFileSync = (f, ...a) => { if (path.dirname(String(f)) === dir) seen.push(path.basename(String(f))); return real(f, ...a); };
+      const kept = require.cache[mod]; delete require.cache[mod];
+      try { fn(require('../../src/sessionindex')); } finally { fs.readFileSync = real; require.cache[mod] = kept; }
+      return seen;
+    };
+    let first;
+    assert.strictEqual(opened((m) => { first = m.summaries({ dir }); }).length, 6, 'the first listing reads them once');
+    assert.deepStrictEqual(opened((m) => { assert.deepStrictEqual(m.summaries({ dir }).map((s) => s.id), first.map((s) => s.id)); }), []);
+    write(dir, '20260818-000003-s3', session({ task: { objective: 'changed since' } }));
+    assert.deepStrictEqual(opened((m) => { assert.strictEqual(m.summaries({ dir })[0].objective, 'changed since'); }), ['20260818-000003-s3.json']);
+    assert.ok(fs.statSync(path.join(dir, '.index', 'cards.json')).size < 40000, 'the cards stay small');
+    fs.writeFileSync(path.join(dir, '.index', 'cards.json'), 'broken');
+    assert.strictEqual(opened((m) => { assert.strictEqual(m.summaries({ dir }).length, 6); }).length, 6, 'a broken index is rebuilt');
   });
 
   await test('INDEX: a session that will not parse is REPORTED, not skipped', () => {
@@ -243,7 +274,7 @@ module.exports = async function () {
   await test('RESUME: a detail that was never recorded says so', () => {
     const dir = tmpdir('sidx-');
     write(dir, '20260818-000001-aaaa', session({ task: null, lifecycle: null }));
-    const [s] = idx.summaries({ dir });
+    const [s] = idx.summaries({ dir, empty: true });
     const { sessionDetailsAdapter } = require('../../src/ui/pickers');
     const text = sessionDetailsAdapter({ session: s }).items.map((i) => i.label).join('\n');
     assert.match(text, /\(none recorded\)/);

@@ -103,9 +103,13 @@ if (argv[0] === 'auth' && argv[1] === 'login') {
       process.exit(0);
     }
     if (CFG && !readCred()) { out({ type: 'result', subtype: 'error_during_execution', is_error: true, result: 'Not logged in. Run claude auth login.' }); process.exit(1); }
-    // A LIMITED ACCOUNT (limited.json in ITS directory): the provider's own words, with a stated reset.
-    if (CFG && exists(path.join(CFG, 'limited.json'))) { fs.appendFileSync(path.join(CFG, 'runs.jsonl'), `${JSON.stringify({ pid: process.pid, at: Date.now(), as: (readCred() || {}).email || null, limited: true })}
-`); out({ type: 'result', subtype: 'error_during_execution', is_error: true, result: "You've hit your usage limit. Try again in 60 minutes." }); process.exit(1); }
+    // A LIMITED ACCOUNT (limited.json in ITS directory): the provider's own words, with a stated reset — or the file's { text, said }.
+    if (HOME && exists(path.join(HOME, 'limited.json'))) {
+      const l = (() => { try { return JSON.parse(fs.readFileSync(path.join(HOME, 'limited.json'), 'utf8')) || {}; } catch { return {}; } })();
+      fs.appendFileSync(path.join(HOME, 'runs.jsonl'), `${JSON.stringify({ pid: process.pid, at: Date.now(), as: (readCred() || {}).email || null, limited: true })}\n`);
+      if (l.said) out({ type: 'stream_event', event: { type: 'content_block_delta', delta: { type: 'text_delta', text: l.said } } });
+      out({ type: 'result', subtype: 'error_during_execution', is_error: true, result: l.text || "You've hit your usage limit. Try again in 60 minutes." }); process.exit(1);
+    }
     if (CFG) fs.appendFileSync(path.join(CFG, 'runs.jsonl'), `${JSON.stringify({ pid: process.pid, at: Date.now(), as: (readCred() || {}).email || null })}\n`);
     const model = argv[argv.indexOf('--model') + 1] || 'default';
     out({ type: 'system', subtype: 'init', session_id: 'S1', tools: [] });

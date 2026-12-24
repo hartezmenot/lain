@@ -53,14 +53,14 @@ const tools = {
         name: 'shell', description: shellDescription(),
         parameters: { type: 'object', properties: {
           command: { type: 'string' }, description: { type: 'string', description: 'a few words for the person; only for a background job' }, cwd: { type: 'string', description: 'directory to run in (default: the project)' },
-          timeout_ms: { type: 'number' }, background: { type: 'boolean' },
+          timeout_ms: { type: 'number' }, background: { type: 'boolean' }, watch: require('../jobwatch').WATCH_SCHEMA,
           shell: { type: 'string', enum: ['powershell', 'bash', 'cmd'], description: 'optional; default is this host\'s' },
         }, required: ['command'] },
       };
     },
     async run(input = {}, ctx) {
       const which = ['powershell', 'bash', 'cmd'].includes(input.shell) ? input.shell : hostShell();
-      if (input.background) return require('./jobs').tools.run_background.run({ command: input.command, shell: which, cwd: input.cwd, timeout_ms: input.timeout_ms, description: input.description }, ctx);
+      if (input.background || (Array.isArray(input.watch) && input.watch.length)) return require('./jobs').tools.run_background.run({ command: input.command, shell: which, cwd: input.cwd, timeout_ms: input.timeout_ms, description: input.description, watch: input.watch }, ctx);
       return require('./shell').tools[`run_${which}`].run({ command: input.command, cwd: input.cwd, timeout_ms: input.timeout_ms }, ctx);
     },
   },
@@ -222,7 +222,7 @@ const tools = {
     async run(input = {}, ctx) {
       const name = String(input.name || '');
       const args = input.arguments && typeof input.arguments === 'object' ? input.arguments : {};
-      if (name.includes('/')) { const [server, tool] = name.split('/'); return require('../mcpreg').call(ctx && ctx.app, server, tool, args, { ctx }); }
+      if (name.includes('/')) { const at = name.indexOf('/'); const server = name.slice(0, at); const tool = name.slice(at + 1); return require('../mcpreg').call(ctx && ctx.app, server, tool, args, { ctx }); }
       if (CORE.includes(name)) return legacy().execute(name, args, ctx);
       if (RETIRED.has(name) || !deferred(ctx && ctx.app)[name]) return { output: `no tool "${name}" — tool_search lists what exists`, isError: true };
       return legacy().execute(name, args, ctx, { deferred: true });

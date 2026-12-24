@@ -230,6 +230,27 @@ function summarize(d) {
   return lines.join('\n');
 }
 
+/** CLAUDE CODE WAS UPDATED since LAIN last asked it: a new version is how a new model (Opus 5.6) arrives, so the day-old listing is not trusted. */
+function claudeUpdated() {
+  const d = require('./runtimeadapters').cachedTelemetry('claude-code.discovery');
+  if (!d || !d.binary || !d.at) return false;
+  // ctime of the link and of what it points to: when they landed HERE, whatever date the package carries.
+  try { return Math.max(fs.lstatSync(d.binary).ctimeMs, fs.statSync(d.binary).ctimeMs) > d.at; } catch { return false; }
+}
+
+/** BEFORE THE PICKER SHOWS CLAUDE: ask again when Claude Code was updated or an account is held by a limit (a redeemed reset). No model call, at most once a minute, never longer than `maxMs`. */
+let freshAt = 0;
+async function freshenClaude(app, { maxMs = 8000 } = {}) {
+  if (Date.now() - freshAt < 60_000) return false;
+  const fam = require('./fabric/index').family(app, 'claude');
+  if (!fam || !(claudeUpdated() || fam.accounts.some((a) => a.limited))) return false;
+  freshAt = Date.now();
+  let t;
+  await Promise.race([refresh(app, { family: 'claude' }).catch(() => null), new Promise((r) => { t = setTimeout(r, maxMs); })]);
+  clearTimeout(t);
+  return true;
+}
+
 /** A LIGHT BACKGROUND REFRESH after start: only sources older than TTL_MS, one minute after the process settled, never blocking anything, never repeated… */
 let scheduled = false;
 function scheduleBackground(app, { delayMs = BACKGROUND_DELAY_MS } = {}) {
@@ -237,7 +258,7 @@ function scheduleBackground(app, { delayMs = BACKGROUND_DELAY_MS } = {}) {
   scheduled = true;
   const t = setTimeout(async () => {
     for (const fam of ['codex', 'claude', 'antigravity']) {
-      if (Date.now() - sourceAt(fam) < TTL_MS) continue;
+      if (Date.now() - sourceAt(fam) < TTL_MS && !(fam === 'claude' && claudeUpdated())) continue;
       // eslint-disable-next-line no-await-in-loop -- one provider at a time, in the background
       try { await refresh(app, { family: fam }); } catch { /* the next start tries again */ }
     }
@@ -257,6 +278,6 @@ function generation() {
   return v;
 }
 
-function _reset() { memo = null; scheduled = false; genMemo = { at: 0, v: '' }; }
+function _reset() { memo = null; scheduled = false; freshAt = 0; genMemo = { at: 0, v: '' }; }
 
-module.exports = { generation, observe, observeFamily, observeApi, refresh, status, seen, gone, diffs, newCount, summarize, scheduleBackground, file, strip, NEW_DAYS, TTL_MS, _reset };
+module.exports = { generation, observe, observeFamily, observeApi, refresh, status, seen, gone, diffs, newCount, summarize, scheduleBackground, claudeUpdated, freshenClaude, file, strip, NEW_DAYS, TTL_MS, _reset };

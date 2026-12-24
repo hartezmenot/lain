@@ -139,6 +139,13 @@ function describe(r) {
   return { ref: r, present: store_().has(blobName(r)), masked: m.masked, kind: m.kind, storedAt: m.storedAt, fingerprint: m.fingerprint };
 }
 
+/** READ IT FROM THE STORE NEXT TIME: another LAIN may have replaced it (a renewed MCP sign-in, mcpauth.js). */
+function forget(r) {
+  cache.delete(r);
+  const b = store_();
+  if (typeof b.forget === 'function') b.forget(blobName(r));
+}
+
 function remove(r) {
   if (!isRef(r)) return false;
   cache.delete(r);
@@ -161,4 +168,4 @@ function leaks(value) {
 }
 
 module.exports = {
-  cached, present, ensure, ref, isRef, store, resolve, prefetch, prefetchAsync, warmed, pending, describe, remove, list, mask, leaks, useBackend, memoryBackend, REF_RE };
+  cached, present, ensure, ref, isRef, store, resolve, prefetch, prefetchAsync, warmed, pending, describe, remove, forget, list, mask, leaks, useBackend, memoryBackend, REF_RE };

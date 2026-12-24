@@ -20,7 +20,7 @@ LAIN Harness  (the product)
       ├── Harness: tasks, verification, …    src/harness/
       └── everything reached through the same binary:
             lain --doctor
-            lain /harness doctor · /tasks · /verify · /env · /artifacts
+            lain /harness doctor · /env · /artifacts
 ```
 
 There is **no** `lain-cli`, `lain-harness` or `lain-runtime` executable, and

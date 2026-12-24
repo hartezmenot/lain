@@ -61,7 +61,7 @@ const ROUTES = {
     // EVERY SLASH COMMAND THE TERMINAL HAS IS ALSO A COMMAND HERE. The small control list is
     // what the composer advertises; it is not a second, smaller product.
     const commands = require('../commands');
-    if (!commands.looksLikeCommand(body.text)) return bad('not a LAIN command — /help lists them', 404);
+    if (!commands.looksLikeCommand(body.text, app)) return bad('not a LAIN command — /help lists them', 404);
     const text = String(body.text || '');
     const had = app.render.write;
     const out = [];

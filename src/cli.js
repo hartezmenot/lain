@@ -120,7 +120,11 @@ async function main(argv) {
   if (argv[0] === 'settings' && argv[1] === 'startup') return require('./startup').cli(argv.slice(2));
   // LAIN'S LEFTOVERS (legacycleanup.js): `lain legacy status | cleanup` — choices carried over, obsolete files removed.
   if (argv[0] === 'legacy') return require('./legacycleanup').cli(argv.slice(1));
+  // A PROJECT FOLDER THAT MOVED (foldermoved.js): `lain project moved <old> <new>`; a start in the old folder goes to the new one.
+  if (argv[0] === 'project' && argv[1] === 'moved') return require('./foldermoved').cli(argv.slice(2));
   const opts = parseArgs(argv);
+  require('./foldermoved').enter();
+  if (opts.cwd) opts.cwd = require('./foldermoved').current(opts.cwd);
 
   if (opts.unknown) {
     process.stderr.write(`lain: unknown option ${opts.unknown} (try --help)\n`);

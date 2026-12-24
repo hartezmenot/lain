@@ -20,9 +20,9 @@ const SKIP = new Set(['Agent', 'hand_to_coding_agent', 'ask_user']);
 
 function toolDefs(app, session) {
   const tools = require('./tools');
-  const list = tools.schemas(app, { session });
+  const list = tools.schemas(app, { session });   // the person's MCP servers come with them, through LAIN's trust and gates
   return list
-    .filter((t) => t && t.name && !SKIP.has(t.name) && !/^mcp__/.test(t.name))
+    .filter((t) => t && t.name && !SKIP.has(t.name))
     .map((t) => ({
       name: t.name,
       description: String(t.description || t.name).slice(0, 2000),
@@ -34,7 +34,7 @@ function textResult(text, isError = false) {
   return { content: [{ type: 'text', text: String(text == null ? '' : text) }], ...(isError ? { isError: true } : {}) };
 }
 
-async function callTool(app, session, turnId, signal, name, args) {
+async function callTool(app, session, turnId, signal, name, args, steer = null) {
   const tools = require('./tools');
   if (!tools.has(name, app)) return textResult(`unknown LAIN tool "${name}"`, true);
   const ctx = {
@@ -45,10 +45,12 @@ async function callTool(app, session, turnId, signal, name, args) {
   // A BACKGROUND RESULT THAT ARRIVED MEANWHILE rides on this one: the runtime runs its own steps, so nothing else carries it in.
   const fresh = signal && signal.aborted ? '' : require('./bgdetach').takeContext(session);
   const output = r && r.output != null ? r.output : '';
-  return textResult(fresh ? `${output}\n\n<lain-context>\n${fresh}\n</lain-context>` : output, Boolean(r && r.isError));
+  // AND SO DOES WHAT THE PERSON SENT WITH A SECOND ENTER (runtimedispatch.js wraps it).
+  const said = steer && !(signal && signal.aborted) ? steer() : '';
+  return textResult([output, fresh ? `<lain-context>\n${fresh}\n</lain-context>` : '', said].filter((s, i) => !i || s).join('\n\n'), Boolean(r && r.isError));
 }
 
-async function handle(app, session, turnId, signal, msg) {
+async function handle(app, session, turnId, signal, msg, steer = null) {
   const { id, method, params } = msg || {};
   const isNotification = id == null;
   try {
@@ -66,7 +68,7 @@ async function handle(app, session, turnId, signal, msg) {
       case 'tools/call': {
         const name = params && params.name;
         const args = (params && params.arguments) || {};
-        try { result = await callTool(app, session, turnId, signal, name, args); }
+        try { result = await callTool(app, session, turnId, signal, name, args, steer); }
         catch (e) { result = textResult(String((e && e.message) || e), true); }
         break;
       }
@@ -83,7 +85,7 @@ async function handle(app, session, turnId, signal, msg) {
 }
 
 /** Start the bridge for ONE runtime turn. Resolves to { url, token, close }. */
-function start({ app, session, turnId, signal = null }) {
+function start({ app, session, turnId, signal = null, steer = null }) {
   const token = crypto.randomBytes(24).toString('hex');
   const server = http.createServer((req, res) => {
     if (req.method !== 'POST' || req.headers['x-lain-token'] !== token) {
@@ -95,7 +97,7 @@ function start({ app, session, turnId, signal = null }) {
     req.on('end', async () => {
       let msg;
       try { msg = JSON.parse(body); } catch { res.statusCode = 400; return res.end('bad json'); }
-      const out = await handle(app, session, turnId, signal, msg);
+      const out = await handle(app, session, turnId, signal, msg, steer);
       if (!out) { res.statusCode = 204; return res.end(); }
       res.setHeader('content-type', 'application/json');
       res.end(JSON.stringify(out));

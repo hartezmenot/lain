@@ -61,7 +61,7 @@ function liveState(id) {
 
 function sessionList({ limit = 30 } = {}) {
   const index = require('./sessionindex');
-  const rows = index.summaries({ limit, scope: 'all' }).filter((s) => !s.unreadable).map((s) => {
+  const rows = index.summaries({ limit, scope: 'all', empty: true }).filter((s) => !s.unreadable).map((s) => {
     const { livePlan, ...live } = liveState(s.id);
     const steps = livePlan && livePlan.at > s.lastActivity ? livePlan.steps || [] : null;
     const plan = steps ? { done: steps.filter((p) => p.status === 'done').length, total: steps.length } : { done: s.planDone, total: s.planTotal };
@@ -92,7 +92,9 @@ function transcript(events, turns = []) {
       // WHAT WAITED BEHIND THE LAST TURN is this turn's own prompt: shown once.
       for (let i = items.length - 1; i >= 0; i--) { if (!items[i].queued) continue; if (String(e.asked || '').includes(items[i].text)) items.splice(i, 1); else delete items[i].queued; }
       const next = starts.find((t) => t > e.at) || Infinity;
-      const q = e.asked ? { text: e.asked } : asked.find((t) => t.at >= e.at - 2000 && t.at < next - 2000);
+      // THE JOURNAL KEEPS THE START OF A LONG PROMPT; its pictures are named at the end, so the saved turn is used once there is one.
+      const whole = e.asked && e.asked.length >= 4000 && asked.find((t) => t.text.length > e.asked.length && t.text.startsWith(e.asked));
+      const q = whole || (e.asked ? { text: e.asked } : asked.find((t) => t.at >= e.at - 2000 && t.at < next - 2000));
       if (q) items.push(BACKGROUND.test(q.text) ? { kind: 'note', text: 'A background job finished and LAIN picked up its result', at: e.at } : { kind: 'user', text: q.text, at: e.at });
     } else if (e.type === 'queued') {
       items.push({ kind: 'user', text: e.text || '', queued: true, at: e.at });
@@ -106,7 +108,9 @@ function transcript(events, turns = []) {
       items.push(t); if (e.id) tools.set(e.id, t);
     } else if (e.type === 'tool.end') {
       const t = e.id && tools.get(e.id);
-      if (t) { t.ok = e.ok !== false; t.ms = e.ms != null ? e.ms : t.ms != null ? t.ms : e.at - t.at; if (e.summary) t.summary = e.summary; }
+      if (t) { t.ok = e.ok !== false; t.ms = e.ms != null ? e.ms : t.ms != null ? t.ms : e.at - t.at; if (e.summary) t.summary = e.summary; if (e.made) t.made = [...new Set([...(t.made || []), ...e.made])]; if (e.shown) t.shown = [...(t.shown || []), ...e.shown]; }
+    } else if (e.type === 'shown') {
+      if (last && last.kind === 'text') last.shown = [...(last.shown || []), ...(e.pics || [])];
     } else if (e.type === 'verified') {
       items.push({ kind: 'check', passed: e.passed || 0, failed: e.failed || 0, text: e.label || '', at: e.at });
     } else if (e.type === 'notice') {
@@ -149,14 +153,36 @@ function jobRows(id, list) {
   });
 }
 
-function sessionDetail(id) {
+/** The conversation, with the pictures it shows. */
+function conversation(id, file, data) {
+  return journals(id, `${journalStamp(id)}|${stamp(file)}`, () => {
+    const all = transcript(require('./sessionjournal').read(id, { limit: Infinity }), data.turns); const items = all.slice(-MAX_ITEMS);
+    require('./phonepictures').attach(items, require('./foldermoved').current(data.cwd) || os.homedir(), id);
+    return { items, earlier: all.length - items.length };
+  });
+}
+function savedSession(id) {
   if (!ID.test(String(id || ''))) return null;
   const file = path.join(require('./config').sessionsDir(), `${id}.json`);
   const data = files(id, stamp(file), () => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; } });
-  if (!data || typeof data !== 'object') return null;
+  return data && typeof data === 'object' ? { file, data } : null;
+}
+/** One picture: the person's own by its name in the session's attachments, LAIN's by the key its conversation gave it. */
+function picture(id, { name, key }) {
+  if (!ID.test(id)) return null;
+  const inbox = require('./phoneinbox');
+  if (!key) return inbox.picture(id, name || '');
+  const file = require('./phonepictures').kept(id, key);   // still there when newer messages pushed its own off the page
+  if (!file) return null;
+  try { if (fs.statSync(file).size > inbox.MAX_FILE) return null; const buf = fs.readFileSync(file); const mime = inbox.pictureType(buf); return mime && { mime, buf }; } catch { return null; }
+}
+
+function sessionDetail(id) {
+  const found = savedSession(id); if (!found) return null;
+  const { file, data } = found;
   const index = require('./sessionindex');
   const s = index.describe(id, data, fs.statSync(file));
-  const items = journals(id, `${journalStamp(id)}|${stamp(file)}`, () => transcript(require('./sessionjournal').read(id, { limit: Infinity }), data.turns));
+  const { items, earlier } = conversation(id, file, data);
   const { livePlan, ...live } = liveState(id);
   // THE FILE IS WRITTEN AT CHECKPOINTS, the journal at every change: whichever is newer is the plan.
   const saved = data.plan && Array.isArray(data.plan.steps) ? data.plan.steps : [];
@@ -166,7 +192,7 @@ function sessionDetail(id) {
   return {
     id, title: index.headline(s).slice(0, 300), project: s.project, cwd: s.cwd, model: coding.model || null,
     ...live,
-    items: items.slice(-MAX_ITEMS), earlier: Math.max(0, items.length - MAX_ITEMS),
+    items, earlier,
     plan: steps.map((p) => ({ text: p.text, status: p.status })),
     jobs: jobRows(id, data.bgJobs), needs: decisions(id),
     canSend: inbox.listening(id), canStop: inbox.stoppable(id), limitUntil: inbox.waitingUntil(id), waiting: inbox.waiting(id).map((m) => ({ text: m.text, at: m.at })), resume: `lain --resume ${require('./session').Session.shortId(id)}`,
@@ -227,7 +253,7 @@ function handler(hosts, background) {
   return (req, res) => {
     const send = (code, body, type = 'application/json; charset=utf-8', extra = {}) => {
       res.writeHead(code, { 'content-type': type, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'x-frame-options': 'DENY', 'referrer-policy': 'no-referrer', 'cross-origin-resource-policy': 'same-origin', ...extra });
-      res.end(req.method === 'HEAD' ? undefined : typeof body === 'string' ? body : JSON.stringify(body));
+      res.end(req.method === 'HEAD' ? undefined : typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body));
     };
     try {
       if (!hosts().includes(String(req.headers.host || '').toLowerCase())) return send(421, { error: 'wrong host' });
@@ -269,9 +295,13 @@ function handler(hosts, background) {
       if (req.method !== 'GET' && req.method !== 'HEAD') return send(405, { error: 'not allowed' });
       if (url.pathname === '/') {
         const nonce = crypto.randomBytes(16).toString('base64');
-        return send(200, require('./phonepage').html(nonce), 'text/html; charset=utf-8', { 'content-security-policy': `default-src 'none'; connect-src 'self'; img-src data:; style-src 'nonce-${nonce}'; script-src 'nonce-${nonce}'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'` });
+        return send(200, require('./phonepage').html(nonce), 'text/html; charset=utf-8', { 'content-security-policy': `default-src 'none'; connect-src 'self'; img-src 'self' data:; style-src 'nonce-${nonce}'; script-src 'nonce-${nonce}'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'` });
       }
-      if (url.pathname === '/api/ping') return send(200, { lainPhone: true, unlock: true, ...(background ? { background: true, build: background.build } : {}) });
+      if (url.pathname === '/api/ping') return send(200, { lainPhone: true, unlock: true, home: homeTag(), ...(background ? { background: true, build: background.build } : {}) });
+      if (url.pathname === '/api/picture') {
+        const pic = picture(url.searchParams.get('session') || '', { name: url.searchParams.get('name'), key: url.searchParams.get('key') });
+        return pic ? send(200, pic.buf, pic.mime, { 'cache-control': 'private, max-age=86400, immutable' }) : send(404, { error: 'no such picture' });
+      }
       const body = url.pathname === '/api/state' ? overview() : url.pathname === '/api/session' ? sessionDetail(url.searchParams.get('id')) : undefined;
       if (body === undefined) return send(404, { error: 'not found' });
       if (body === null) return send(404, { error: 'no such session' });
@@ -320,6 +350,11 @@ async function ping(url) {
   try { const r = await (await fetch(`${url}api/ping`, { signal: AbortSignal.timeout(1500) })).json(); return r.lainPhone === true ? r : null; } catch { return null; }
 }
 
+/** WHICH LAIN HOME A PAGE SERVES: a test run's page holding the real port showed an empty list and took no message (2026-12-21). */
+const homeTag = () => crypto.createHash('sha1').update(path.resolve(require('./config').configDir())).digest('base64url').slice(0, 12);
+/** A page needs its home's key to check senders: when the home is gone (a deleted test home), so is the page. */
+const homeGone = () => !fs.existsSync(path.join(require('./config').configDir(), 'phone.key'));
+
 /** Which code a page runs: a page left running from before an update is replaced, not reused. */
 const build = () => crypto.createHash('sha1').update(fs.readdirSync(__dirname).filter((f) => /^phone.*\.js$/.test(f)).sort().map((f) => stamp(path.join(__dirname, f))).join()).digest('base64url').slice(0, 12);
 const until = async (look, tries = 50) => { for (let i = 0; i < tries; i++) { const v = await look(); if (v) return v; await new Promise((r) => setTimeout(r, 150)); } return null; };
@@ -335,10 +370,17 @@ async function stop({ host, port = PORT } = {}) {
 }
 
 /** Find the page already running, or start it as its own process (phoneserver.js): no terminal holds it, and closing LAIN leaves it up. */
-async function open({ host, port = PORT } = {}) {
+async function open({ host, port = PORT, waitTries = 60 } = {}) {
+  // A TEST RUN NEVER PUTS A PAGE ON THE PERSON'S NETWORK: it would outlive its throwaway home and hold the real port.
+  if (process.env.LAIN_NO_PHONE === '1') return { ok: false, why: 'the phone page is off in this run (LAIN_NO_PHONE=1)' };
   const at = pickHost(host); if (!at.ok) return at;
   const url = `http://${at.host}:${port}/`; const hint = firewallHint({ host: at.host, port });
-  const other = await ping(url);
+  let other = await ping(url);
+  // ANOTHER LAIN HOME'S PAGE is not this one, whatever its code: it ends by itself once that home is deleted.
+  if (other && other.home && other.home !== homeTag()) {
+    if (other.background && await until(async () => !(await ping(url)), waitTries)) other = null;
+    else return { ok: false, why: `port ${port} on ${at.host} holds a phone page for another LAIN home (a test run or a copy) — end it with \`pkill -f phoneserver.js\`, then try again` };
+  }
   if (other && !other.unlock) return { ok: false, why: 'the phone page that is running is from an older LAIN — stop that `lain phone`, then try again' };
   if (other && (!other.background || other.build === build())) return { ok: true, url, already: true, held: !other.background, hint };
   if (other) { const gone = await stop({ host, port }); if (!gone.ok) return gone; }
@@ -347,6 +389,17 @@ async function open({ host, port = PORT } = {}) {
   await probe.close();
   require('child_process').spawn(process.execPath, [require.resolve('./phoneserver'), String(port), at.host], { cwd: os.homedir(), detached: true, stdio: 'ignore', windowsHide: true }).on('error', () => {}).unref();
   return await until(() => ping(url)) ? { ok: true, url, hint } : { ok: false, why: 'the phone page did not start' };
+}
+
+/** STARTS WITH LAIN (person, 2026-12-21: "not auto start"), once the phone has been set up in this home; quiet either way. */
+function autoStart({ delayMs = 4000, openFn = open } = {}) {
+  return new Promise((resolve) => {
+    const t = setTimeout(() => {
+      if (homeGone()) return resolve(null);
+      Promise.resolve().then(() => openFn()).then(resolve, () => resolve(null));
+    }, delayMs);
+    if (t.unref) t.unref();
+  });
 }
 
 /** How long it stays up, for whoever just opened it. */
@@ -378,4 +431,4 @@ async function cli({ port, host, action } = {}) {
   return 0;
 }
 
-module.exports = { start, open, stop, stays, build, cli, overview, sessionDetail, transcript, pickHost, invitation, firewallHint, PORT };
+module.exports = { start, open, stop, autoStart, homeTag, homeGone, stays, build, cli, overview, sessionDetail, transcript, pickHost, invitation, firewallHint, PORT };

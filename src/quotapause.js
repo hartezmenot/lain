@@ -19,14 +19,15 @@ function resetAt(app, f, lane) {
     const idx = require('./fabric/index');
     const store = require('./fabric/store');
     const fam = idx.family(app, l.family);
+    const who = require('./fabric/fallback').refusedBy(app, l, f);   // the failure's own time is this account's, no other's
     const until = (a) => {
       const lim = store.limitedNow(a.id);
       if (lim && lim.until) return lim.until;
       const full = (a.quota || []).filter((w) => w.usedPercent >= 100 && w.resetsAt > Date.now()).map((w) => w.resetsAt);
       return full.length ? Math.max(...full) : null;
     };
-    const rows = idx.eligible(app, l.family, l.model, l.effort).filter((x) => x.account.id === l.account || (fam.policy === store.POLICY.AUTO && x.limited));
-    const times = rows.map((x) => (x.account.id === l.account && own) || until(x.account)).filter(Boolean);
+    const rows = idx.eligible(app, l.family, l.model, l.effort).filter((x) => x.account.id === who || (fam.policy === store.POLICY.AUTO && x.limited));
+    const times = rows.map((x) => (x.account.id === who && own) || until(x.account)).filter(Boolean);
     if (times.length) return Math.min(...times);
   } catch { /* the failure's own time stands */ }
   return own;

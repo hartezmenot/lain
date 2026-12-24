@@ -60,7 +60,7 @@ class Checkpoints {
       const files = [];
       for (const f of manifest.files) {
         // READ WHEN ASKED (2026-10-02): a resumed session used to load every snapshot's bytes up front (18 MB for one real session).
-        const rec = { path: f.path, existed: Boolean(f.existed), after: f.after || null };
+        const rec = { path: require('./foldermoved').current(f.path), existed: Boolean(f.existed), after: f.after || null };
         const blob = f.blob ? path.join(d, f.blob) : null;
         let loaded = false; let bytes = null;
         Object.defineProperty(rec, 'bytes', {

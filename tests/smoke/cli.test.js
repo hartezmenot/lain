@@ -357,9 +357,16 @@ module.exports = async function () {
     assert.ok(/\d{8}-\d{6}-[a-z0-9]{4}/.test(r.stdout), 'listed at least one session id');
   });
 
-  await test('SMOKE: clean exit via /exit saves the session and prints the resume hint', async () => {
-    const r = await runCli([], { stdin: '/exit\n', script: [] });
-    assert.strictEqual(r.code, 0);
-    assertIncludes(r.stdout, 'lain --resume');
+  await test('SMOKE: /exit says how to come back; a session with nothing said is not kept', async () => {
+    const saved = (r) => { try { return fs.readdirSync(path.join(r.configDir, 'sessions')).filter((n) => n.endsWith('.json')); } catch { return []; } };
+    const none = await runCli([], { stdin: '/exit\n', script: [] });
+    assert.strictEqual(none.code, 0);
+    assertIncludes(none.stdout, '&& lain');
+    assert.ok(!none.stdout.includes('lain --resume'), 'there is nothing to resume');
+    assert.deepStrictEqual(saved(none), []);
+    const used = await runCli([], { stdin: 'hello\n/exit\n', script: [{ text: 'hi' }] });
+    assertIncludes(used.stdout, `cd ${used.cwd} && lain`);
+    assertIncludes(used.stdout, 'lain --resume');
+    assert.strictEqual(saved(used).length, 1);
   });
 };

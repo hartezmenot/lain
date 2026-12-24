@@ -242,12 +242,18 @@ module.exports = async function () {
         await new Promise((r) => setTimeout(r, 1700));   // Backup's limit ends — the one timer re-reads
         assert.ok(sent.length > n, 'the reset reached the tray without a restart');
         assert.match(sent[sent.length - 1], /Backup {2}Weekly 16% left/);
-        // IDLE: no polling — nothing is sent while nothing happens, and the process does no tray work.
-        const before = sent.length; const cpu0 = process.cpuUsage(); const t0 = Date.now();
-        await new Promise((r) => setTimeout(r, 1500));
-        const cpu = process.cpuUsage(cpu0);
+        // IDLE: no polling — nothing is sent while nothing happens, and the tray does no work: every refresh reads the
+        // families, so none may be read. (Not process CPU: that counts other files' leftovers and a busy PC;
+        // tests/smoke/perf83-real.test.js measures idle CPU in a process of its own.)
+        const before = sent.length; let reads = 0; const realFamilies = F.families;
+        F.families = (...a) => { if (/fabric[\\/]tray\.js/.test(new Error().stack)) reads += 1; return realFamilies(...a); };
+        try {
+          tray.summary(app);
+          assert.strictEqual(reads, 1, 'the counter sees the tray read');
+          await new Promise((r) => setTimeout(r, 1500));
+        } finally { F.families = realFamilies; }
         assert.strictEqual(sent.length, before, 'no idle refresh');
-        assert.ok((cpu.user + cpu.system) / 1000 < (Date.now() - t0) * 0.1, `idle CPU ${(cpu.user + cpu.system) / 1000} ms over ${Date.now() - t0} ms`);
+        assert.strictEqual(reads, 1, 'no idle tray work');
       } finally { ipc.toHost = realToHost; tray.reset(); await fx.reset(); }
     });
 

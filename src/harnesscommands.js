@@ -1,6 +1,6 @@
 'use strict';
 
-/** `/harness`, `/tasks`, `/verify`, `/artifacts`, `/env` — the harness at the terminal. */
+/** `/harness`, `/artifacts`, `/env` — the harness at the terminal. */
 
 const path = require('path');
 
@@ -25,7 +25,7 @@ function status(app, C) {
   const h = harnessOf(app);
   const snap = h.snapshot();
   if (!snap.task) {
-    app.render.write(C.dim('  No harness task yet — one opens when you ask for something.\n'));
+    app.render.write(C.dim('  No harness task yet.\n'));
     return;
   }
   const t = snap.task;
@@ -42,7 +42,7 @@ function status(app, C) {
     row(app, 'verification', `${tone(C, v.verdict)}  ${v.passed} passed · ${v.failed} failed · ${v.inconclusive} inconclusive`);
     if (v.why) app.render.write(C.dim(`                 ${String(v.why).slice(0, 90)}\n`));
   } else {
-    row(app, 'verification', C.dim('nothing has been proved yet — run /verify'));
+    row(app, 'verification', C.dim('nothing has been proved yet'));
   }
   row(app, 'evidence', `${t.artifacts} artifact(s) · ${t.events} event(s) · ${t.observations} observation(s)`);
   if (t.attempts > 1) row(app, 'attempts', String(t.attempts));
@@ -88,20 +88,6 @@ function surfaces(app, C) {
   app.render.write('\n' + C.bold('Surfaces') + C.dim('  — every one reads the same task state') + '\n');
   const remote = (() => { try { return require('./remotecontrol').status(); } catch { return null; } })();
   row(app, 'remote', remote && remote.connected ? C.green(`connected as ${remote.identity || 'unknown'}`) : C.dim('not connected'));
-}
-
-function tasks(app, C) {
-  const h = harnessOf(app);
-  const live = h.runtime.list();
-  const stored = h.runtime.persist ? h.runtime.store.listTasks() : [];
-  const seen = new Set(live.map((t) => t.id));
-  const all = [...live.map((t) => t.toJSON()), ...stored.filter((t) => !seen.has(t.id))];
-  if (!all.length) { app.render.write(C.dim('  No tasks in this project yet.\n')); return; }
-  app.render.write('\n' + C.bold('Tasks') + C.dim('  (this project)') + '\n');
-  for (const t of all.slice(0, 30)) {
-    const when = new Date(t.updatedAt || 0).toISOString().slice(5, 16).replace('T', ' ');
-    app.render.write(`  ${C.dim(when)}  ${String(t.id).padEnd(16)}${tone(C, t.state).padEnd(22)}${String(t.title || '').slice(0, 46)}\n`);
-  }
 }
 
 function artifacts(app, C, rest) {
@@ -167,70 +153,7 @@ async function env(app, C, rest) {
   }
 }
 
-/** `/verify` — RUN THE EVIDENCE. */
-async function verify(app, C, rest) {
-  const h = harnessOf(app);
-  const arg = String(rest || '').trim();
-  const active = h.runtime.latest();
-  if (!active) { app.render.write(C.dim('  No task to verify. Ask for something first.\n')); return; }
-
-  const requirements = [];
-  const words = arg.split(/\s+/).filter(Boolean);
-  const kind = (words[0] || 'full').toLowerCase();
-  const remainder = words.slice(1).join(' ');
-
-  if (kind === 'full') {
-    // WHAT THIS PROJECT ITSELF SAYS WOULD PROVE THE WORK. Derived from its own
-    // manifest — never guessed. See harness/profile.js.
-    const profile = require('./harness/profile').forProject(app.cwd || process.cwd());
-    if (profile.empty) {
-      app.render.write(C.dim('  This project declares nothing that could prove anything — no build, no suite.\n'));
-      app.render.write(C.dim('  Name the evidence yourself: /verify tests <cmd> · /verify build <cmd> · /verify api <url>\n'));
-      return;
-    }
-    app.render.write(C.dim(`  from this project: ${profile.found.join(' · ')}\n`));
-    requirements.push(...profile.requirements);
-  }
-  if (kind === 'tests') {
-    requirements.push({
-      description: 'the project test suite passes',
-      checks: [{ kind: 'tests', label: 'tests', command: remainder || undefined }],
-    });
-  }
-  // THE THREE FORMS THAT NEED AN ARGUMENT SAY SO, rather than running a check
-  // that comes back INCONCLUSIVE for a reason that is the typing, not the code.
-  if (['build', 'api', 'browser'].includes(kind) && !remainder) {
-    app.render.write(C.dim(`  /verify ${kind} needs an argument — ${kind === 'build' ? 'the build command' : 'a URL'}` + '\n'));
-    return;
-  }
-  if (kind === 'build') {
-    requirements.push({ description: 'the build succeeds', checks: [{ kind: 'build', label: 'build', command: remainder }] });
-  }
-  if (kind === 'api') {
-    requirements.push({ description: `${remainder} answers`, checks: [{ kind: 'http', label: 'api', url: remainder }] });
-  }
-  if (kind === 'browser') {
-    requirements.push({
-      description: `the page at ${remainder} loads with no console errors`,
-      checks: [{ kind: 'browser', label: 'browser', url: remainder, no_console_errors: true }],
-    });
-  }
-  if (!requirements.length) {
-    app.render.write(C.dim('  Usage: /verify [full | tests [cmd] | build <cmd> | api <url> | browser <url>]\n'));
-    return;
-  }
-
-  app.render.write(C.dim(`  running ${requirements.length} requirement(s)…\n`));
-  // A TASK THAT ALREADY HAS A VERDICT IS NOT RE-SETTLED.
-  const settled = active.terminal;
-  const report = await h.verify({ name: `/verify ${kind}`, requirements }, { taskId: active.id, settle: !settled });
-  app.render.write('\n' + require('./harness/verify').render(report) + '\n');
-  const t = h.runtime.get(active.id);
-  if (t && settled) app.render.write(C.dim(`  task ${t.id} already has a verdict (${t.state}) — this run is informational\n`));
-  else if (t) app.render.write(`  task ${t.id} is now ${tone(C, t.state)}\n`);
-}
-
-function register({ define, DURING_TURN, C }) {
+function register({ define, C }) {
   define('/harness', {
     // MACHINERY: about LAIN, not about the work. Goes to the command panel.
     surface: true,
@@ -247,12 +170,6 @@ function register({ define, DURING_TURN, C }) {
     },
   });
 
-  define('/tasks', {
-    surface: true,
-    desc: 'Every task this project has a record of, newest first',
-    run(app) { tasks(app, C); },
-  });
-
   define('/artifacts', {
     surface: true,
     args: '[<task-id>] · open <artifact-id>',
@@ -266,14 +183,6 @@ function register({ define, DURING_TURN, C }) {
     desc: 'The execution environment: host or VM, the Harness browser, services and ports',
     async run(app, { rest }) { await env(app, C, rest); },
   });
-
-  define('/verify', {
-    // BLOCKED DURING A TURN, and it is the only one of these that is.
-    duringTurn: DURING_TURN.BLOCKED,
-    args: '[full|tests|build <cmd>|api <url>|browser <url>]',
-    desc: 'Run a verification contract and settle the task from the evidence',
-    async run(app, { rest }) { await verify(app, C, rest); },
-  });
 }
 
-module.exports = { register, status, timeline, doctor, capabilities, tasks, artifacts, env, verify, TIMELINE_ROWS };
+module.exports = { register, status, timeline, doctor, capabilities, artifacts, env, TIMELINE_ROWS };

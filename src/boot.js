@@ -43,6 +43,10 @@ function housekeeping(home) {
       }
     } catch { /* no traces */ }
   }, 2000).unref();
+  // WHAT THIS START LOADED, for the launcher to read ahead next time.
+  setTimeout(() => {
+    try { require('./warmstart').remember(fs.realpathSync(path.join(__dirname, '..'))); } catch { /* the next start is only slower */ }
+  }, 10_000).unref();
 }
 
 function afterMove(home, pkg, via, argv) {

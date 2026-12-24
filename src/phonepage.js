@@ -28,6 +28,14 @@ main{max-width:760px;margin:0 auto;padding:12px 16px calc(env(safe-area-inset-bo
 @keyframes pulse{50%{opacity:.35}}
 @media(prefers-reduced-motion:reduce){.dot.running{animation:none}}
 .user{background:var(--user);border-radius:16px;padding:10px 14px;margin:22px 0 14px auto;max-width:88%;width:fit-content;white-space:pre-wrap}
+.pics{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;margin:-6px 0 14px}.pics.made{justify-content:flex-start;margin:0 0 14px}
+.pic{width:112px;height:112px;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--card);color:var(--dim);font-size:13px;text-align:center}
+.pic img{display:block;width:100%;height:100%;object-fit:cover}
+.pics.made .pic:only-child{width:auto;max-width:100%;height:auto;min-width:112px;min-height:112px}.pics.made .pic:only-child img{width:auto;max-width:100%;height:auto;max-height:65vh;margin:0 auto}
+#view{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;background:#000;color:#fff;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
+#view[open]{display:grid;place-items:center}
+#view img{grid-area:1/1;max-width:100vw;max-height:100vh;max-height:100dvh;min-width:0;min-height:0;will-change:transform}
+#close{position:absolute;z-index:1;top:calc(env(safe-area-inset-top) + 10px);right:calc(env(safe-area-inset-right) + 10px);width:44px;height:44px;border-radius:50%;background:#000a;border:1px solid #fff5;text-align:center;font-size:18px}
 .md{margin:12px 0}.md>:first-child{margin-top:0}.md>:last-child{margin-bottom:0}
 .md p,.md ul,.md ol{margin:0 0 12px}.md ul,.md ol{padding-left:22px}.md li{margin:3px 0}
 .md h3{font-size:17px;margin:18px 0 8px}
@@ -74,6 +82,7 @@ details.job pre{max-height:55vh;overflow:auto;white-space:pre-wrap}
 .file canvas{width:32px;height:32px;border-radius:6px;margin-left:-4px;flex:none}
 .file .what{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .file.busy .what{color:var(--dim)}
+.file .peek{margin:0 -4px 0 -8px;display:grid;place-items:center}.file .peek canvas{margin:0}
 .file button{width:40px;height:44px;flex:none;text-align:center;color:var(--dim)}
 #why{max-width:728px;margin:4px auto 0}
 .queued{opacity:.7;margin-bottom:2px}.later{text-align:right;margin:0 0 14px}
@@ -154,21 +163,51 @@ function toolGroup(list){
   return box;
 }
 /* an attachment is named by its path on the computer: here, its name is enough */
-function shown(t){return t.replace(/\[(Image #\d+|File): ([^\]\n]+)\]/g,function(all,kind,file){return kind==='File'?'['+file.split(/[\\/]/).pop()+']':'['+kind+']'})}
-function said(box,text,later){box.appendChild(el('div','user'+(later?' queued':''),shown(text)));if(later)box.appendChild(el('div','dim later',later))}
+function shown(t){return t.replace(/\[(Image(?: #\d+)?|File): ([^\]\n]+)\]/g,function(all,kind,file){return kind==='File'?'['+file.split(/[\\/]/).pop()+']':'['+kind+']'})}
+function where(id,name){return '/api/picture?session='+encodeURIComponent(id)+'&name='+encodeURIComponent(name)}
+/* the pictures a message names, kept between redraws so they do not load again each time */
+var pics={};
+function pictures(text,at){
+  var out=[],re=/\[(Image(?: #\d+)?|File): ([^\]\n]+\.(?:png|jpe?g|gif|webp))\]/gi,m;
+  while((m=re.exec(text))){
+    var p=m[2].split(/[\\/]/),name=p.pop(),id=p.pop();if(!id||p[p.length-1]!=='attachments')continue;
+    var k=at+':'+out.length+':'+id+'/'+name;out.push(pics[k]||(pics[k]=thumbnail(k,where(id,name),m[1]==='File'?name:m[1])));
+  }
+  return out;
+}
+/* the pictures LAIN made, opened or named, each once per place */
+function made(box,list,at){
+  var seen={},g=el('div','pics made');
+  list.forEach(function(x){(x.pics||[]).forEach(function(p){if(seen[p.key])return;seen[p.key]=1;var k=at+':'+p.key;g.appendChild(pics[k]||(pics[k]=thumbnail(k,'/api/picture?session='+encodeURIComponent(current)+'&key='+p.key,p.name)))})});
+  if(g.firstChild)box.appendChild(g);
+}
+function thumbnail(k,src,label){
+  var i=el('img'),b=btn('pic','',function(){if(i.parentNode)view(src,label);else{tries=0;load()}}),tries=0;i.alt='';i.decoding='async';i.draggable=false;
+  b.setAttribute('aria-label','Open '+label);
+  /* a phone drops its connection often: tried again by itself, then on a tap */
+  function load(){i.removeAttribute('src');i.src=src;b.replaceChildren(i)}
+  i.onerror=function(){if(tries<4){setTimeout(load,1000*Math.pow(2,tries++));return}b.replaceChildren(document.createTextNode(label+' could not be loaded. Tap to try again'))};
+  i.onload=function(){if(current&&tab==='chat'&&$('jump').hidden)scrollTo(0,document.documentElement.scrollHeight)};   /* it was at the end before the picture took its height */
+  load();return b;
+}
+function said(box,text,later,at){
+  var p=pictures(text,at),words=p.length&&!text.replace(/\[(Image(?: #\d+)?|File): [^\]\n]+\]/g,'').trim()?'':shown(text);
+  if(words)box.appendChild(el('div','user'+(later?' queued':''),words));
+  if(p.length){var g=box.appendChild(el('div','pics'));if(!words)g.style.marginTop='22px';p.forEach(function(b){g.appendChild(b)})}
+  if(later)box.appendChild(el('div','dim later',later))}
 function chat(box){
   if(data.earlier)box.appendChild(el('div','note','Older messages are on your computer.'));
   var I=data.items;
   for(var i=0;i<I.length;i++){
     var x=I[i];
-    if(x.kind==='user')said(box,x.text,x.queued?'Sent. LAIN reads it when it finishes this.':'');
-    else if(x.kind==='text')box.appendChild(markdown(x.text));
-    else if(x.kind==='tool'){var g=[x];while(I[i+1]&&I[i+1].kind==='tool')g.push(I[++i]);box.appendChild(toolGroup(g))}
+    if(x.kind==='user')said(box,x.text,x.queued?'Sent. LAIN reads it when it finishes this.':'',x.at);
+    else if(x.kind==='text'){box.appendChild(markdown(x.text));made(box,[x],'t'+x.at)}
+    else if(x.kind==='tool'){var g=[x];while(I[i+1]&&I[i+1].kind==='tool')g.push(I[++i]);box.appendChild(toolGroup(g));made(box,g,g[0].at)}
     else if(x.kind==='check')box.appendChild(el('div','note '+(x.failed?'bad':'ok'),(x.failed?'✕ ':'✓ ')+x.passed+' tests passed'+(x.failed?', '+x.failed+' failed':'')));
     else if(x.kind==='end')box.appendChild(el('div','note'+(x.ok?'':' bad'),(x.ok?'Finished':'Stopped'+(x.text?': '+x.text:''))+(x.ms?' · '+span(x.ms):'')));
     else box.appendChild(el('div','note'+(x.level==='error'?' bad':''),x.text));
   }
-  data.waiting.forEach(function(m){said(box,m.text,'Waiting for the computer to pick it up.')});
+  data.waiting.forEach(function(m){said(box,m.text,'Waiting for the computer to pick it up.',m.at)});
   data.needs.forEach(function(d){box.appendChild(ask(d,true))});
   if(!I.length&&!data.waiting.length)box.appendChild(el('div','empty','Nothing has happened in this session yet.'));
 }
@@ -205,6 +244,35 @@ function home(box){
   });
   if(!data.sessions.length)box.appendChild(el('div','empty','No sessions yet. Start LAIN on your computer and it will show up here.'));
   if(key()&&!setting)box.appendChild(btn('more','Set a phone password',function(){setting=true;draw(true);$('pass').focus()}));
+}
+
+/* ---- one picture, full screen: pinch, double tap or wheel to zoom, drag to move ---- */
+var zoom=1,px=0,py=0,fingers=new Map(),moved=false,tapped=0;
+function place(){
+  var i=$('big'),mx=Math.max(0,(i.offsetWidth*zoom-innerWidth)/2),my=Math.max(0,(i.offsetHeight*zoom-innerHeight)/2);
+  px=Math.max(-mx,Math.min(mx,px));py=Math.max(-my,Math.min(my,py));
+  i.style.transform='translate('+px+'px,'+py+'px) scale('+zoom+')';
+}
+function closest(){var i=$('big');return Math.max(4,i.offsetWidth?i.naturalWidth/i.offsetWidth*2:4)}
+/* the point under the finger stays under it */
+function zoomAt(z,x,y){z=Math.max(1,Math.min(closest(),z));x-=innerWidth/2;y-=innerHeight/2;px=x-(x-px)*z/zoom;py=y-(y-py)*z/zoom;zoom=z;place()}
+function view(src,label){
+  zoom=1;px=py=0;tapped=0;fingers.clear();
+  var i=$('big');i.alt=label;i.style.transform='';i.src=src;
+  $('view').showModal();history.pushState({view:1},'');   /* the phone's Back button closes it */
+}
+function spread(){var p=Array.from(fingers.values());return {x:(p[0].x+p[1].x)/2,y:(p[0].y+p[1].y)/2,d:Math.hypot(p[0].x-p[1].x,p[0].y-p[1].y)||1}}
+function down(e){if(e.target===$('close')||e.button>0)return;$('view').setPointerCapture(e.pointerId);if(!fingers.size)moved=false;fingers.set(e.pointerId,{x:e.clientX,y:e.clientY,x0:e.clientX,y0:e.clientY});if(fingers.size>1)moved=true}
+function move(e){
+  var f=fingers.get(e.pointerId);if(!f)return;
+  var was=fingers.size===2&&spread(),dx=e.clientX-f.x,dy=e.clientY-f.y;
+  f.x=e.clientX;f.y=e.clientY;if(Math.hypot(f.x-f.x0,f.y-f.y0)>8)moved=true;
+  if(was){var now=spread();px+=now.x-was.x;py+=now.y-was.y;zoomAt(zoom*now.d/was.d,now.x,now.y)}
+  else if(fingers.size===1&&moved){px+=dx;py+=dy;place()}
+}
+function up(e){
+  if(!fingers.delete(e.pointerId)||fingers.size||moved||e.type!=='pointerup')return;
+  if(e.timeStamp-tapped<350){tapped=0;zoomAt(zoom>1?1:Math.min(3,closest()),e.clientX,e.clientY)}else tapped=e.timeStamp;
 }
 
 /* ---- the page ---- */
@@ -299,7 +367,7 @@ async function prepare(f){
 }
 function chips(){
   $('files').replaceChildren.apply($('files'),(picked[current]||[]).map(function(f){
-    var c=el('div','file'+(f.stored?'':' busy'));if(f.thumb)c.appendChild(f.thumb);
+    var c=el('div','file'+(f.stored?'':' busy'));if(f.thumb){if(f.stored){var o=btn('peek','',function(){view(where(f.at,f.stored),f.name)});o.setAttribute('aria-label','Open '+f.name);o.appendChild(f.thumb);c.appendChild(o)}else c.appendChild(f.thumb)}
     c.appendChild(el('span','what',f.stored?f.name:'Uploading '+f.name));
     var x=btn('','✕',function(){drop(f);chips()});x.setAttribute('aria-label','Remove '+f.name);c.appendChild(x);return c}));
   composer();
@@ -356,13 +424,19 @@ async function poll(){
 /* what the terminal does on Ctrl+C: the button rests until it has let go, or a few seconds passed */
 async function halt(){if(!current||busy)return;var at=current;stopping=Date.now()+8000;status();if(!await post('/api/interrupt',{session:at},'Not stopped')&&at===current){stopping=0;status()}}
 function route(){
-  stopping=0;
+  stopping=0;pics={};if($('view').open)$('view').close();
   var k=/^#k=([A-Za-z0-9_-]+)$/.exec(location.hash);
   if(k){keep(k[1]);history.replaceState(null,'',location.pathname)}   /* kept on this phone, out of the address bar */
   gen++;current=decodeURIComponent(location.hash.slice(1))||null;$('text').value=drafts[current]||'';chips();tab='chat';data=null;etag='';$('main').replaceChildren(el('div','empty','Loading…'));$('status').hidden=$('jump').hidden=true;poll()}
 ['chat','plan','jobs'].forEach(function(t){$('tab-'+t).onclick=function(){tab=t;draw(true);scrollTo(0,t==='chat'?document.documentElement.scrollHeight:0)}});
 $('back').onclick=function(){location.hash=''};
 $('stop').onclick=halt;
+$('close').onclick=function(){$('view').close()};
+$('view').onclose=function(){$('big').removeAttribute('src');if(history.state&&history.state.view)history.back()};
+addEventListener('popstate',function(){if($('view').open)$('view').close()});
+$('view').onpointerdown=down;$('view').onpointermove=move;$('view').onpointerup=$('view').onpointercancel=up;
+$('view').addEventListener('wheel',function(e){e.preventDefault();zoomAt(zoom*Math.exp(-e.deltaY/400),e.clientX,e.clientY)},{passive:false});
+$('big').onload=place;addEventListener('resize',function(){if($('view').open)place()});
 $('jump').onclick=function(){scrollTo(0,document.documentElement.scrollHeight)};
 addEventListener('hashchange',route);addEventListener('scroll',jump,{passive:true});
 document.addEventListener('visibilitychange',function(){if(!document.hidden)poll()});
@@ -386,6 +460,7 @@ function html(nonce) {
 <div id="tabs" class="tabs" role="tablist" hidden><button id="tab-chat" type="button" role="tab">Chat</button><button id="tab-plan" type="button" role="tab">Plan</button><button id="tab-jobs" type="button" role="tab">Jobs</button></div></header>
 <main id="main"></main>
 <button id="jump" type="button" aria-label="Go to the latest message" hidden>↓</button>
+<dialog id="view" aria-label="Picture"><button id="close" type="button" aria-label="Close">✕</button><img id="big" alt="" draggable="false"></dialog>
 <div id="status" hidden><div id="line"><span id="dot" class="dot"></span><span id="doing" class="what"></span><span id="clock"></span><button id="stop" type="button" hidden>Stop</button></div><form id="gate" hidden><p id="lead"></p><div><input id="pass" type="password" maxlength="128" aria-labelledby="lead"><button id="unlock" type="submit">Unlock</button><button id="skip" type="button">Not now</button></div><p id="gatewhy" class="note bad" role="status" hidden></p></form><div id="files" hidden></div><form id="form" hidden><input id="pick" type="file" multiple hidden><button id="attach" type="button" aria-label="Attach images or files"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.4 11.1l-9.2 9.2a6 6 0 0 1-8.5-8.5l9.2-9.2a4 4 0 0 1 5.7 5.7l-9.2 9.2a2 2 0 0 1-2.8-2.8l8.5-8.5"/></svg></button><textarea id="text" rows="1" maxlength="8000" aria-label="Message"></textarea><button id="send" type="submit">Send</button></form><div id="why" class="dim" role="status" hidden></div></div>
 <script nonce="${nonce}">${JS}</script></body></html>`;
 }

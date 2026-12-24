@@ -293,7 +293,7 @@ function completion({ session, checkpoints, cwd, verification = [], width = 80 }
   }
   // ONE WAY OUT, BECAUSE THERE IS ONE SURFACE
   lines.push('');
-  lines.push(P.meta('/changes — what changed · /verify — prove it · Esc — carry on'));
+  lines.push(P.meta('/changes — what changed · Esc — carry on'));
   return lines;
 }
 

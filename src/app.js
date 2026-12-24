@@ -177,7 +177,7 @@ class App {
       // sees THIS turn's tree, and no model step calls git again.
       if (gitSnapshot) { try { await gitSnapshot; } catch { /* optional context */ } }
       // A runtime Coding Agent (runtimedispatch.js) is a provider; everything else is the one turn.
-      const stream = require('./runtimedispatch').routes(this, verdict).yes ? require('./runtimedispatch').run(this, text, verdict, { from, typed, signal: this.abort.signal, onStatus: (p) => this.notePhase(p) })
+      const stream = require('./runtimedispatch').routes(this, verdict).yes ? require('./runtimedispatch').run(this, text, verdict, { from, typed, signal: this.abort.signal, onStatus: (p) => this.notePhase(p), steer: () => require('./steerqueue').takeNow(this) })
         : runTurn(this.session, text, require('./jobrunner').turnOptions(this, {
         session: this.session,
         signal: this.abort.signal,
@@ -187,13 +187,7 @@ class App {
         // THE LIVENESS SIGNAL, and now also the PRIMARY JOB'S current activity.
         onStatus: (p) => this.notePhase(p),
         // ONLY THE ONES MARKED `NOW` are handed to the running turn.
-        steer: () => {
-          const take = [];
-          for (let i = this.steerQueue.length - 1; i >= 0; i--) {
-            if (this.steerQueue[i].mode === 'NOW') take.unshift(this.steerQueue.splice(i, 1)[0].text);
-          }
-          return take;
-        },
+        steer: () => require('./steerqueue').takeNow(this),
       }));
       for await (const ev of stream) {
         // WHAT EACH EVENT DOES TO THE SCREEN lives in turnevents.js.
@@ -313,7 +307,7 @@ class App {
     // never spent on a model request; the palette comes back instead.
     if (!isPaste && !asText && s.trim() === '/') { this.ui.updateMenus('/'); return; }
     // A paste is content by construction and can never be a command.
-    if (!isPaste && !asText && commands.looksLikeCommand(s)) return commands.run(this, s);
+    if (!isPaste && !asText && commands.looksLikeCommand(s, this)) return commands.run(this, s);
     { const pre = await require('./capgate').prompt(this, s, { isPaste, asText }); if (pre.handled) return; s = pre.text; }   // `/<skill>`; SessionStart / UserPromptSubmit hooks (capgate.js)
     this.dispatching += 1;
     try {

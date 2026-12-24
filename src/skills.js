@@ -21,16 +21,17 @@ function frontMatter(text) {
   const m = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/.exec(t);
   const meta = {};
   if (m) {
-    let list = null;
+    let list = null; let last = null;   // `last`: a text value that may go on over indented lines (`>-`, or just wrapped)
     for (const line of m[1].split(/\r?\n/)) {
       const item = /^\s+-\s+(.*)$/.exec(line);
       if (item && list) { meta[list].push(unq(item[1])); continue; }
       const kv = /^([A-Za-z][\w-]*)\s*:\s*(.*)$/.exec(line);
-      if (!kv) continue;
+      if (!kv) { if (last && /^\s+\S/.test(line)) meta[last] = unq(`${meta[last]} ${line.trim()}`.trim()); continue; }
       const key = kv[1].toLowerCase();
       const v = kv[2].trim();
-      if (v === '') { meta[key] = []; list = key; continue; }
-      list = null;
+      if (v === '') { meta[key] = []; list = key; last = null; continue; }
+      list = null; last = /^\[.*\]$/.test(v) ? null : key;
+      if (/^[>|][+-]?$/.test(v)) { meta[key] = ''; continue; }
       meta[key] = /^\[.*\]$/.test(v) ? v.slice(1, -1).split(',').map((x) => unq(x.trim())).filter(Boolean) : unq(v);
     }
   }
@@ -125,6 +126,14 @@ function pluginSkills(configDir) {
   return out;
 }
 
+/** SKILLS OF CLAUDE CODE'S PLUGINS (`/runpod-cost-audit`): read where they are, for the PERSON to run — never put before the model. */
+function claudeSkills() {
+  if (process.env.LAIN_ISOLATED === '1' && !process.env.CLAUDE_CONFIG_DIR) return [];   // a test never reads the person's own
+  try {
+    return require('./mcpimport').claudePlugins().flatMap((p) => scanRoot(path.join(p.root, 'skills'), 'claude').map((e) => ({ ...e, plugin: p.name, pluginRoot: p.root, manualOnly: true })));
+  } catch { return []; }
+}
+
 // ---- the index, cached by what it was built from ------------------------------------------------------------------
 const cache = new Map();   // key -> { sig, at, index }
 
@@ -146,14 +155,16 @@ function index({ cfg = null, projectRoot = null, configDir = null, now = Date.no
   for (const r of [...pRoots, uRoot]) { try { for (const d of fs.readdirSync(r)) files.push(path.join(r, d, 'SKILL.md')); } catch { /* none */ } }
   files.push(...reg.extra);
   const pluginState = path.join(configDir || require('./config').configDir(), 'plugins', 'plugins.json');
-  const sig = `${signature([...pRoots, uRoot, pluginState], files)}#${regSig}`;
+  const claude = claudeSkills();
+  const sig = `${signature([...pRoots, uRoot, pluginState], [...files, ...claude.map((e) => e.file)])}#${regSig}`;
   if (hit && hit.sig === sig) { hit.at = now; hit.regSig = regSig; return hit.index; }
   const all = [
     ...pRoots.flatMap((r) => scanRoot(r, 'project')),
     ...scanRoot(uRoot, 'user', { disabled: reg.disabled }),
     ...reg.extra.map((f) => entry(f, 'user')).filter(Boolean),
     ...pluginSkills(configDir),
-    ...scanRoot(path.join(__dirname, '..', 'skills'), 'builtin'),   // shipped with LAIN (migrate), lowest precedence
+    ...scanRoot(path.join(__dirname, '..', 'skills'), 'builtin'),   // shipped with LAIN (migrate), lowest precedence of LAIN's own
+    ...claude,
   ];
   const byName = new Map();
   const shadowed = [];
@@ -214,7 +225,8 @@ function expand(app, name, args = '') {
   const request = String(args || '').trim();
   const text = [
     `Use the skill "${e.name}" (${e.scope}${e.plugin ? ` · plugin ${e.plugin}` : ''}). Its instructions:`,
-    '<skill>', b.text, b.files.length ? `Files beside it (${e.dir}): ${b.files.join(', ')}` : '', '</skill>',
+    '<skill>', e.pluginRoot ? b.text.replace(/\$\{CLAUDE_PLUGIN_ROOT\}/g, e.pluginRoot) : b.text, b.files.length ? `Files beside it (${e.dir}): ${b.files.join(', ')}` : '', '</skill>',
+    e.pluginRoot ? `It was written for Claude Code. Another skill it names is a file to read: ${path.join(e.pluginRoot, 'skills')}/<name>/SKILL.md. MCP tools it names are found with tool_search.` : '',
     request ? `Request: ${request}` : 'Request: apply this skill to the current task.',
   ].filter(Boolean).join('\n');
   return { ok: true, skill: e, text, scout: e.context === 'scout' };

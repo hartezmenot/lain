@@ -10,14 +10,14 @@ const path = require('path');
 const SKIP = /^(?:node_modules|\.git|\.lain|\.noema|dist|build|out|target|vendor|__pycache__|\.venv|venv|coverage|\.next|\.cache|\.idea|\.vscode)$/i;
 const MAX_ENTRIES = 40;
 /** HOW MUCH OF THE PROJECT THE MODEL IS SHOWN BEFORE IT TOUCHES ANYTHING. */
-const MAX_CHARS = 6800;   // 6000 → 6800 with MAX_DIR_LINE (2026-09-27); the brief is the cached prefix
+const MAX_CHARS = 7400;   // 6000 → 6800 → 7400 with MAX_DIR_LINE (2026-12-23); the brief is the cached prefix
 const MAX_COMPLETIONS = 200;
 /** Source directories summarised in the brief, and how many files each shows. */
 const MAX_SOURCE_DIRS = 6;
 const MAX_FILES_PER_DIR = 400;
 /** How wide one directory line may get. See the loop in `brief`. */
 // 2600 → 3200 (2026-09-16): LAIN's own src/ outgrew one line, and names past the cut (steerqueue.js, promptcache.js) stopped being listed.
-const MAX_DIR_LINE = 4800;
+const MAX_DIR_LINE = 5400;   // 4800 → 5400 (2026-12-23): src/ outgrew it again
 
 /** Directories worth naming. */
 const SOURCE_DIRS = /^(?:src|lib|app|source|pkg|internal|cmd|test|tests|spec|__tests__|bin|scripts|server|client|api|core)$/i;

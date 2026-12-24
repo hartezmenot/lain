@@ -1,35 +1,63 @@
 'use strict';
 
-/** THE LOCAL MODEL STARTS AFTER LAIN (src/localservice.js). */
+/** THE LOCAL MODEL IS NEVER STARTED BY LAIN (src/localservice.js). */
 
 const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
 const { test } = require('../helpers');
 const L = require('../../src/localservice');
 
-const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-const down = async () => { throw new Error('ECONNREFUSED'); };
-const app = (service = 'm.service') => ({ cfg: { local: { strata: { service } } }, ui: { panel: { visible: false } } });
-const opts = (ran, over = {}) => ({ settleMs: 5, platform: 'linux', fetchFn: down, run: (n) => ran.push(n), ...over });
-
 module.exports = async function () {
-  await test('LOCAL SERVICE: started once, after an open panel is closed', async () => {
-    const ran = []; const a = app(); a.ui.panel.visible = true;
-    assert.strictEqual(L.startAfter(a, opts(ran)), true);
-    assert.strictEqual(L.startAfter(a, opts(ran)), false);
-    await wait(40); assert.deepStrictEqual(ran, [], 'the picker is still open');
-    a.ui.panel.visible = false;
-    await wait(60); assert.deepStrictEqual(ran, ['m.service']);
+  await test('LOCAL SERVICE: opening LAIN never starts or stops a local engine', () => {
+    assert.strictEqual(L.startAfter, undefined);
+    for (const f of ['repl.js', 'browsersurface.js', 'app.js']) {
+      assert.ok(!/localservice/.test(fs.readFileSync(path.join(__dirname, '../../src', f), 'utf8')), `${f} must not touch the local engine`);
+    }
   });
 
-  await test('LOCAL SERVICE: not started when a server already answers, or when LAIN is closing', async () => {
-    const ran = []; L.startAfter(app(), opts(ran, { fetchFn: async () => ({ status: 503 }) }));
-    const b = app(); b.wantExit = true; L.startAfter(b, opts(ran));
-    await wait(60); assert.deepStrictEqual(ran, []);
+  const enginesApp = () => ({
+    cfg: { local: { strata: { engines: {
+      'nemotron-cascade-3': 'nemotron-cascade-3.service',
+      'qwen4-35b-a3b-lamq-14.7': 'qwen4-lamq.service',
+    } } } },
+  });
+  const lists = (id) => async () => ({ status: 200, ok: true, json: async () => ({ data: [{ id }] }) });
+
+  const off = async () => { throw new Error('ECONNREFUSED'); };
+
+  await test('LOCAL SWITCH: picking a stopped local model starts nothing and says how to start it', async () => {
+    const calls = [];
+    const run = async (args) => { calls.push(args.join(' ')); return { ok: true }; };
+    const r = await L.sync(enginesApp(), 'strata/nemotron-cascade-3', { run, fetchFn: off, platform: 'linux' });
+    assert.strictEqual(r.action, 'needsStart');
+    assert.strictEqual(r.hint, 'run: systemctl --user start nemotron-cascade-3.service');
+    assert.deepStrictEqual(calls, ['stop qwen4-lamq.service']);
   });
 
-  await test('LOCAL SERVICE: nothing configured, a name that is not a service, or another OS does nothing', () => {
-    for (const s of [undefined, '', '--now.service', 'a b.service', 'x']) assert.strictEqual(L.startAfter(app(s === undefined ? '' : s), opts([])), false, String(s));
-    assert.strictEqual(L.startAfter({ cfg: {} }, opts([])), false);
-    assert.strictEqual(L.startAfter(app(), opts([], { platform: 'win32' })), false);
+  await test('LOCAL HINT: each setup gets its own way to start', () => {
+    const hint = (id, platform, ...found) => L.startHint(enginesApp(), id, { platform, has: (n) => found.includes(n) });
+    assert.match(hint('strata/other', 'linux', 'llama-server'), /^run: llama-server .*--port \d+/);
+    assert.match(hint('strata/other', 'darwin', 'lms'), /^run: lms server start --port \d+/);
+    assert.match(hint('strata/nemotron-cascade-3', 'win32'), /^start your model server so it answers at http/);
+    assert.strictEqual(hint('ollama/x', 'linux', 'ollama'), 'run: ollama serve');
+    assert.strictEqual(hint('ollama/x', 'win32'), 'open the Ollama app');
+    assert.strictEqual(hint('claude/sonnet', 'linux'), null);
+  });
+
+  await test('LOCAL SWITCH: picking an online model stops every configured engine', async () => {
+    const calls = [];
+    const run = async (args) => { calls.push(args.join(' ')); return { ok: true }; };
+    const r = await L.sync(enginesApp(), 'claude/sonnet', { run, platform: 'linux' });
+    assert.strictEqual(r.action, 'stopped');
+    assert.deepStrictEqual(calls.sort(), ['stop nemotron-cascade-3.service', 'stop qwen4-lamq.service']);
+  });
+
+  await test('LOCAL SWITCH: a model already answering is kept, and other engines still stop', async () => {
+    const calls = [];
+    const run = async (args) => { calls.push(args.join(' ')); return { ok: true }; };
+    const r = await L.sync(enginesApp(), 'strata/qwen4-35b-a3b-lamq-14.7', { run, fetchFn: lists('qwen4-35b-a3b-lamq-14.7'), platform: 'linux' });
+    assert.strictEqual(r.action, 'kept');
+    assert.deepStrictEqual(calls, ['stop nemotron-cascade-3.service']);
   });
 };

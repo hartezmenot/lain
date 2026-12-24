@@ -12,6 +12,7 @@ function queue(app, text, mode = MODE.WAIT) {
   app.steerQueue.push({ text: t, mode: mode === MODE.NOW ? MODE.NOW : MODE.WAIT });
   if (app.session.task) app.session.task.steer(t);
   if (app.session.plan) app.session.plan.steer(t);
+  if (mode === MODE.NOW) cutNow(app);
   if (app.ui.enabled) app.ui.refresh();
   return true;
 }
@@ -20,8 +21,33 @@ function queue(app, text, mode = MODE.WAIT) {
 function promote(app) {
   let n = 0;
   for (const s of app.steerQueue) if (s.mode !== MODE.NOW) { s.mode = MODE.NOW; n += 1; }
+  if (n) cutNow(app);
   if (n && app.ui.enabled) app.ui.refresh();
   return n;
+}
+
+/** Hand over the ones marked NOW, oldest first; the rest wait for the work to finish. */
+function takeNow(app) {
+  const take = app.steerQueue.filter((s) => s.mode === MODE.NOW).map((s) => s.text);
+  if (take.length) app.steerQueue = app.steerQueue.filter((s) => s.mode !== MODE.NOW);
+  return take;
+}
+
+function cutNow(app) { if (typeof app._cutReply === 'function') app._cutReply(); }
+
+/** NOW MEANS NOW: while the model is only talking or thinking, a NOW steer ends that reply and the next step carries
+ *  the person's words. A tool is never cut: outside a request there is nothing here to call. */
+function cutter(session, opts, signal) {
+  const ac = new AbortController();
+  const stop = () => ac.abort(signal && signal.reason);
+  if (signal) { if (signal.aborted) stop(); else signal.addEventListener('abort', stop, { once: true }); }
+  const c = { signal: ac.signal, cut: false, done: () => {} };
+  const app = opts && typeof opts.steer === 'function' && opts.app && opts.app.session === session ? opts.app : null;
+  const cut = () => { c.cut = true; ac.abort(); };
+  if (app) app._cutReply = cut;
+  c.done = () => { if (signal) signal.removeEventListener('abort', stop); if (app && app._cutReply === cut) app._cutReply = null; };
+  if (app && Array.isArray(app.steerQueue) && app.steerQueue.some((s) => s.mode === MODE.NOW)) cut();   // pressed while this request was being built
+  return c;
 }
 
 /** Take the most recent pending steer BACK, for editing. */
@@ -69,4 +95,4 @@ function deliver(session, record, opts, step) {
   return out;
 }
 
-module.exports = { MODE, queue, promote, takeBack, waiting, drain, deliver };
+module.exports = { MODE, queue, promote, takeBack, waiting, drain, deliver, takeNow, cutter };

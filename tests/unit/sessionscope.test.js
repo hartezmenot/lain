@@ -116,14 +116,6 @@ module.exports = async function () {
       // In a box that closes on Esc it would be absent from the record the
       // moment it was set. See src/goal.js on why it is not the task objective.
       '/goal',
-      // AND `/verify`, for exactly the same reason and a sharper one. A
-      // verification verdict — what was run, what passed, what could not be
-      // checked — is not LAIN talking about itself; it is the EVIDENCE the task
-      // is judged on. Routed to the command panel it would sit in a box that
-      // closes on Esc, absent from the next turn's context, so the model would
-      // carry on unaware that the suite it was told about is red. The record of
-      // what was proved belongs in the record of the work.
-      '/verify',
     ]);
     const leaking = [];
     for (const [name, cmd] of REGISTRY) {

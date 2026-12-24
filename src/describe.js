@@ -13,6 +13,7 @@ function describeTarget(name, input) {
   // A background shell is named by its job id: `waited for shell · #3`.
   if (i.id && /^job_(wait|status|stop)$/.test(name)) return `#${String(i.id).replace(/^#/, '')}`;
   // A DISPATCHED CALL IS ABOUT ITS OPERATION.
+  if (name === 'call_tool' && i.name) return String(i.name).slice(0, 60);
   if (name === 'Agent') return `${i.type || 'general'} · ${String(i.description || i.prompt || '').replace(/\s+/g, ' ').slice(0, 50)}`;
   if (i.action && (name === 'computer' || name === 'preview')) {   // the one-tool surfaces (S5.1, S9) name their action
     const t = i.target || {};
@@ -165,6 +166,8 @@ function actionRecord(call, result, { step = 0, ms = 0, reused = false, added = 
 function liveLabel(name, input, app) {
   const i = input || {};
   if (typeof i.description === 'string' && i.description.trim()) return i.description.trim();
+  const m = /^mcp__(.+?)__(.+)$/.exec(name);
+  if (m) return `${m[1]} › ${m[2]}`;
   const id = i.id != null ? String(i.id).replace(/^#/, '') : '';
   const j = id && /^job_/.test(name) && app && app._jobs ? app._jobs.get(id) : null;
   return j && j.label ? `${j.label} · #${j.id}` : null;

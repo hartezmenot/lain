@@ -81,7 +81,10 @@ function retire(previous, current) {
 /** WHAT THE ROUTE SERVES — asked once, immediately. */
 async function discoverModels(app, connectionId) {
   const conn = (app.connections() || []).find((c) => c.id === connectionId);
-  if (!conn) return { ok: false, error: 'the connection was saved but cannot be read back' };
+  if (!conn) {
+    const gone = require('./retired').connectionSystem(connectionId, ((app.cfg && app.cfg.connections) || {})[connectionId] || {});
+    return { ok: false, error: gone ? `${gone} routes are no longer supported by LAIN, so this connection is dropped` : 'the connection was saved but cannot be read back' };
+  }
   try {
     // `discover` RETURNS A RESULT, NOT A LIST
     const r = await connectionsMod.discover(conn);

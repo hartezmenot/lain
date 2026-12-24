@@ -82,6 +82,7 @@ function kind(name, tool, input, app = null) {
     if (!inner.includes('/')) return 'read';   // a LAIN tool is gated again by its own execute
     return mcpReadOnly(app, inner.split('/')[0]) ? 'read' : 'act';
   }
+  if (tool && tool.mcp) return mcpReadOnly(app, tool.mcp.id) ? 'read' : 'act';
   if (!acts(name, tool)) return 'read';
   if (SHELLS.test(name)) return !i.background && require('./readonly').looksOnly(i.command || i.cmd || '') ? 'read' : 'command';
   if (name === 'computer' || /^computer_/.test(name)) return computerReads(name, i) ? 'read' : 'computer';   // computer_ui too
@@ -108,13 +109,18 @@ async function gate(ctx, name, tool, input) {
   const rules = app && app.cfg ? require('./permrules').of(app.cfg, session && session.cwd) : null;
   if (rules) {
     const denied = require('./permrules').first(rules.deny, name, input, cwd);
-    if (denied) return { ok: false, output: `Denied by your permission rules: ${denied}` };
+    // A rule for mcp__server__tool covers it however it is called.
+    const via = name === 'call_tool' && String((input && input.name) || '').includes('/') ? String(input.name) : '';
+    const inner = via ? require('./permrules').first(rules.deny, require('./mcpreg').nativeName(via.slice(0, via.indexOf('/')), via.slice(via.indexOf('/') + 1)), input.arguments, cwd) : null;
+    if (denied || inner) return { ok: false, output: `Denied by your permission rules: ${denied || inner}` };
   }
   // In AUTO the first computer call turns Computer Control on, a look as much as a click (the desktop still asks).
   if (k === 'read') return /^computer/.test(name) && effective(app, session) === 'AUTO' ? autoComputer(app) : { ok: true };
   const mode = effective(app, session);
   if (mode === 'PLAN') return { ok: false, output: PLAN_REFUSAL };
   if (mode === 'AUTO') return k === 'computer' ? autoComputer(app) : { ok: true };
+  // AN MCP TOOL THAT ASKS FOR ITSELF (the person's trust in its server, mcpreg.js) is asked about once, not twice.
+  if (tool && tool.mcp && tool.approval) return { ok: true };
   if (mode === 'ACCEPT_EDITS' && k === 'edit') return { ok: true };
   if (rules && require('./permrules').first(rules.allow, name, input, cwd)) return { ok: true };
   return askFirst(ctx, name, input, mode);

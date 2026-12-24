@@ -137,7 +137,7 @@ function argsOf(tc) {
 
 /** The sections of the summary one message carries, if it carries one. */
 function extractPriorSections(message) {
-  const out = { goal: [], decisions: [], files: [], open: [] };
+  const out = { goal: [], decisions: [], files: [], open: [], next: [] };
   const text = message && typeof message.content === 'string' ? message.content : '';
   const m = text.match(/<summary of the earlier conversation>\n([\s\S]*?)\n<\/summary>/);
   if (!m) return out;
@@ -148,6 +148,7 @@ function extractPriorSections(message) {
     if (/^##\s+Decisions/i.test(line)) { cur = 'decisions'; continue; }
     if (/^##\s+Files changed/i.test(line)) { cur = 'files'; continue; }
     if (/^##\s+Open items/i.test(line)) { cur = 'open'; continue; }
+    if (/^##\s+Next step/i.test(line)) { cur = 'next'; continue; }
     if (/^##\s+/i.test(line)) { cur = null; continue; }
     if (cur && line && line !== '- none' && line !== 'none') {
       out[cur].push(line.replace(/^[-*]\s*/, ''));
@@ -156,17 +157,17 @@ function extractPriorSections(message) {
   return out;
 }
 
-/** Deterministic checkpoint + bullet-point note builder (zero LLM calls).
- *  Strips noise (raw tool outputs, <lain-context>, verbose narration), preserves
- *  structured state (goal, decisions, files changed, checks, todos, next step),
- *  and points to external memory (retainedResults + project memory) for cache recall. */
+/** Deterministic checkpoint (zero LLM calls). What the summary is for: the next step must not repeat, undo or misreport anything.
+ *  So the person's own words come first (rules, choices, refusals), a value is given as it is NOW, a check that last failed is
+ *  open work with its message, and the next step is the one that was named. Narration between tool calls is noise (notes below). */
 function buildCheckpoint(session, head) {
-  let priorOpen = [];
-  const goals = [];
-  const decisions = [];
-  const files = new Set();
-  const checks = [];
+  const N = require('./checkpointfacts');
+  let priorOpen = []; let priorNext = '';
+  const goals = []; const rules = []; const files = new Set(); const oldChecks = [];
+  const reports = []; const narration = []; const runs = new Map(); const values = new Map();
   const toolById = new Map();
+  let lastSaid = ''; let closed = false;   // closed: the last word on the work was "nothing is left"
+  const addRule = (r) => { if (r && !rules.includes(r)) rules.push(r); };
 
   for (const m of head) {
     if (!m) continue;
@@ -174,14 +175,23 @@ function buildCheckpoint(session, head) {
       // An earlier summary may sit anywhere in the head (rewind's "summarize from here" appends one), so each is carried in its own place.
       const prior = extractPriorSections(m);
       for (const g of prior.goal) if (!goals.includes(g)) goals.push(g);
-      for (const d of prior.decisions) if (!decisions.includes(d)) decisions.push(d);
-      for (const f of prior.files) { if (f.startsWith('check: ')) checks.push(f.slice(7)); else files.add(f); }
+      for (const d of prior.decisions) { addRule(d); N.noteValues(values, d); }
+      for (const f of prior.files) { if (f.startsWith('check: ')) oldChecks.push(f.slice(7)); else files.add(f); }
       if (prior.open.length) priorOpen = prior.open;
-      const clean = clip(stripNoise(m.content), 220);
-      if (clean && !goals.includes(clean)) goals.push(clean);
+      if (prior.next.length) priorNext = prior.next[0];
+      const said = stripNoise(m.content);
+      if (!said || N.generated(said)) continue;
+      if (!N.isNudge(said)) {
+        closed = false;
+        const clean = clip(said, 220);
+        if (!goals.includes(clean)) goals.push(clean);
+      }
+      N.noteValues(values, said);
+      for (const r of N.rulesIn(said)) addRule(r);
+      addRule(N.refusal(said, lastSaid));
     } else if (m.role === 'assistant') {
-      for (const tc of (m.tool_calls || [])) {
-        if (!tc) continue;
+      const calls = (m.tool_calls || []).filter(Boolean);
+      for (const tc of calls) {
         if (tc.id) toolById.set(String(tc.id), tc);
         const args = argsOf(tc);
         if (['edit_file', 'apply_patch', 'write_file', 'delete_file', 'move_file'].includes(tc.name)) {
@@ -189,19 +199,20 @@ function buildCheckpoint(session, head) {
         }
       }
       const clean = stripNoise(m.content);
-      if (clean && clean.length > 12) {
-        const bullet = clip(clean, 160);
-        if (!decisions.includes(bullet)) decisions.push(bullet);
-      }
+      if (clean) lastSaid = clean;
+      if (clean.length > 12) { if (calls.length) narration.push(clean); else {
+        // A closing report ends what the reports before it left open.
+        if (N.ends(clean)) reports.length = 0;
+        if (N.nothingLeft(clean)) { closed = true; priorOpen = []; priorNext = ''; } else if (N.openIn(clean).length) closed = false;
+        if (!N.passing(clean)) reports.push(clean); N.noteValues(values, clean);
+      } }
     } else if (m.role === 'tool') {
       const tc = toolById.get(String(m.tool_call_id));
-      if (tc && tc.name === 'shell') {
+      if (tc && /^(?:shell$|run_)/.test(tc.name)) {
         const args = argsOf(tc);
-        const cmd = args.command ? clip(String(args.command).replace(/\s+/g, ' '), 80) : 'shell';
-        const body = String(m.content || '');
-        const exitM = body.match(/exit(?: code)?[:\s]+(\d+)/i);
-        const status = exitM ? `exit ${exitM[1]}` : (/\b(fail|error)\b/i.test(body.slice(0, 300)) ? 'error' : 'ran');
-        checks.push(`${cmd} (${status})`);
+        const cmd = clip(String(args.command || args.which || tc.name).replace(/\s+/g, ' '), 80);
+        runs.delete(cmd);   // the latest run of a command is the one that counts, in its latest place
+        runs.set(cmd, N.outcome(String(m.content || '')));
       }
     }
   }
@@ -210,17 +221,29 @@ function buildCheckpoint(session, head) {
   if (session && session.evidence && typeof session.evidence === 'object') {
     for (const f of (session.evidence.modified || [])) files.add(String(f));
   }
+  // A file carried from an earlier summary may have a note behind its path; the bare path adds nothing then.
+  const noted = [...files].filter((f) => /^\S+: /.test(f)).map((f) => f.slice(0, f.indexOf(': ')));
+  for (const f of noted) files.delete(f);
 
+  const now = (text) => N.current(values, text);
   const goalLines = goals.length
-    ? [goals[0], ...goals.slice(-3).filter((g) => g !== goals[0])].map((g) => `- ${g}`)
+    ? [goals[0], ...goals.slice(-3).filter((g) => g !== goals[0])].map((g) => `- ${now(g)}`)
     : ['- Continue current task'];
 
-  const decisionLines = decisions.length
-    ? decisions.slice(-6).map((d) => `- ${d}`)
-    : ['- none'];
+  const told = reports.length ? reports : narration;
+  const lastReports = told.slice(-3).map((t) => clip(now(N.gist(t)), 260)).filter(Boolean);
+  const keptRules = rules.length > 14 ? [...rules.slice(0, 5), ...rules.slice(-9)] : rules;   // the first rules are usually the standing ones
+  const decisionLines = [
+    ...[...values].filter(([, v]) => v.old.length).slice(-8).map(([k, v]) => `- ${k} is ${v.now} (was ${v.old.join(', then ')})`),
+    ...keptRules.map((r) => now(clip(r, 220))).filter((r) => !goalLines.includes(`- ${r}`)).map((r) => `- ${r}`),
+    ...lastReports.map((d) => `- ${d}`),
+  ].filter((l, i, all) => all.indexOf(l) === i);
+  if (!decisionLines.length) decisionLines.push('- none');
 
+  const failing = [...runs].filter(([, r]) => r.bad);
+  const checks = [...oldChecks.filter((c) => !runs.has(c.replace(/ \([^)]*\)$/, ''))), ...[...runs].map(([cmd, r]) => `${cmd} (${r.status})`)];
   const fileLines = [
-    ...Array.from(files).slice(-12).map((f) => `- ${f}`),
+    ...Array.from(files).slice(-20).map((f) => `- ${f}`),
     ...checks.slice(-4).map((c) => `- check: ${c}`),
   ];
   if (!fileLines.length) fileLines.push('- none');
@@ -234,13 +257,15 @@ function buildCheckpoint(session, head) {
     if (t.status !== 'completed') openLines.push(`- [${mark}] ${clip(t.content, 140)}`);
     if (!nextStep && (t.status === 'in_progress' || t.status === 'pending')) nextStep = t.content;
   }
-  if (!openLines.length && priorOpen.length) {
-    for (const o of priorOpen.slice(-5)) openLines.push(`- ${o}`);
-  }
+  for (const [cmd, r] of failing.slice(-3)) openLines.push(`- FAILING: ${cmd} (${r.status})${r.why ? `: ${r.why}` : ''}`);
+  const said = told.slice(-2).flatMap((t) => N.openIn(t)).slice(-3).map((t) => `- ${clip(now(t), 220)}`);
+  for (const l of said) if (!openLines.includes(l)) openLines.push(l);
+  if (!todos.length) for (const o of priorOpen.slice(-5)) { const l = `- ${now(o)}`; if (!openLines.includes(l) && !N.settled(values, o) && !/^FAILING: /.test(o)) openLines.push(l); }
   if (!openLines.length) openLines.push('- none');
 
   if (!nextStep) {
-    nextStep = goals.length > 1 ? goals[goals.length - 1] : 'Continue from the kept recent messages below.';
+    const named = [...told].reverse().map((t) => N.nextIn(t)).find(Boolean);
+    nextStep = named || (closed && !failing.length && 'Nothing was open here. Follow the recent messages below.') || (goals.length > 1 ? now(goals[goals.length - 1]) : (priorNext && now(priorNext)) || 'Continue from the kept recent messages below.');
   }
 
   const retainedCount = Array.isArray(session && session.retainedResults) ? session.retainedResults.length : 0;
@@ -256,7 +281,7 @@ function buildCheckpoint(session, head) {
     '## Open items',
     ...openLines,
     '## Next step',
-    `- ${clip(nextStep, 200)}`,
+    `- ${clip(nextStep, 240)}`,
     '## External memory',
     memNote,
   ].join('\n');

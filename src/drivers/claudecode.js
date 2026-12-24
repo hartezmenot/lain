@@ -193,7 +193,7 @@ async function* runStream(app, { prompt, system = null, model = null, effort = n
       continue;
     }
     if (j.type === 'user' && j.message && Array.isArray(j.message.content)) {
-      for (const b of j.message.content) if (b.type === 'tool_result') yield { type: 'runtime_tool_result', id: b.tool_use_id, isError: b.is_error === true };
+      for (const b of j.message.content) if (b.type === 'tool_result') yield { type: 'runtime_tool_result', id: b.tool_use_id, isError: b.is_error === true, output: Array.isArray(b.content) ? b.content.map((c) => (c && c.text) || '').join('\n') : String(b.content || '') };
       continue;
     }
     if (j.type === 'rate_limit_event') { limits = limitsFrom(j); continue; }

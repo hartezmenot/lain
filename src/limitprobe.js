@@ -30,7 +30,18 @@ function forget(app, session) {
   return out;
 }
 
+/** A PROVIDER'S FRESH READING says the account has room again (a redeemed usage reset): its stored limit goes, and the breaker that 429 opened. */
+function reported(app, accountId, route, limits) {
+  if (!limits || !Array.isArray(limits.windows)) return false;
+  if (!require('./fabric/store').liftLimit(accountId, limits.windows, limits.at || limits.observedAt || 0)) return false;
+  const r = (app && app._sibling) || app;
+  for (const av of new Set([app && app.availability, r && r.availability])) {
+    try { if (av && av.all().some((e) => e.rateLimited && (e.id === route || e.id.startsWith(`${route}#`)))) av.retry(route); } catch { /* the breaker re-learns from the next reply */ }
+  }
+  return true;
+}
+
 /** Did the person ask for this turn (typed, Continue, a steer), rather than LAIN resuming on its own? */
 function personAsked(from) { return !require('./autocontinue').AUTOMATIC.has(from || ''); }
 
-module.exports = { forget, personAsked };
+module.exports = { forget, reported, personAsked };

@@ -1,149 +1,181 @@
 'use strict';
 
-/** A MODEL CONTEXT PROTOCOL CLIENT (Phase 8.1) — JSON-RPC 2.0, two transports */
+/** A MODEL CONTEXT PROTOCOL CLIENT — JSON-RPC 2.0 over any transport of mcptransport.js: the handshake, what the server
+ *  offers, and calls with a deadline, a cancel and one quiet reconnect when the server forgot the session. */
 
-const { spawn } = require('child_process');
+const T = require('./mcptransport');
 
-const PROTOCOL_VERSION = '2025-03-26';
+const PROTOCOL_VERSION = '2025-06-18';
+const SPOKEN = new Set(['2024-11-05', '2025-03-26', '2025-06-18', '2025-11-25']);
 const TIMEOUT_MS = 20000;
-const BASE_ENV = ['PATH', 'Path', 'PATHEXT', 'SYSTEMROOT', 'SystemRoot', 'WINDIR', 'TEMP', 'TMP', 'HOME', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA', 'COMSPEC', 'NODE_OPTIONS_UNSET'];
+/** The first answer may wait for `npx` / `uvx` to download the server. */
+const START_MS = 60000;
+const CALL_MS = 120000;
+const MAX_PAGES = 50;
 
 class McpClient {
-  constructor(spec, { resolve = null } = {}) {
+  constructor(spec, { resolve = null, auth = null } = {}) {
     this.spec = spec;
     this.resolve = resolve || ((ref) => require('./credentials').resolve(ref));
-    this.child = null;
+    this.auth = auth;
+    this.transport = null;
     this.seq = 0;
     this.pending = new Map();
-    this.buf = '';
-    this.sessionId = null;
     this.server = null;
+    this.instructions = '';
     this.capabilities = {};
     this.tools = []; this.resources = []; this.prompts = [];
     this.state = 'DISCONNECTED';
     this.why = '';
+    this.challenge = '';
     this.stderr = '';
+    /** Called when the server says its tools changed (integrations.js refreshes the catalog). */
+    this.onChange = null;
   }
 
   value(v) { return v && typeof v === 'object' && v.ref ? (this.resolve(v.ref) || '') : String(v == null ? '' : v); }
 
+  open(Kind) {
+    const mine = {};
+    const hooks = {
+      message: (m) => { if (this.transport === mine.t) this.onMessage(m); },
+      stderr: (s) => { this.stderr = (this.stderr + s).slice(-2000); },
+      down: (why) => {
+        if (this.transport !== mine.t) return;
+        this.failAll(why);
+        if (this.state === 'CONNECTED') { this.state = 'DISCONNECTED'; this.why = why; }
+      },
+    };
+    mine.t = new Kind(this.spec, hooks, (v) => this.value(v), this.auth);
+    this.transport = mine.t;
+    return mine.t;
+  }
+
+  async handshake(Kind) {
+    const t = this.open(Kind);
+    await t.open();
+    const init = await this.request('initialize', { protocolVersion: PROTOCOL_VERSION, capabilities: {}, clientInfo: { name: 'LAIN', version: '1' } }, { timeoutMs: START_MS, retry: false });
+    const spoken = String((init && init.protocolVersion) || '');
+    if (!SPOKEN.has(spoken)) throw new Error(`it speaks MCP ${spoken || '(unknown)'}, which LAIN does not`);
+    t.protocol = spoken;
+    this.server = init.serverInfo || null;
+    this.instructions = String(init.instructions || '').slice(0, 2000);
+    this.capabilities = init.capabilities || {};
+    await this.notify('notifications/initialized');
+  }
+
   async connect() {
-    this.state = 'CONNECTING';
+    this.state = 'CONNECTING'; this.why = ''; this.challenge = '';
     try {
-      if (this.spec.transport === 'http') { if (!/^https?:\/\//i.test(String(this.spec.url || ''))) throw new Error('an HTTP MCP server needs an http(s) URL'); }
-      else this.start();
-      const init = await this.request('initialize', { protocolVersion: PROTOCOL_VERSION, capabilities: {}, clientInfo: { name: 'LAIN', version: '1' } });
-      this.server = init && init.serverInfo ? init.serverInfo : null;
-      this.capabilities = (init && init.capabilities) || {};
-      await this.notify('notifications/initialized', {});
-      this.tools = this.capabilities.tools ? ((await this.request('tools/list', {})).tools || []) : [];
-      this.resources = this.capabilities.resources ? ((await this.request('resources/list', {}).catch(() => ({ resources: [] }))).resources || []) : [];
-      this.prompts = this.capabilities.prompts ? ((await this.request('prompts/list', {}).catch(() => ({ prompts: [] }))).prompts || []) : [];
-      this.state = 'CONNECTED'; this.why = '';
+      const kind = this.spec.transport;
+      if (kind === 'sse') await this.handshake(T.SseTransport);
+      else if (kind === 'http') {
+        try { await this.handshake(T.StreamableHttpTransport); } catch (e) {
+          // AN OLDER SERVER refuses the POST outright: the same address is tried as HTTP+SSE, as the protocol says.
+          if (![400, 404, 405].includes(e.status)) throw e;
+          this.shut();
+          try { await this.handshake(T.SseTransport); } catch (e2) { throw e2.code === 'NEEDS_AUTH' ? e2 : e; }
+        }
+      } else await this.handshake(T.StdioTransport);
+      await this.refresh();
+      this.state = 'CONNECTED';
       return { ok: true };
     } catch (e) {
-      this.state = 'FAILED';
-      this.why = String(e.message || e).slice(0, 300) + (this.stderr ? ` — ${this.stderr.trim().split('\n').slice(-2).join(' ').slice(0, 200)}` : '');
-      this.close();
-      this.state = 'FAILED';
-      return { ok: false, why: this.why };
+      const auth = e.code === 'NEEDS_AUTH';
+      this.shut();
+      this.state = auth ? 'NEEDS_AUTH' : 'FAILED';
+      this.challenge = e.challenge || '';
+      const cause = e.cause && (e.cause.code || e.cause.message) ? ` (${e.cause.code || e.cause.message})` : '';
+      const tail = !auth && this.stderr ? ` — ${this.stderr.trim().split('\n').slice(-2).join(' ').slice(0, 200)}` : '';
+      this.why = require('./redact').text(String(e.message || e).slice(0, 300) + cause + tail);
+      return { ok: false, why: this.why, needsAuth: auth };
     }
   }
 
-  start() {
-    const cmd = (this.spec.command || []).map(String);
-    if (!cmd.length) throw new Error('a stdio MCP server needs a command');
-    const env = {};
-    for (const k of BASE_ENV) if (process.env[k] != null) env[k] = process.env[k];
-    for (const [k, v] of Object.entries(this.spec.env || {})) env[k] = this.value(v);
-    const sh = require('./drivers/cliexec').resolveShim(cmd[0]);
-    this.child = spawn(sh.command, [...sh.prefix, ...cmd.slice(1)], { cwd: this.spec.cwd || undefined, env, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
-    try { require('./runtimeregistry').register(this.child, { purpose: 'mcp', label: `MCP ${this.spec.id}`, command: cmd[0], policy: { onOwnerExit: 'stop' } }); } catch { /* bookkeeping */ }
-    this.child.stdout.on('data', (d) => this.onData(d));
-    this.child.stderr.on('data', (d) => { this.stderr = (this.stderr + d).slice(-2000); });
-    this.child.on('error', (e) => this.failAll(e.message));
-    this.child.on('exit', (code) => { this.failAll(`the server exited (${code})`); if (this.state === 'CONNECTED') { this.state = 'DISCONNECTED'; this.why = `the server exited (${code})`; } this.child = null; });
+  /** What it offers, every page of it. */
+  async refresh() {
+    this.tools = this.capabilities.tools ? await this.list('tools/list', 'tools') : [];
+    this.resources = this.capabilities.resources ? await this.list('resources/list', 'resources').catch(() => []) : [];
+    this.prompts = this.capabilities.prompts ? await this.list('prompts/list', 'prompts').catch(() => []) : [];
   }
 
-  onData(d) {
-    this.buf += d;
-    let i;
-    while ((i = this.buf.indexOf('\n')) >= 0) {
-      const line = this.buf.slice(0, i).trim(); this.buf = this.buf.slice(i + 1);
-      if (!line) continue;
-      let m; try { m = JSON.parse(line); } catch { continue; }
-      this.onMessage(m);
+  async list(method, key) {
+    const out = []; const seen = new Set();
+    let cursor = null;
+    for (let page = 0; page < MAX_PAGES; page++) {
+      // eslint-disable-next-line no-await-in-loop -- a page names the next one
+      const r = (await this.request(method, cursor ? { cursor } : {})) || {};
+      if (Array.isArray(r[key])) out.push(...r[key]);
+      cursor = r.nextCursor;
+      if (!cursor || seen.has(cursor)) break;
+      seen.add(cursor);
     }
+    return out;
   }
 
   onMessage(m) {
-    if (m && m.id != null && this.pending.has(m.id) && (m.result !== undefined || m.error)) {
-      const p = this.pending.get(m.id); this.pending.delete(m.id); clearTimeout(p.timer);
+    if (!m || typeof m !== 'object') return;
+    if (m.id != null && !m.method) {
+      const p = this.pending.get(m.id);
+      if (!p) return;
       if (m.error) p.reject(new Error(m.error.message || 'MCP error')); else p.resolve(m.result);
-    } else if (m && m.id != null && m.method) {
-      // A request FROM the server (sampling, roots…): LAIN offers none of these; say so politely.
-      this.write({ jsonrpc: '2.0', id: m.id, error: { code: -32601, message: 'LAIN does not offer this to MCP servers' } });
+    } else if (m.id != null) {
+      // A REQUEST FROM THE SERVER: a ping is answered; sampling, roots and the rest LAIN does not offer.
+      const answer = m.method === 'ping' ? { result: {} } : { error: { code: -32601, message: 'LAIN does not offer this to MCP servers' } };
+      this.transport.send({ jsonrpc: '2.0', id: m.id, ...answer }).catch(() => {});
+    } else if (/^notifications\/(tools|resources|prompts)\/list_changed$/.test(m.method) && this.state === 'CONNECTED') {
+      this.refresh().then(() => { if (this.onChange) this.onChange(this); }).catch(() => { /* the old list stands */ });
     }
   }
 
-  failAll(why) { for (const [id, p] of this.pending) { clearTimeout(p.timer); p.reject(new Error(why)); this.pending.delete(id); } }
+  failAll(why) { for (const p of [...this.pending.values()]) p.reject(new Error(why)); }
 
-  write(msg) { if (this.child && this.child.stdin.writable) this.child.stdin.write(`${JSON.stringify(msg)}\n`); }
+  async request(method, params, { timeoutMs = TIMEOUT_MS, signal = null, retry = true } = {}) {
+    try { return await this.once(method, params, timeoutMs, signal); } catch (e) {
+      if (e.code !== 'SESSION_GONE' || !retry) throw e;
+      // THE SERVER FORGOT THE SESSION (a restart, an idle limit): a new one, and the request once more — it was not run.
+      await this.handshake(T.StreamableHttpTransport);
+      return this.once(method, params, timeoutMs, signal);
+    }
+  }
 
-  async request(method, params, timeoutMs = TIMEOUT_MS) {
+  once(method, params, timeoutMs, signal) {
     const id = ++this.seq;
-    const msg = { jsonrpc: '2.0', id, method, params };
-    if (this.spec.transport === 'http') return this.post(msg, timeoutMs);
+    const t = this.transport;
+    if (!t) return Promise.reject(new Error('the server is not connected'));
+    const stop = new AbortController();
     return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => { this.pending.delete(id); reject(new Error(`${method}: no answer within ${Math.round(timeoutMs / 1000)}s`)); }, timeoutMs);
-      this.pending.set(id, { resolve, reject, timer });
-      this.write(msg);
+      const end = (fn, v) => { if (!this.pending.delete(id)) return; clearTimeout(timer); if (signal) signal.removeEventListener('abort', aborted); fn(v); };
+      const giveUp = (why) => {
+        end(reject, new Error(why));
+        if (method !== 'initialize') t.send({ jsonrpc: '2.0', method: 'notifications/cancelled', params: { requestId: id, reason: why } }).catch(() => {});
+        stop.abort();
+      };
+      const aborted = () => giveUp('cancelled');
+      const timer = setTimeout(() => giveUp(`${method}: no answer within ${Math.round(timeoutMs / 1000)}s`), timeoutMs);
+      this.pending.set(id, { resolve: (v) => end(resolve, v), reject: (e) => end(reject, e) });
+      if (signal) { if (signal.aborted) { aborted(); return; } signal.addEventListener('abort', aborted, { once: true }); }
+      t.send({ jsonrpc: '2.0', id, method, params: params || {} }, { signal: stop.signal }).catch((e) => end(reject, e));
     });
   }
 
-  async notify(method, params) {
-    const msg = { jsonrpc: '2.0', method, params };
-    if (this.spec.transport === 'http') { await this.post(msg, TIMEOUT_MS, true).catch(() => {}); return; }
-    this.write(msg);
-  }
+  async notify(method, params = {}) { await this.transport.send({ jsonrpc: '2.0', method, params }).catch(() => {}); }
 
-  async post(msg, timeoutMs, isNotification = false) {
-    const headers = { 'content-type': 'application/json', accept: 'application/json, text/event-stream' };
-    for (const [k, v] of Object.entries(this.spec.headers || {})) headers[k.toLowerCase()] = this.value(v);
-    if (this.sessionId) headers['mcp-session-id'] = this.sessionId;
-    const ctl = new AbortController();
-    const t = setTimeout(() => ctl.abort(), timeoutMs);
-    try {
-      const r = await fetch(this.spec.url, { method: 'POST', headers, body: JSON.stringify(msg), signal: ctl.signal });
-      const sid = r.headers.get('mcp-session-id'); if (sid) this.sessionId = sid;
-      if (isNotification) return null;
-      if (!r.ok) throw new Error(`HTTP ${r.status}`);
-      const type = r.headers.get('content-type') || '';
-      const text = await r.text();
-      let m = null;
-      if (/event-stream/.test(type)) {
-        for (const block of text.split(/\r?\n\r?\n/)) {
-          const data = block.split(/\r?\n/).filter((l) => l.startsWith('data:')).map((l) => l.slice(5).trim()).join('');
-          if (!data) continue;
-          try { const x = JSON.parse(data); if (x && x.id === msg.id) { m = x; break; } } catch { /* next */ }
-        }
-      } else m = JSON.parse(text);
-      if (!m) throw new Error('the server did not answer this request');
-      if (m.error) throw new Error(m.error.message || 'MCP error');
-      return m.result;
-    } finally { clearTimeout(t); }
-  }
-
-  async call(name, args) {
+  async ask(method, params, { signal = null, timeoutMs = CALL_MS } = {}) {
     if (this.state !== 'CONNECTED') throw new Error(`${this.spec.id} is not connected`);
-    return this.request('tools/call', { name, arguments: args || {} }, 120000);
+    try { return await this.request(method, params, { timeoutMs, signal }); } catch (e) {
+      if (e.code === 'NEEDS_AUTH') { this.shut(); this.state = 'NEEDS_AUTH'; this.why = e.message; this.challenge = e.challenge; }
+      throw e;
+    }
   }
 
-  close() {
-    this.failAll('closed');
-    if (this.child) { try { this.child.stdin.end(); } catch { /* gone */ } try { this.child.kill(); } catch { /* gone */ } this.child = null; }
-    if (this.state === 'CONNECTED' || this.state === 'CONNECTING') this.state = 'DISCONNECTED';
-  }
+  call(name, args, opts) { return this.ask('tools/call', { name, arguments: args || {} }, opts); }
+  readResource(uri, opts) { return this.ask('resources/read', { uri }, opts); }
+  getPrompt(name, args, opts) { return this.ask('prompts/get', { name, arguments: args || {} }, opts); }
+
+  shut() { this.failAll('closed'); const t = this.transport; this.transport = null; if (t) t.close(); }
+
+  close() { this.shut(); if (this.state === 'CONNECTED' || this.state === 'CONNECTING') this.state = 'DISCONNECTED'; }
 }
 
 module.exports = { McpClient, PROTOCOL_VERSION };

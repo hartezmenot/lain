@@ -48,6 +48,9 @@ function register({ define, REGISTRY, C, FLASH_MS }) {
     } finally {
       if (detached) { try { input.on('data', owner._onData); } catch { /* the session is ending anyway */ } }
       if (detached && typeof input.setRawMode === 'function') { try { input.setRawMode(true); } catch { /* the reader restores on start */ } }
+      // THE PROMPT PAUSES THE STREAM WHEN IT FINISHES. Re-attaching a listener does not resume a stream that was
+      // paused explicitly, so without this LAIN's reader never saw another key and the session looked dead.
+      if (typeof input.resume === 'function') { try { input.resume(); } catch { /* ending anyway */ } }
       if (screen && typeof screen.enter === 'function') {
         try { screen.enter(); } catch { /* restored below */ }
         try { if (ui && typeof ui.refresh === 'function') ui.refresh(); } catch { /* next frame redraws */ }
@@ -69,13 +72,12 @@ function register({ define, REGISTRY, C, FLASH_MS }) {
     let pick = null;
     try { pick = require('./harnessapp/accountops').choices(app).find((p) => p.id === providerId) || null; } catch { pick = null; }
     if (!pick) return null;
-    if (pick.needsBaseUrl && !baseUrl) {
-      return { why: `${pick.label} needs its endpoint first — /api add custom <name> <base URL>` };
-    }
     return {
       providerId,
       label: pick.label,
       baseUrl,
+      // NO KNOWN ENDPOINT: asked for before the key, never refused (the provider stays offered).
+      needsUrl: Boolean(pick.needsBaseUrl && !baseUrl),
       protocol: (conn && conn.protocol) || pick.protocol || (prov && prov.protocol) || 'chat',
     };
   };
@@ -86,7 +88,7 @@ function register({ define, REGISTRY, C, FLASH_MS }) {
   const pickApiProvider = async (app) => {
     if (!app.ui || typeof app.ui.ask !== 'function') return null;
     let choices = [];
-    try { choices = require('./harnessapp/accountops').choices(app).filter((p) => !p.needsBaseUrl); } catch { return null; }
+    try { choices = require('./harnessapp/accountops').choices(app).filter((p) => !p.custom); } catch { return null; }
     if (!choices.length) return null;
     const { KIND, MODE } = require('./ui/panel');
     const picked = await app.ui.ask({
@@ -94,7 +96,7 @@ function register({ define, REGISTRY, C, FLASH_MS }) {
       keepCase: true,
       kind: KIND.PROVIDER_SELECTION,
       mode: MODE.EXPANDED,
-      items: [...choices.map((p) => ({ label: p.host ? `${p.label}   ${p.host}` : p.label, value: p.id })), { label: 'Custom provider   name and base URL', value: 'custom' }],
+      items: [...choices.map((p) => ({ label: p.host ? `${p.label}   ${p.host}` : p.needsBaseUrl ? `${p.label}   asks for its base URL` : p.label, value: p.id })), { label: 'Custom provider   name and base URL', value: 'custom' }],
       footer: '↑↓ select · Enter confirm · Esc cancel',
     });
     if (typeof picked === 'string' && picked) return picked;
@@ -106,9 +108,19 @@ function register({ define, REGISTRY, C, FLASH_MS }) {
     const ask = async (question) => { const v = app.ui && typeof app.ui.askUser === 'function' ? await app.ui.askUser({ question, input: 'text' }) : null; return String(v || '').trim(); };
     const name = nameIn || await ask('Custom provider: its name?');
     if (!name) return { why: 'cancelled — no name given. /api add custom <name> <base URL> [chat|anthropic]' };
+    // A NAME LAIN ALREADY KNOWS is that provider, not a refusal: "openai" under Custom means OpenAI.
+    const slug = String(name).toLowerCase().replace(/[^a-z0-9._-]+/g, '-').replace(/^[-.]+|[-.]+$/g, '');
+    const known = cliApiTarget(app, apiMod, slug);
+    if (known && !known.why) {
+      if (urlIn) { const bad0 = apiMod.validBaseUrl(urlIn); if (bad0) return { why: bad0 }; known.baseUrl = urlIn; known.needsUrl = false; }
+      return known;
+    }
     const baseUrl = urlIn || await ask(`${name}: its base URL? (for example https://host/v1)`);
     const bad = baseUrl ? apiMod.validBaseUrl(baseUrl) : 'cancelled — no base URL given';
     if (bad) return { why: bad };
+    // A RETIRED ROUTER (retired.js) is pruned on every read, so saving it would only vanish: say so before the key is asked.
+    const gone = require('./retired').connectionSystem(slug, { provider: slug, baseUrl });
+    if (gone) return { why: `"${name}" is a ${gone} route, which LAIN no longer supports, so it would be dropped right after saving. Use another provider or base URL.` };
     return { providerId: require('./harnessapp/accountops').CUSTOM_ID, name, label: name, baseUrl, protocol: protoIn === 'anthropic' ? 'anthropic' : 'chat' };
   };
 
@@ -136,6 +148,12 @@ function register({ define, REGISTRY, C, FLASH_MS }) {
       if (!picked) { sayCliOnlyApi(app, 'cancelled — no provider chosen. /api add <provider> chooses directly'); return true; }
       target = picked === 'custom' ? await customTarget(app, apiMod, []) : cliApiTarget(app, apiMod, picked);
       if (!target || target.why) { sayCliOnlyApi(app, (target && target.why) || 'that provider cannot be added here'); return true; }
+    }
+    if (target.needsUrl) {
+      const u = app.ui && typeof app.ui.askUser === 'function' ? String(await app.ui.askUser({ question: `${target.label}: its base URL? (for example https://host/v1)`, input: 'text' }) || '').trim() : '';
+      const badUrl = u ? apiMod.validBaseUrl(u) : 'cancelled — no base URL given';
+      if (badUrl) { sayCliOnlyApi(app, badUrl); return true; }
+      target.baseUrl = u; target.needsUrl = false;
     }
     const entered = await promptMaskedKey(app, `  API key for ${target.label} (hidden — Enter finishes, Ctrl+C cancels): `);
     if (!entered.ok) {
@@ -250,7 +268,7 @@ function register({ define, REGISTRY, C, FLASH_MS }) {
         redact.scrubHistory(app.input);
         // WHERE KEYS GO comes first: a narrow command surface shows the first row or two.
         if (require('./fabric/dashlaunch').inTerminal(app)) {
-          app.render.write(C.yellow('  LAIN never takes a key in the terminal as a command.') + ' /login <provider> asks for it, masked.\n');
+          app.render.write(C.yellow('  LAIN never takes a key in the terminal as a command.') + ' Type /api add (or /api <provider>) and it asks for the key, masked.\n');
           app.render.write(C.dim('  It was not stored, and it is gone from the input history. Local runtimes (Strata, Ollama) are added in ~/.lain/config.json and need no key; API keys are stored through LAIN\'s credential store, never a conversation.\n'));
         } else {
           app.render.write(C.yellow('  LAIN never takes a key in the terminal.') + ' /api add opens the Model Dashboard, where keys go.\n');

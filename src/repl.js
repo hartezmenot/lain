@@ -8,6 +8,13 @@ const { Input } = require('./input');
 const commands = require('./commands');
 const { onInterrupt } = require('./interrupt');
 
+/** A folder as it can be pasted into a shell. */
+function shellPath(p) {
+  const s = String(p);
+  if (process.platform === 'win32') return /[\s&()]/.test(s) ? `"${s}"` : s;
+  return /^[\w@%+=:,./-]+$/.test(s) ? s : `'${s.split("'").join("'\\''")}'`;
+}
+
 async function start(app) {
   // TTY: the four-region UI.
   if (process.env.LAIN_NO_TUI !== '1' && app.render.out.isTTY) app.splash();
@@ -65,7 +72,7 @@ async function start(app) {
              && Boolean(app.abort && !app.abort.signal.aborted)
              && !app.pendingAsk && app.steerQueue.length) {
       const n = app.promoteSteers();
-      if (n) app.transient('info', `steering now — ${n} message(s) at the next step`);
+      if (n) app.transient('info', `steering now — ${n} message(s)`);
     }
     else if (k === 'enter' && !input.line.trim()) app.ui.workspaceSelect();
     // TAB NO LONGER MOVES ANYTHING
@@ -141,7 +148,7 @@ async function start(app) {
     // AN ANSWER NEVER QUEUES.
     if (app.pendingAsk && app.answerPending(ev.text)) { trace.note(app, 'input:answer'); return; }
     if (turnActive && !ev.isPaste && !app.pendingAsk
-        && commands.looksLikeCommand(ev.text)
+        && commands.looksLikeCommand(ev.text, app)
         // ONLY the safe ones jump the queue.
         && !commands.blockedDuringTurn(commands.parse(ev.text).name)) {
       trace.note(app, 'input:command-during-turn');
@@ -222,8 +229,10 @@ async function start(app) {
   // THE SESSION PICKER of a bare `lain --resume` — never awaited: the loop below must be running whatever it does.
   if (app.openAtStart) { const open = app.openAtStart; app.openAtStart = null; Promise.resolve().then(open).catch(() => { /* best-effort at boot */ }); }
 
-  // THE LOCAL MODEL LOADS AFTER LAIN IS OPEN (localservice.js), so the two never read the disk at once.
-  try { require('./localservice').startAfter(app); } catch { /* the model stays the person's to start */ }
+  // THE PHONE PAGE COMES BACK WITH LAIN (after a reboot too), once /phone has been used; it outlives this window.
+  if (tui) { try { require('./phone').autoStart(); } catch { /* /phone starts it */ } }
+  // THE NAME INDEX is read in a worker as LAIN opens, so the ghost check has it by the first edit (nameindex.js).
+  if (require('./ghost').on()) { try { require('./nameindex').start(app.session ? app.session.cwd : process.cwd()); } catch { /* read at the first edit */ } }
 
   // A REJECTION MUST NOT END THE SESSION
   const onRejection = (reason) => {
@@ -263,6 +272,7 @@ async function start(app) {
 
   // SHELLS LEFT RUNNING WHEN LAIN LAST QUIT come back under their own ids.
   if (app.interactive) { try { require('./jobreattach').attachAndSay(app, app.session); } catch { /* /jobs shows what there is */ } }
+  try { require('./drivers/runpodwatch').start(app); } catch { /* a rented pod goes unwatched */ }
 
   let bgJobs = 'stop';
   for (;;) {
@@ -321,7 +331,17 @@ async function start(app) {
   app.ui.disable();                       // restore the user's terminal
   // CLOSING THE CLI PAUSES THE TASK, never ends it: the Harness shows Paused · CLI closed and ▶ Continue.
   try { require('./surfacehandoff').release(app); } catch { /* best effort */ }
-  try { app.session.save(); } catch { /* best effort on the way out */ }
+  // NOTHING WAS SAID: nothing is kept, so the session list holds only real conversations.
+  let empty = false;
+  try { empty = !kept.length && require('./sessionindex').isEmpty(app.session.toJSON()); } catch { empty = false; }
+  try {
+    if (!empty) app.session.save();
+    else {
+      // The FILE decides what is removed: another surface may have written to this session since.
+      const onDisk = JSON.parse(require('fs').readFileSync(app.session.file(), 'utf8'));
+      if (require('./sessionindex').isEmpty(onDisk)) require('./sessionstore').forget(app.session.id);
+    }
+  } catch { /* never written, or best effort on the way out */ }
   app.render.nl();
   // The REAL persisted session id — never a fresh one generated at exit.
   if (continueIn) {
@@ -334,10 +354,11 @@ async function start(app) {
     } catch { /* ▶ Continue in the Harness picks it up */ }
   }
   if (kept.length) app.render.write(C.dim(`  Still running in the background: ${kept.map((j) => j.label || j.command).join(' · ')}`) + '\n');
-  app.render.write(C.dim('  Session saved.') + '\n\n');
-  app.render.write(C.dim('  Resume with:') + '\n');
-  app.render.write(`    lain --resume ${Session.shortId(app.session.id)}` + '\n');
+  // HOW TO COME BACK: the project's folder and `lain`; /resume there lists this folder's conversations.
+  app.render.write(C.dim(empty ? '  Open LAIN here again with:' : '  Session saved. Come back with:') + '\n');
+  app.render.write(`    cd ${shellPath(app.session.cwd || process.cwd())} && lain` + '\n');
+  if (!empty) app.render.write(C.dim(`  then /resume to pick it, or directly: lain --resume ${Session.shortId(app.session.id)}`) + '\n');
   return app.exitCode;
 }
 
-module.exports = { start };
+module.exports = { start, shellPath };

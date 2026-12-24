@@ -15,8 +15,8 @@ runtime, local or hosted: a provider is configured, not built in.
 > ends one when EVIDENCE says so, and keeps the receipts. There is no method
 > anywhere that marks a task done; the only route to `PASSED` runs through a
 > verification contract. See [`docs/HARNESS.md`](docs/HARNESS.md) for the
-> architecture, the commands (`/harness`, `/verify`, `/artifacts`, `/env`,
-> `/tasks`) and the stated limitations, and
+> architecture, the commands (`/harness`, `/artifacts`, `/env`)
+> and the stated limitations, and
 > [`docs/DISTRIBUTION.md`](docs/DISTRIBUTION.md) for how `lain` gets onto a
 > machine and what was verified rather than assumed.
 
@@ -85,7 +85,6 @@ degrades honestly, and never blocks installation:
 |---|---|
 | Chrome/Chromium (Node 22+ for the client) | browser checks report INCONCLUSIVE, with the reason |
 | a git repository | change observation falls back to the filesystem |
-| a declared test/build script | `/verify full` says the project declares nothing to prove |
 | the Rust supervisor | background work does not outlive the process |
 | a desktop bridge (MCP) | `computer` is simply absent |
 
@@ -1268,6 +1267,33 @@ never lowers the effort or changes the model on its own.
 
 (`/source` remains only to show that LAIN is the chat source: the ChatGPT.com and
 Gemini website sources were retired in 8.1 and removed in 8.3.)
+
+### MCP servers — `/mcp`
+
+In a terminal `/mcp` lets you pick a server and opens its menu; `/mcp list` prints your servers, their state and how many tools each has. The same list, with a **Sign in** button, is
+under **Capabilities › MCP** in the window.
+
+| Command | What it does |
+|---|---|
+| `/<server>` (for example `/runpod`) | that server's menu: connect and sign in, tools, permissions, and the skills of the Claude Code plugin it came with. Works before the server is added; `/runpod <request>` goes to the skill of that name |
+| `/mcp add <name> <https://…>` | a remote server (Streamable HTTP; an older HTTP+SSE server is recognised) |
+| `/mcp add <name> <command> [args…]` | a local program (stdio) |
+| `/mcp import [name]` | servers already set up in Claude Code and its plugins, Claude Desktop, Codex, OpenCode, Cursor, Gemini, VS Code or the project's `.mcp.json` — listed, and added only when you name one |
+| `/mcp login <id>` · `/mcp logout <id>` | sign in to a server in your browser (OAuth with PKCE); LAIN keeps the sign-in in its secret store and renews it |
+| `/mcp tools <id>` | what it offers, and whether each tool runs, asks, or is off |
+| `/mcp trust <id> DISABLED\|READ_ONLY\|ASK\|TRUSTED` | what it may do; `ASK` (the default) asks before a tool that is not marked read-only — except in Auto mode in a trusted folder, where nothing stops to ask |
+| `/mcp desktop` · `/mcp computer` | the desktop bridge and Computer Control |
+
+`/mcp help` lists the options, including keys taken from an environment variable (`--bearer-env`, `--secret-env`).
+
+**What the model sees.** Small servers (together up to 8 tools and 6 KB of schemas) and pinned ones are offered as
+tools of their own, `mcp__<server>__<tool>`, on every route including Claude Code. Larger servers are named in the
+prompt and reached with `tool_search` and `call_tool "server/tool"`. A server starts on its first call.
+
+**Runpod is watched.** While the terminal is open and the Runpod server is signed in, LAIN reads your pods every 2 minutes
+(10 when none runs). A pod idle for 10 minutes (GPU at most 3 %, CPU at most 10 %) is reported with its hourly price, and
+again every 30 minutes; a stopped pod that still keeps a disk is reported once. The model is told too when the
+conversation is about that pod. The watch only reads: it never stops or deletes a pod itself.
 
 ## Tests, as LAIN sees them
 

@@ -104,6 +104,42 @@ module.exports = async function () {
       assert.ok(live.inflight, 'untouched');
     } finally { child.kill(); }
   });
+  await test('INFLIGHT RUNTIME: a crash in a Claude Code turn keeps the message, the reply so far and what was running', async () => {
+    const rd = require('../../src/runtimedispatch');
+    const inv = require('../../src/modelinventory'); const rc = require('../../src/runtimeconnections');
+    const { App } = require('../../src/app');
+    const keep = [inv.codingSelection, rc.rowFor, rd.AGENT_RUNTIMES];
+    const cc = require('../../src/drivers/claudecode'); const agent = cc.agent;
+    const a = new App({ interactive: false, cwd: tmpdir('inflight-rt-') });
+    let disk = null;
+    inv.codingSelection = () => ({ modelId: 'm', connectionId: 'runtime:claude-code:x' });
+    rc.rowFor = () => ({ runtime: 'claude-code', roles: ['AGENT'], label: 'm', connectionId: 'runtime:claude-code:x' });
+    cc.agent = async function* () {
+      yield { type: 'text', chunk: 'Starting the training.' };
+      yield { type: 'runtime_tool', id: 'c1', name: 'mcp__lain__shell', input: { command: 'run120.sh' } };
+      disk = JSON.parse(fs.readFileSync(a.session.file(), 'utf8'));   // the power goes here
+      yield { type: 'runtime_tool_result', id: 'c1', isError: false };
+      yield { type: 'text', chunk: ' Done.' };
+    };
+    try {
+      for await (const ev of rd.run(a, 'make it 120 training', null)) void ev;
+      assert.strictEqual(a.session.inflight, null, 'a turn that ends leaves nothing to recover');
+      assert.ok(disk && disk.inflight, 'the turn was on disk while it ran');
+      disk.inflight.pid = 999999;
+      fs.writeFileSync(a.session.file(), JSON.stringify(disk), 'utf8');
+      const back = Session.resume(a.session.id);
+      const turn = back.turns[back.turns.length - 1];
+      assert.strictEqual(turn.userInput, 'make it 120 training');
+      assert.strictEqual(turn.stopReason, 'crashed');
+      assert.strictEqual(turn.narration[0].text, 'Starting the training.', 'the half reply is drawn');
+      assert.deepStrictEqual(back.messages.slice(-2).map((m) => m.role), ['user', 'assistant']);
+      assert.match(back.messages[back.messages.length - 1].content, /Starting the training\.[\s\S]*run120\.sh[\s\S]*NOT re-run/);
+    } finally {
+      [inv.codingSelection, rc.rowFor] = keep; cc.agent = agent;
+      try { require('../../src/sessionstore').forget(a.session.id); } catch { /* best effort */ }
+    }
+  });
+
   await test('INFLIGHT DURABILITY: the saved file holds the turn BEFORE the command runs — then resume recovers it', async () => {
     const dir = scripted([
       { text: 'Writing it.', tool_calls: [{ name: 'write_file', input: { path: 'out.txt', content: 'hello' } }] },

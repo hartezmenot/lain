@@ -148,7 +148,7 @@ function liveState(s = {}, now = Date.now()) {
       case 'RUNNING_TOOL': {
         // `Running <label> · <step time> · esc to interrupt` — a shell's own description when it gave one (S5.1); a tool
         // with its own verb says it (`Reading src/a.js`, `Waiting for shell · #3`), never an implementation name.
-        const who = phase.tool === 'computer' ? 'MCP' : 'TOOL';
+        const who = phase.tool === 'computer' || /^mcp__/.test(String(phase.tool || '')) ? 'MCP' : 'TOOL';
         const shellish = /^(shell|run_(bash|powershell|cmd))$/.test(String(phase.tool || ''));
         const verb = VERB[phase.tool];
         const jobWord = /^job_/.test(String(phase.tool || '')) && phase.label && verb ? `${sentence(verb).replace(/\s+shell$/i, '')} ${phase.label}` : null;   // `Waiting for tests · #3`
