@@ -45,3 +45,15 @@ tests/fixtures/design/.adopt-work/
 
 # Platform pack output (npm run pack:all) — release artifacts, never source.
 dist-packages/
+
+# Private keys and secret files. Never commit.
+.env
+.env.*
+!.env.example
+*.pem
+*.ppk
+id_rsa*
+id_ed25519*
+id_ecdsa*
+.ssh/
+.runpod/

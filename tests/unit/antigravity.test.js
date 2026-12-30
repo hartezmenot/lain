@@ -38,8 +38,8 @@ module.exports = async function () {
 
   const dir = tmpdir('agy-');
   const LOG = path.join(dir, 'acp.jsonl');
-  const saved = { LOG: process.env.FAKE_AGY_LOG, KEY: process.env.GEMINI_API_KEY, GOOG: process.env.GOOGLE_API_KEY };
-  process.env.FAKE_AGY_LOG = LOG; process.env.GEMINI_API_KEY = 'ambient-gemini-key'; process.env.GOOGLE_API_KEY = 'ambient-google-key';
+  const saved = { LOG: process.env.FAKE_AGY_LOG, KEY: process.env.GEMINI_API_KEY, GOOG: process.env.GOOGLE_API_KEY, CS: process.env.LAIN_ANTIGRAVITY_CLIENT_SECRET };
+  process.env.FAKE_AGY_LOG = LOG; process.env.GEMINI_API_KEY = 'ambient-gemini-key'; process.env.GOOGLE_API_KEY = 'ambient-google-key'; process.env.LAIN_ANTIGRAVITY_CLIENT_SECRET = 'made-up-client-secret';
   await fx.reset(); A._reset();
   try { fs.unlinkSync(store.file()); } catch { /* fresh */ } store.reset();
   const app = new App({ out: { write() {}, on() {}, columns: 100, rows: 30, isTTY: false }, interactive: false, cwd: tmpdir('agy-cwd-') });
@@ -200,7 +200,7 @@ module.exports = async function () {
     });
   } finally {
     A._reset();
-    for (const [k, v] of Object.entries({ FAKE_AGY_LOG: saved.LOG, GEMINI_API_KEY: saved.KEY, GOOGLE_API_KEY: saved.GOOG })) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
+    for (const [k, v] of Object.entries({ FAKE_AGY_LOG: saved.LOG, GEMINI_API_KEY: saved.KEY, GOOGLE_API_KEY: saved.GOOG, LAIN_ANTIGRAVITY_CLIENT_SECRET: saved.CS })) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
     await fx.reset();
     try { fs.unlinkSync(store.file()); } catch { /* none */ } store.reset();
   }

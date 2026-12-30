@@ -6,7 +6,14 @@ const crypto = require('crypto');
 const http = require('http');
 
 const CLIENT_ID = '1071006060591-tmhssin2h21lcre235vtolojh4g403ep.apps.googleusercontent.com';
-const CLIENT_SECRET = 'REMOVED';   // public installed-app constant (RFC 8252 §8.5)
+// THE CLIENT SECRET IS NOT IN THE SOURCE: it is read from the credential store, or the environment.
+const SECRET_REF = 'cred:antigravity.client:client_secret';
+const SECRET_ENV = 'LAIN_ANTIGRAVITY_CLIENT_SECRET';
+function clientSecret() {
+  const s = String(process.env[SECRET_ENV] || '').trim() || require('../credentials').resolve(SECRET_REF);
+  if (!s) throw Object.assign(new Error(`the Antigravity client secret is not set on this computer — set ${SECRET_ENV} and try again`), { code: 'CLIENT_SECRET_MISSING' });
+  return s;
+}
 const SCOPES = ['cloud-platform', 'userinfo.email', 'userinfo.profile', 'cclog', 'experimentsandconfigs'].map((s) => `https://www.googleapis.com/auth/${s}`);
 const UA = 'antigravity/2.41.1 windows/x86_64';
 const META = Object.freeze({ ideType: 9, platform: 5, pluginType: 2 });
@@ -31,7 +38,8 @@ function b64url(buf) { return Buffer.from(buf).toString('base64').replace(/=+$/,
 // ---- SIGN-IN -----------------------------------------------------------------------------------------------------
 
 /** Start a sign-in: a loopback listener on 127.0.0.1 (a fresh port), and the URL the person opens. */
-function beginLogin({ timeoutMs = 10 * 60 * 1000 } = {}) {
+async function beginLogin({ timeoutMs = 10 * 60 * 1000 } = {}) {
+  clientSecret();   // say it is missing before the browser opens, not after
   const state = b64url(crypto.randomBytes(16));
   const verifier = b64url(crypto.randomBytes(32));
   const challenge = b64url(crypto.createHash('sha256').update(verifier).digest());
@@ -89,14 +97,14 @@ function tokenRecord(j, prev = null) {
 }
 
 async function exchange({ code, verifier, redirectUri }) {
-  return tokenRecord(await postForm(ep().token, { code, client_id: CLIENT_ID, client_secret: CLIENT_SECRET, redirect_uri: redirectUri, grant_type: 'authorization_code', code_verifier: verifier }));
+  return tokenRecord(await postForm(ep().token, { code, client_id: CLIENT_ID, client_secret: clientSecret(), redirect_uri: redirectUri, grant_type: 'authorization_code', code_verifier: verifier }));
 }
 
 /** A usable access token: the stored one, or a refreshed one (and the refreshed record, for the caller to keep). */
 async function fresh(rec) {
   if (rec && rec.access_token && Number(rec.expires_at) - Date.now() > 120_000) return { token: rec.access_token, rec, refreshed: false };
   if (!rec || !rec.refresh_token) throw Object.assign(new Error('this Antigravity account has no refresh token — sign in again'), { status: 401, code: 'LOGIN_REQUIRED' });
-  const j = await postForm(ep().token, { client_id: CLIENT_ID, client_secret: CLIENT_SECRET, refresh_token: rec.refresh_token, grant_type: 'refresh_token' });
+  const j = await postForm(ep().token, { client_id: CLIENT_ID, client_secret: clientSecret(), refresh_token: rec.refresh_token, grant_type: 'refresh_token' });
   const next = tokenRecord(j, rec);
   return { token: next.access_token, rec: next, refreshed: true };
 }
@@ -322,4 +330,4 @@ async function* chat({ token, project, model, effort = null }, messages, opts = 
   if (u) yield { type: 'usage', inputTokens: u.promptTokenCount || 0, outputTokens: (u.candidatesTokenCount || 0) + (u.thoughtsTokenCount || 0), reasoningTokens: Number.isFinite(u.thoughtsTokenCount) ? u.thoughtsTokenCount : undefined, cacheReadTokens: u.cachedContentTokenCount || 0, cacheCreationTokens: 0, cacheReported: u.cachedContentTokenCount != null };
 }
 
-module.exports = { beginLogin, exchange, fresh, identity, bootstrap, models, quota, parseQuota, describeAccount, envelope, chat, geminiSchema, CLIENT_ID, SCOPES, ep };
+module.exports = { beginLogin, exchange, fresh, identity, bootstrap, models, quota, parseQuota, describeAccount, envelope, chat, geminiSchema, CLIENT_ID, SECRET_REF, SECRET_ENV, SCOPES, ep };

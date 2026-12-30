@@ -74,12 +74,23 @@ async function browser(url, { code = 'good-code', state = null } = {}) {
 module.exports = async function () {
   const creds = require('../../src/credentials');
   const api = require('../../src/drivers/antigravityapi');
-  const saved = { base: process.env.LAIN_ANTIGRAVITY_BASE, cfg: process.env.LAIN_CONFIG_DIR };
+  const saved = { base: process.env.LAIN_ANTIGRAVITY_BASE, cfg: process.env.LAIN_CONFIG_DIR, secret: process.env.LAIN_ANTIGRAVITY_CLIENT_SECRET };
   const g = await fakeGoogle();
   process.env.LAIN_ANTIGRAVITY_BASE = g.base;
   process.env.LAIN_CONFIG_DIR = tmpdir('agy-https-cfg-');
+  delete process.env.LAIN_ANTIGRAVITY_CLIENT_SECRET;
   creds.useBackend(creds.memoryBackend());
   try {
+    await test('ANTIGRAVITY HTTPS: the client secret is not in the source — a missing one is said before the browser opens, a stored one is sent', async () => {
+      assert.ok(!/GOCSPX-/.test(fs.readFileSync(require.resolve('../../src/drivers/antigravityapi'), 'utf8')));
+      await assert.rejects(() => api.beginLogin({ timeoutMs: 1000 }), (e) => e.code === 'CLIENT_SECRET_MISSING' && e.message.includes(api.SECRET_ENV));
+      assert.ok(creds.store(api.SECRET_REF, 'made-up-client-secret', { kind: 'client_secret' }).ok);
+      await api.fresh({ access_token: 'old', refresh_token: 'rt-1', expires_at: 0 });
+      const sent = g.seen.filter((x) => x.path === '/token').pop();
+      assert.strictEqual(new URLSearchParams(sent.body).get('client_secret'), 'made-up-client-secret');
+      g.state.refreshes = 0;
+    });
+
     await test('ANTIGRAVITY HTTPS: sign-in is a loopback OAuth round trip with PKCE — and a foreign `state` is refused', async () => {
       const login = await api.beginLogin({ timeoutMs: 10000 });
       const u = new URL(login.url);
@@ -180,5 +191,6 @@ module.exports = async function () {
     await g.close();
     if (saved.base === undefined) delete process.env.LAIN_ANTIGRAVITY_BASE; else process.env.LAIN_ANTIGRAVITY_BASE = saved.base;
     if (saved.cfg === undefined) delete process.env.LAIN_CONFIG_DIR; else process.env.LAIN_CONFIG_DIR = saved.cfg;
+    if (saved.secret !== undefined) process.env.LAIN_ANTIGRAVITY_CLIENT_SECRET = saved.secret;
   }
 };
