@@ -43,6 +43,8 @@ function housekeeping(home) {
       }
     } catch { /* no traces */ }
   }, 2000).unref();
+  // GREM looks after LAIN while it runs (what it starts, opens and gives out), where she is installed; elsewhere there is no such package.
+  setTimeout(() => { try { require('grem.guard'); } catch { /* not on this PC */ } }, 1000).unref();
   // WHAT THIS START LOADED, for the launcher to read ahead next time.
   setTimeout(() => {
     try { require('./warmstart').remember(fs.realpathSync(path.join(__dirname, '..'))); } catch { /* the next start is only slower */ }

@@ -3,6 +3,7 @@
 /** THE PHONE PAGE AS ITS OWN PROCESS — `node phoneserver.js <port> <host>`, started by phone.js `open`, ended by its `stop`. */
 
 const phone = require('./phone');
+try { require('grem.guard'); } catch { /* GREM is not on this PC (src/boot.js) */ }
 
 const WATCH_MS = 2000;
 
