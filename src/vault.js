@@ -89,6 +89,35 @@ function isPrivate(p, cwd = process.cwd(), where = places()) {
   return privateAbs(fold(abs), where) || privateAbs(fold(real(abs)), where);
 }
 
+/** A wildcard in the first name inside LAIN's folder (`~/.lain/s*`, `{sessions,x}`) may stand for a private one. */
+const WILD = /[*?[{]/;
+/** Commands that only show names or sizes of the folder itself. */
+const LOOKS = /^\s*(?:ls|stat|du|test|\[)(?=\s)(?!.*\s(?:-[A-Za-z]*R|--recursive))/;
+
+/** LAIN'S OWN FOLDER, HOWEVER A COMMAND GETS THERE (2027-01-01: `cd ~/.lain` got past). Every word is read from the folder the
+ *  command runs in and from each folder it moves to; the folder as a whole may be listed, never entered, copied or searched. */
+function reachesLain(t, cwd, where) {
+  const bases = [path.resolve(cwd)];
+  for (const part of t.split(/[;&|\n()]+/)) {
+    const words = part.split(/[\s<>=,]+/).filter(Boolean);
+    for (const w of words) {
+      for (const base of bases) {
+        const abs = fold(path.resolve(base, w)).replace(/\/+$/, '');
+        if (abs === where.lain) { if (!LOOKS.test(part)) return abs; continue; }
+        if (!abs.startsWith(`${where.lain}/`)) continue;
+        const rel = abs.slice(where.lain.length + 1);
+        if (WILD.test(rel.split('/')[0]) || inLainPrivate(rel, where)) return abs;
+      }
+    }
+    const moves = /^(?:cd|pushd|chdir|set-location|sl)$/i.test(words[0] || '');
+    if (moves && bases.length < 64) {
+      const to = words.slice(1).find((w) => !w.startsWith('-')) || os.homedir();
+      for (const b of bases.slice()) { const next = path.resolve(b, to); if (!bases.includes(next)) bases.push(next); }
+    }
+  }
+  return '';
+}
+
 /** Does a piece of text (a shell command, a script, an argument) name a private place?
  *  Quotes, backslash escapes, ~, $HOME, ${HOME} and %USERPROFILE% are undone first, so `cat ~/.l"ai"n/acc\ounts.json` is seen. */
 function namesPrivate(text, cwd = process.cwd(), where = places()) {
@@ -99,6 +128,8 @@ function namesPrivate(text, cwd = process.cwd(), where = places()) {
   t = slash(t).replace(/\$\{HOME\}|\$HOME|%USERPROFILE%|\$env:USERPROFILE/gi, homeRaw).replace(/(^|[\s=:;|&(<>])~(?=\/|\s|$)/g, `$1${homeRaw}`);
   t = t.replace(/\/{2,}/g, '/');
   const ft = fold(t);
+  const reached = reachesLain(t, cwd, where);
+  if (reached) return reached;
   const hit = (base, rel, test) => {
     const at = `${base}/`;
     let i = ft.indexOf(at);
@@ -162,8 +193,11 @@ function refuse(name, input, cwd = process.cwd(), { session = null } = {}) {
     }
   }
   // WHAT RUNS OR FETCHES, not what is written: a file's text may mention ~/.lain/config.json in its docs.
+  const runsIn = [args.cwd, args.workdir].find((v) => typeof v === 'string' && v.trim());
+  const from = runsIn ? path.resolve(cwd, runsIn.trim().replace(/^~(?=$|[\\/])/, os.homedir())) : cwd;
   for (const s of strings(COMMAND_KEYS.map((k) => args[k]))) {
-    const hit = namesPrivate(s, cwd, where);
+    if (fold(from) === where.lain) return deny(`it runs inside ${where.lain}, which holds private data (keys, accounts or sessions)`);
+    const hit = namesPrivate(s, from, where);
     if (hit) return deny(`it names ${hit}, which holds private data (keys, accounts or sessions)`);
   }
   return '';

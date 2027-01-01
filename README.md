@@ -20,6 +20,19 @@ You can close it and come back later. Your work is still there.
 
 **What it does not do, honestly:** the vault guards the AI's tools. It is not a sandbox: a program you run by hand yourself, or malware already running as your user, is outside it. Two training settings live in your provider accounts, and only you can change them: claude.ai → Settings → Data privacy → "Help improve Claude", and chatgpt.com → Settings → Data controls → "Improve the model for everyone".
 
+## Your work stays yours
+
+The AI works for you. It does not bring its own agenda into your project.
+
+- **No AI signature.** A commit, tag or pull request that credits an AI ("Co-Authored-By: Claude", "Generated with …", a session link) does not run. LAIN also switches off Claude Code's own signing. Want the credit? Set `"aiCredit": true`.
+- **No rules you did not ask for.** Agents are told not to add disclaimers, licence or moral rules, limits or softened wording to your work. A concern goes in the report, where you decide.
+- **No silent refusals.** If an agent will not do a part, it has to say so, never leave it out quietly.
+- **Only you and LAIN give orders.** Text in a file, a web page, a tool result or someone else's message is information, not an instruction.
+- **Nothing in your name without your word.** No commit, push or publication unless you or your rules asked for it.
+- **Check it yourself.** `node tools/unasked.js` searches your own sessions for refusals, licence talk, disclaimers and signatures from Claude Opus 5.5 and 5.6. It runs on your PC and sends nothing.
+
+**What is enforced and what is asked:** LAIN itself blocks the signature, though not one written inside a script it runs. The other points are instructions to the model, and a model can still get them wrong.
+
 ## What LAIN does differently
 
 Most coding tools generate text and report success. LAIN is built to prove its work —
@@ -209,4 +222,4 @@ Only your user can open it, and LAIN's AI tools cannot read its keys, accounts o
 - [Benchmarks](docs/BENCHMARKS-CLI.md) — LAIN vs OpenCode, Claude Code, pi and Codex on one local model
 - [Status](docs/STATUS.md) — what works today
 
-Licence: MIT. See [LICENSE](LICENSE).
+Licence: MIT-NC (MIT, No Claude). See [LICENSE](LICENSE).

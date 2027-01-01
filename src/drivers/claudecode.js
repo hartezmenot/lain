@@ -156,7 +156,9 @@ async function* runStream(app, { prompt, system = null, model = null, effort = n
       args.push('--setting-sources', '');
       if (system) args.push(...systemArgs(system, tempFiles));
     }
-    else if (system) args.push('--append-system-prompt', require('../discipline/constitution').wrap('claude-code', system));
+    // (here Claude Code's own prompt stays, and with it its habit of signing commits: switched off)
+    else args.push('--settings', JSON.stringify({ attribution: { commit: '', pr: '', sessionUrl: false } }));
+    if (!(mcp && mcp.url) && system) args.push('--append-system-prompt', require('../discipline/constitution').wrap('claude-code', system));
   }
   // NO NUL IN A PROCESS ARGUMENT: one (raw bytes pasted as text, images.js `clean`) makes spawn throw before Claude runs.
   for (let i = 0; i < args.length; i++) if (typeof args[i] === 'string' && args[i].includes('\u0000')) args[i] = require('../images').clean(args[i]);

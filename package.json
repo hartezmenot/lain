@@ -2,7 +2,7 @@
   "name": "lain",
   "version": "0.2.28",
   "description": "LAIN — an evidence-driven coding agent for the terminal and the desktop. The model decides; LAIN executes, observes, verifies and keeps the receipts.",
-  "license": "MIT",
+  "license": "SEE LICENSE IN LICENSE",
   "bin": {
     "lain": "bin/lain.js",
     "lain-cli": "bin/lain-cli.js",
@@ -30,6 +30,8 @@
     "native/pty.cs",
     "tools/opencode-mcp/",
     "README.md",
+    "LICENSE",
+    "tools/unasked.js",
     "docs/HARNESS.md",
     "docs/COWORK.md",
     "docs/BOT.md",

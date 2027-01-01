@@ -261,6 +261,9 @@ async function dispatch(name, input, ctx, { canonical = false, deferred = false 
   if (mutation.isSourceMutation(name)) {
     return post(await mutation.transact({ name, input: args, ctx: ctx || {}, apply: () => tool.run(args, ctx) }));
   }
+  // NO AI SIGNS THE PERSON'S WORK: a commit or pull request that credits one does not run (aimark.js).
+  const credited = require('../aimark').refuse(name, args, (ctx && ctx.cwd) || process.cwd(), (app && app.cfg) || {});
+  if (credited) return { output: credited, isError: true, denied: true };
   let r;
   try {
     r = await tool.run(args, ctx);

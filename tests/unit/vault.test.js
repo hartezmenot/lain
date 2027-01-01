@@ -68,6 +68,23 @@ module.exports = async function () {
     for (const c of cmds) assert.match(vault.refuse('shell', { command: c }, proj), /DENIED PRIVATE_DATA/, c);
   });
 
+  await test('VAULT: LAIN\'s folder is not reached by moving into it, by a relative path, a wildcard, a variable or `cwd`', () => {
+    const up = path.relative(proj, lain);
+    for (const c of [
+      `cd ${lain} && cat sessions/a.json`, `cd "${lain}/" ; ls`, `(cd ${lain}; tail -n 3 *.json)`, `pushd ${lain}`,
+      `cat ${up}/sessions/a.json`, `cd ${up} && ls`, `cd ${path.dirname(lain)} && cat ${path.basename(lain)}/config.json`,
+      `cd ${lain}/projects && cat ../config.json`, `cat ${lain}/s*/a.json`, `cat ${lain}/{sessions,x}/a.json`, `cat ${lain}/?onfig.json`,
+      `D=${lain}; cat $D/sessions/a.json`, `grep -rn x ${lain}`, `cp -r ${lain} /tmp/x`, `git -C ${lain} status`, `ls -R ${lain}`, `ln -s ${lain} here`,
+    ]) assert.match(vault.refuse('shell', { command: c }, proj), /DENIED PRIVATE_DATA/, c);
+    for (const key of ['cwd', 'workdir']) {
+      assert.match(vault.refuse('shell', { command: 'cat sessions/a.json', [key]: lain }, proj), /DENIED PRIVATE_DATA/, key);
+      assert.match(vault.refuse('shell', { command: 'cat ../config.json', [key]: path.join(lain, 'projects') }, proj), /DENIED PRIVATE_DATA/, key);
+    }
+    for (const c of [`ls ${lain}`, `du -sh ${lain}`, `cat ${lain}/projects/x/memory/a.md`, `cd ${lain}/projects/x && cat memory/a.md`, `ls ${lain}/projects/*`, 'cat .lain/tasks/a.json', 'cd src && cat ../a.js', 'git commit -m "sessions: keep config.json"']) {
+      assert.strictEqual(vault.refuse('shell', { command: c }, proj), '', c);
+    }
+  });
+
   await test('VAULT: ordinary work passes, and a file that only MENTIONS a private path can be written', () => {
     for (const c of ['npm test', 'git status', 'cat src/a.js', 'ls ~', 'cd /tmp && ls', `grep -rn ssh ${proj}`, 'echo $HOME']) {
       assert.strictEqual(vault.refuse('shell', { command: c }, proj), '', c);
